@@ -134,7 +134,7 @@
     const pl = planoDe(ano) || {}, rows = calcPlano(ano, pl), n = x => x.toLocaleString("pt-BR"), max = rows[0].total;
     const VERBO = { pesq: "Pesquisar", cont: "Mandar mensagem para", resp: "Receber", prev: "Mostrar", fech: "Fechar" };
     const UN = { pesq: "negócios", cont: "negócios", resp: "respostas", prev: "prévias", fech: "clientes" };
-    return `<section class="card pf-card"><div class="sect"><h2>Plano do funil · ${esc(ano)}</h2>${pl.id ? `<button type="button" class="sm" id="pfAplica">${today() < ano + "-01-01" ? "Criar as metas de janeiro" : "Usar nas metas do mês e da semana"}</button>` : ""}</div>
+    return `<section class="card pf-card"><div class="sect"><h2>Plano do funil · ${esc(ano)}</h2>${pl.id ? `<button type="button" class="sm" id="pfAplica">Aplicar nas metas de cada mês</button>` : ""}</div>
       <div class="pf-alvo"><span>Quero fechar</span><input type="number" min="1" inputmode="numeric" id="pfAlvo" value="${esc(pl.alvo || 20)}" aria-label="Clientes que quero fechar em ${esc(ano)}"><span>clientes em ${esc(ano)}. Para isso, preciso:</span></div>
       <ol class="pf-f">
         ${rows.map((r, i) => `${r.tx ? `<li class="pf-x"><span class="pf-seta" aria-hidden="true"></span><label>de cada 100, <input type="number" min="1" max="100" inputmode="numeric" data-tx="${r.tx}" value="${r.pct}" aria-label="Porcentagem: ${esc(r.txl)}"> ${esc(r.txl.replace(/^(dos|de)\s/, m => m))}</label></li>` : ""}
@@ -150,22 +150,24 @@
     const a = root.querySelector("#pfAlvo"); if (!a) return;
     a.onchange = () => salvar({ alvo: Math.max(1, Math.round(+a.value || 1)) });
     root.querySelectorAll("[data-tx]").forEach(i => i.onchange = () => salvar({ alvo: +a.value || 20, tx: { [i.dataset.tx]: Math.min(100, Math.max(1, Math.round(+i.value || 1))) } }));
-    root.querySelector("#pfAplica")?.addEventListener("click", async () => {
-      const rows = calcPlano(ano, planoDe(ano)), t = today() < ano + "-01-01" ? ano + "-01-01" : today();
-      const alvos = [["mes", refOf("mes", t), "mes"], ["semana", refOf("semana", t), "sem"]];
-      const TIT = { novos: "Negócios pesquisados", contatados: "Contatos feitos", fechados: "Clientes fechados" };
-      try {
-        for (const [per, ref, campo] of alvos) for (const r of rows.filter(x => x.auto)) {
-          const ex = Store.list("meta").find(m => m.periodo === per && m.ref === ref && (m.auto === r.auto || (r.auto === "novos" && /analisad|pesquisad/i.test(m.titulo || ""))));
-          const alvo = Math.max(1, r[campo]);
-          if (ex) await Store.put("meta", { alvo }, ex.id);
-          else await Store.put("meta", { titulo: TIT[r.auto], periodo: per, ref, area: "Agência", alvo, unidade: r.un, auto: r.auto, atual: 0, conta: "estudio" });
-        }
-        V.toast(`Metas de ${V.mName(V.mIdx(t.slice(0, 7))).toLowerCase()} e da semana de ${fdate(V.monday(t))} prontas pelo plano.`);
-      } catch (e) { V.fail(e); }
-    });
+    root.querySelector("#pfAplica")?.addEventListener("click", () => V.aplicarPlano(ano).then(n => V.toast(`Plano aplicado em ${n} ${n === 1 ? "mês" : "meses"} de ${ano}: pesquisas, mensagens e fechamentos.`)).catch(V.fail));
   };
-
+  /** leva o plano para as metas de cada mês que falta no ano (pesquisados, contatados, fechados).
+      Atualiza a meta do mês que já conta a mesma coisa; se não houver, cria. O Hoje divide o mês pelos dias. */
+  V.aplicarPlano = async ano => {
+    const rows = calcPlano(ano, planoDe(ano)).filter(x => x.auto), t = today() < ano + "-01-01" ? ano + "-01-01" : today();
+    const TIT = { novos: "Negócios pesquisados", contatados: "Contatos feitos", fechados: "Clientes fechados" };
+    let n = 0;
+    for (let m = +t.slice(5, 7); m <= 12; m++, n++) {
+      const ref = `${ano}-${V.pad(m)}`;
+      for (const r of rows) {
+        const ex = Store.list("meta").find(x => x.periodo === "mes" && x.ref === ref && (x.auto === r.auto || (r.auto === "novos" && /analisad|pesquisad/i.test(x.titulo || ""))));
+        const d = { titulo: TIT[r.auto], alvo: Math.max(1, r.mes), unidade: r.un, auto: r.auto, area: "Agência", conta: "estudio", plano: ano };
+        if (ex) await Store.put("meta", d, ex.id); else await Store.put("meta", { ...d, periodo: "mes", ref, atual: 0 });
+      }
+    }
+    return n;
+  };
   V.views.metas = root => {
     const st = V.state; st.metaP = st.metaP && st.metaP !== "dia" ? st.metaP : "mes"; st.metaRef = st.metaRef || {};
     const p = st.metaP;
