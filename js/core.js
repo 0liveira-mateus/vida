@@ -1,0 +1,153 @@
+/* Utilitários, ícones, formulários, kanban, rotas. Tudo em window.V. */
+window.V = (() => {
+  const V = { views: {}, state: {} };
+  const pad = n => String(n).padStart(2, "0");
+  const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+  const brl = v => (+v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  const ymd = d => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+  const parse = s => { const [y, m, d] = String(s).split("-").map(Number); return new Date(y, (m || 1) - 1, d || 1); };
+  const today = () => ymd(new Date());
+  const addDays = (s, n) => { const d = parse(s); d.setDate(d.getDate() + n); return ymd(d); };
+  const monday = s => { const d = parse(s); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return ymd(d); };
+  const fdate = s => s ? parse(s).toLocaleDateString("pt-BR", { day: "2-digit", month: "short" }).replace(".", "") : "";
+  const mIdx = s => { const [y, m] = String(s).split("-").map(Number); return y * 12 + m; };
+  const mYm = i => `${Math.floor((i - 1) / 12)}-${pad((i - 1) % 12 + 1)}`;
+  const mName = i => { const t = new Date(Math.floor((i - 1) / 12), (i - 1) % 12, 1).toLocaleDateString("pt-BR", { month: "long", year: "numeric" }); return t[0].toUpperCase() + t.slice(1); };
+  const mTiny = i => new Date(Math.floor((i - 1) / 12), (i - 1) % 12, 1).toLocaleDateString("pt-BR", { month: "short" }).replace(".", "");
+  const dim = i => new Date(Math.floor((i - 1) / 12), (i - 1) % 12 + 1, 0).getDate();
+  const safeUrl = u => { u = String(u || "").trim(); if (!u) return ""; if (!/^https?:\/\//i.test(u)) u = "https://" + u; try { return new URL(u).href; } catch (e) { return ""; } };
+  const waUrl = tel => { let d = String(tel || "").replace(/\D/g, ""); if (!d) return ""; if (d.length <= 11) d = "55" + d; return "https://wa.me/" + d; };
+  Object.assign(V, { pad, esc, brl, ymd, parse, today, addDays, monday, fdate, mIdx, mYm, mName, mTiny, dim, safeUrl, waUrl });
+  V.diff = (a, b) => { const p = x => { const d = parse(x); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }; return Math.round((p(b) - p(a)) / 864e5); };
+
+  const P = {
+    home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
+    users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
+    cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
+    video: '<rect x="3" y="5.5" width="13" height="13" rx="3"/><path d="M16 10.5l5-3v9l-5-3"/>',
+    target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
+    wallet: '<path d="M4 7.5A2.5 2.5 0 016.5 5H19v3"/><rect x="3.5" y="7.5" width="17" height="12" rx="3"/><path d="M16 13.5h2.5"/>',
+    link: '<path d="M10 14a4 4 0 005.7 0l3-3a4 4 0 00-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 00-5.7 0l-3 3A4 4 0 0011 18.7l1-1"/>',
+    plus: '<path d="M12 5v14M5 12h14"/>', x: '<path d="M6 6l12 12M18 6L6 18"/>', check: '<path d="M5 12.5l4.5 4.5L19 7.5"/>',
+    left: '<path d="M14.5 6l-6 6 6 6"/>', right: '<path d="M9.5 6l6 6-6 6"/>', search: '<circle cx="11" cy="11" r="6.5"/><path d="M20 20l-4.2-4.2"/>',
+    chat: '<path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1121 12z"/>', out: '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M9 8l-4 4 4 4M5 12h10"/>',
+    edit: '<path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
+    box: '<path d="M3.5 8L12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8L12 12.5 20.5 8M12 12.5v8"/>',
+    down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', up: '<path d="M12 20V9M7 13l5-5 5 5M5 4h14"/>'
+  };
+  V.icon = (n, cls = "") => `<svg class="i ${cls}" viewBox="0 0 24 24" aria-hidden="true">${P[n] || ""}</svg>`;
+  const $ = (s, r = document) => r.querySelector(s);
+  V.$ = $;
+
+  /* aviso com desfazer */
+  let tt;
+  V.toast = (msg, undo) => {
+    let t = $("#toast"); if (t) t.remove();
+    t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status");
+    t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">Desfazer</button>` : ""}`;
+    document.body.append(t);
+    if (undo) t.querySelector("button").onclick = () => { undo(); t.remove(); };
+    clearTimeout(tt); tt = setTimeout(() => t.remove(), undo ? 7000 : 2800);
+  };
+  V.fail = e => { console.error(e); V.toast("Não consegui salvar: " + (e.message || e)); };
+
+  /* apagar com desfazer */
+  V.remove = async (id, label) => {
+    try { const old = await Store.del(id); if (old) V.toast(`${label || "Registro"} excluído.`, () => Store.put(old.tipo, old.dados, old.id).catch(V.fail)); } catch (e) { V.fail(e); }
+  };
+
+  /* formulário genérico em diálogo */
+  const moneyMask = el => el.addEventListener("input", () => {
+    const n = (parseInt(el.value.replace(/\D/g, "").slice(0, 11)) || 0) / 100;
+    el.value = n ? brl(n) : ""; el.setSelectionRange(el.value.length, el.value.length);
+  });
+  V.form = ({ title, fields, values = {}, onSave, onDelete, saveLabel = "Salvar", extra }) => {
+    let dlg = $("#dlg"); if (dlg) dlg.remove();
+    dlg = document.createElement("dialog"); dlg.id = "dlg"; dlg.setAttribute("aria-labelledby", "dlgT");
+    const val = f => values[f.k] ?? f.def ?? (f.t === "check" ? false : "");
+    const fieldHtml = f => {
+      const id = "f_" + f.k, v = val(f), cls = f.full ? "full" : "";
+      let ctl;
+      if (f.t === "textarea") ctl = `<textarea id="${id}" name="${f.k}" placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`;
+      else if (f.t === "select") ctl = `<select id="${id}" name="${f.k}">${f.opts.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
+      else if (f.t === "check") return `<label class="${cls}" data-k="${f.k}" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" id="${id}" name="${f.k}" ${v ? "checked" : ""}><span>${esc(f.l)}</span></label>`;
+      else if (f.t === "money") ctl = `<input id="${id}" name="${f.k}" inputmode="numeric" placeholder="R$ 0,00" autocomplete="off" value="${v ? esc(brl(v)) : ""}">`;
+      else if (f.t === "number") ctl = `<input id="${id}" name="${f.k}" type="number" inputmode="decimal" step="any" value="${esc(v)}" placeholder="${esc(f.ph || "")}">`;
+      else ctl = `<input id="${id}" name="${f.k}" type="${f.t || "text"}" value="${esc(v)}" placeholder="${esc(f.ph || "")}" autocomplete="off" ${f.list ? `list="l_${f.k}"` : ""} ${f.t === "tel" ? 'inputmode="tel"' : ""}>${f.list ? `<datalist id="l_${f.k}">${f.list.map(x => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}`;
+      return `<label class="${cls}" data-k="${f.k}"><span>${esc(f.l)}${f.req ? " *" : ""}</span>${ctl}${f.hint ? `<small style="font-weight:400">${esc(f.hint)}</small>` : ""}</label>`;
+    };
+    dlg.innerHTML = `<form method="dialog" id="dform"><div class="dh"><strong id="dlgT">${esc(title)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" id="dx">${V.icon("x")}</button></div>
+      <div class="db">${fields.map(fieldHtml).join("")}${extra || ""}
+      <div class="da">${onDelete ? `<button type="button" class="danger" id="ddel">Excluir</button>` : ""}<button type="button" id="dcan">Cancelar</button><button type="submit" class="pri" id="dsav">${esc(saveLabel)}</button></div></div></form>`;
+    document.body.append(dlg);
+    const read = () => {
+      const o = {};
+      for (const f of fields) {
+        const el = dlg.querySelector("#f_" + f.k); if (!el) continue;
+        if (f.t === "check") o[f.k] = el.checked;
+        else if (f.t === "money") o[f.k] = (parseInt(el.value.replace(/\D/g, "").slice(0, 11)) || 0) / 100;
+        else if (f.t === "number") o[f.k] = el.value === "" ? "" : +el.value;
+        else o[f.k] = el.value.trim();
+      }
+      return o;
+    };
+    const vis = () => { const cur = read(); for (const f of fields) if (f.show) dlg.querySelector(`[data-k="${f.k}"]`)?.classList.toggle("hide", !f.show(cur)); };
+    dlg.querySelectorAll('input[inputmode="numeric"]').forEach(moneyMask);
+    dlg.addEventListener("input", vis); dlg.addEventListener("change", vis); vis();
+    const close = () => { dlg.close(); dlg.remove(); };
+    dlg.querySelector("#dx").onclick = close; dlg.querySelector("#dcan").onclick = close;
+    dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
+    dlg.addEventListener("click", e => { if (e.target === dlg) close(); });
+    if (onDelete) dlg.querySelector("#ddel").onclick = () => { close(); onDelete(); };
+    dlg.querySelector("#dform").addEventListener("submit", async e => {
+      e.preventDefault(); const o = read();
+      for (const f of fields) if (f.req && f.t !== "check" && (o[f.k] === "" || o[f.k] === 0 && f.t === "money") && !dlg.querySelector(`[data-k="${f.k}"]`).classList.contains("hide")) { dlg.querySelector("#f_" + f.k).focus(); V.toast(`Preencha: ${f.l}`); return; }
+      const b = dlg.querySelector("#dsav"); b.disabled = true;
+      try { await onSave(o); close(); } catch (er) { b.disabled = false; V.fail(er); }
+    });
+    dlg.showModal();
+    setTimeout(() => dlg.querySelector("input:not([type=checkbox]),textarea")?.focus({ preventScroll: true }), 50);
+    return dlg;
+  };
+
+  /* kanban com arrastar (mouse) e botões ‹ › (toque) */
+  V.kanban = ({ stages, items, key, card, onMove, onOpen, colTone }) => {
+    const cols = stages.map((st, i) => {
+      const its = items.filter(x => (x[key] || stages[0]) === st);
+      return `<section class="col" data-stage="${esc(st)}" aria-label="${esc(st)}"><header><span>${esc(st)}</span><small class="num">${its.length}</small></header>
+        ${its.map(x => `<article class="kc" draggable="true" data-id="${x.id}" tabindex="0">${card(x)}<div class="mv"><span></span><span class="grp">
+        <button type="button" class="sm ghost ico" data-mv="-1" data-id="${x.id}" aria-label="Mover para a etapa anterior" ${i === 0 ? "disabled" : ""}>${V.icon("left")}</button>
+        <button type="button" class="sm ghost ico" data-mv="1" data-id="${x.id}" aria-label="Mover para a próxima etapa" ${i === stages.length - 1 ? "disabled" : ""}>${V.icon("right")}</button></span></div></article>`).join("") || `<p class="mute" style="margin:6px;font-size:14px">Vazio</p>`}</section>`;
+    }).join("");
+    return { html: `<div class="kan stagger">${cols}</div>`, bind(root) {
+      root.querySelectorAll("[data-mv]").forEach(b => b.onclick = e => { e.stopPropagation(); const it = items.find(x => x.id === b.dataset.id); const i = stages.indexOf(it[key] || stages[0]) + +b.dataset.mv; if (stages[i]) onMove(it, stages[i]); });
+      root.querySelectorAll(".kc").forEach(c => {
+        c.onclick = e => { if (e.target.closest("a,button")) return; onOpen(items.find(x => x.id === c.dataset.id)); };
+        c.onkeydown = e => { if (e.key === "Enter" && e.target === c) onOpen(items.find(x => x.id === c.dataset.id)); };
+        c.ondragstart = e => { e.dataTransfer.setData("text/plain", c.dataset.id); c.classList.add("drag"); };
+        c.ondragend = () => c.classList.remove("drag");
+      });
+      root.querySelectorAll(".col").forEach(col => {
+        col.ondragover = e => { e.preventDefault(); col.classList.add("over"); };
+        col.ondragleave = () => col.classList.remove("over");
+        col.ondrop = e => { e.preventDefault(); col.classList.remove("over"); const it = items.find(x => x.id === e.dataTransfer.getData("text/plain")); if (it && (it[key] || stages[0]) !== col.dataset.stage) onMove(it, col.dataset.stage); };
+      });
+    } };
+  };
+
+  /* rotas */
+  const NAV = [["hoje", "Hoje", "home"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["notas", "Links e notas", "link"]];
+  V.nav = NAV;
+  V.route = () => (location.hash.replace("#", "") || "hoje").split("?")[0];
+  V.go = r => { location.hash = r; };
+  V.refresh = () => {
+    const root = $("#view"); if (!root) return;
+    const a = document.activeElement, id = a && a.id, s0 = a && a.selectionStart, s1 = a && a.selectionEnd;
+    const r = V.route(), view = V.views[r] || V.views.hoje;
+    const rn = r === "cliente" ? "clientes" : r;
+    document.querySelectorAll("[data-nav]").forEach(x => { if (x.dataset.nav === rn) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+    view(root);
+    if (id) { const e = document.getElementById(id); if (e && e !== document.activeElement) { e.focus({ preventScroll: true }); try { e.setSelectionRange(s0, s1); } catch (x) {} } }
+  };
+  return V;
+})();

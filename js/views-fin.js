@@ -1,0 +1,270 @@
+/* Finanças: tela. As contas ficam no js/fin-engine.js (o mesmo motor roda no n8n). */
+(() => {
+  const { esc, brl, today, fdate, icon, mIdx, mYm, mName, mTiny } = V;
+  const CATS = ["Moradia", "Mercado", "Restaurantes e delivery", "Transporte", "Saúde", "Educação", "Lazer", "Compras", "Contas da casa", "Assinaturas", "Trabalho e ferramentas", "Outros"];
+  /* uma cor por categoria, sem repetir (a cor segue a categoria, não a posição) */
+  const COR = { Moradia: "#257de0", Mercado: "#00b894", "Restaurantes e delivery": "#f47230", Transporte: "#f2a600", "Saúde": "#008a17", "Educação": "#ee7fac", Lazer: "#ec4647", Compras: "#936d62", "Contas da casa": "#84b9f3", Assinaturas: "#9887ef", "Trabalho e ferramentas": "#494fdf", Outros: "#8d969e" };
+  const PAGS = [["pix", "Pix"], ["debito", "Débito"], ["dinheiro", "Dinheiro"], ["boleto", "Boleto"]];
+  const tIdx = () => mIdx(today());
+  /* visual dos cartões: cores do banco pelo nome (ou escolhida no formulário). Só CSS, sem logos baixados. */
+  const TEMAS = V.CC_TEMAS = {
+    itau: { n: "Itaú (laranja)", bg: "linear-gradient(135deg,#ff8a1f 0%,#ec7000 45%,#b45000 100%)", brand: "itaú", bb: "#003399" },
+    nubank: { n: "Nubank (roxo)", bg: "linear-gradient(135deg,#a43cf5 0%,#820ad1 45%,#4a0680 100%)", brand: "nu" },
+    nupj: { n: "Nubank Empresas (roxo escuro)", bg: "linear-gradient(135deg,#5a1a8f 0%,#2a0a45 55%,#12051f 100%)", brand: "nu", tag: "Empresas" },
+    neon: { n: "Neon (azul)", bg: "linear-gradient(135deg,#00e1ff 0%,#0a7cff 50%,#0b2f8a 100%)", brand: "neon" },
+    inter: { n: "Inter (laranja)", bg: "linear-gradient(135deg,#ff9a3c,#ff7a00 50%,#cc5c00)", brand: "inter" },
+    c6: { n: "C6 (carbono)", bg: "linear-gradient(135deg,#3a3a3a,#141414 60%,#000)", brand: "C6" },
+    santander: { n: "Santander (vermelho)", bg: "linear-gradient(135deg,#ff3b3b,#ec0000 50%,#a00000)", brand: "santander" },
+    bradesco: { n: "Bradesco (vermelho)", bg: "linear-gradient(135deg,#ef2d5e,#cc092f 50%,#860420)", brand: "bradesco" },
+    bb: { n: "Banco do Brasil (amarelo)", bg: "linear-gradient(135deg,#fff36b,#fcea10 40%,#e0bf00)", fg: "#0a2a8a", brand: "BB" },
+    caixa: { n: "Caixa (azul)", bg: "linear-gradient(135deg,#1e7be0,#005ca9 50%,#003a6e)", brand: "CAIXA" },
+    mp: { n: "Mercado Pago (azul claro)", bg: "linear-gradient(135deg,#2ad0ff,#009ee3 50%,#0068a6)", brand: "mercado pago" },
+    picpay: { n: "PicPay (verde)", bg: "linear-gradient(135deg,#3ee07e,#11c76f 50%,#0a8a4c)", brand: "picpay" },
+    azul: { n: "Azul do app", bg: "linear-gradient(135deg,#7a7fff,#494fdf 50%,#2c3199)", brand: "" },
+    preto: { n: "Preto", bg: "linear-gradient(135deg,#2e3135,#0b0c0d)", brand: "" }
+  };
+  const temaDe = c => {
+    if (c.cor && TEMAS[c.cor]) return TEMAS[c.cor];
+    const n = (c.nome || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+    const k = /\bnu(bank)?\b.*(empresa|pj)|^nu ?pj/.test(n) ? "nupj" : /\bnu(bank)?\b/.test(n) ? "nubank" : /itau/.test(n) ? "itau" : /neon/.test(n) ? "neon" : /\binter\b/.test(n) ? "inter" : /\bc6\b/.test(n) ? "c6" : /santander/.test(n) ? "santander" : /bradesco/.test(n) ? "bradesco" : /\bbb\b|banco do brasil/.test(n) ? "bb" : /caixa/.test(n) ? "caixa" : /mercado ?pago/.test(n) ? "mp" : /picpay/.test(n) ? "picpay" : "preto";
+    return TEMAS[k];
+  };
+  const NFC = `<svg class="cc-nfc" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5a6 6 0 0 1 0 9M11.5 5a10 10 0 0 1 0 14M15 2.5a14 14 0 0 1 0 19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
+  const CONTAS = [["tudo", "Tudo"], ["pessoal", "Pessoal"], ["estudio", "Estúdio"]];
+  const allCards = () => Store.list("cartao").sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
+  /** de quem é: compra no cartão segue o cartão (assim a fatura nunca se divide); o resto usa o próprio campo */
+  const contaDe = (l, byId) => { const p = String(l.pag || ""); return p.startsWith("card:") ? (byId[p.slice(5)]?.conta || "pessoal") : (l.conta || "pessoal"); };
+  const sel = () => V.state.finConta || "tudo";
+  const cards = (k = sel()) => allCards().filter(c => k === "tudo" || (c.conta || "pessoal") === k);
+  const eng = (k = sel()) => { const byId = Object.fromEntries(allCards().map(c => [c.id, c])); return FinEngine.create(Store.list("lanc").filter(l => k === "tudo" || contaDe(l, byId) === k), cards(k)); };
+
+  V.finResumo = () => { const e = eng("tudo"), m = tIdx(); return { saldo: e.sum(m).saldo, contas: e.contas(m).map(c => ({ ...c, valor: c.falta || c.valor })) }; };
+
+  /* formulários */
+  V.editCartao = (c = {}) => V.form({
+    title: c.id ? "Cartão" : "Novo cartão", values: c,
+    fields: [{ k: "nome", l: "Nome do cartão", req: true, full: true, ph: "Nubank, Itaú…" }, { k: "vence", l: "Dia do vencimento", t: "number", req: true }, { k: "fecha", l: "Dia do fechamento", t: "number", hint: "Se não souber, uso 7 dias antes do vencimento." }, { k: "lim", l: "Limite", t: "money" }, { k: "conta", l: "De quem é", t: "select", opts: [["pessoal", "Pessoal"], ["estudio", "Estúdio"]], def: "pessoal" },
+      { k: "cor", l: "Cor do cartão", t: "select", full: true, opts: [["", "Automática (pelo nome do banco)"], ...Object.entries(V.CC_TEMAS).map(([k, t]) => [k, t.n])] }],
+    onSave: o => Store.put("cartao", { ...o, vence: Math.min(31, Math.max(1, +o.vence || 10)), fecha: o.fecha ? Math.min(31, Math.max(1, +o.fecha)) : "" }, c.id).then(() => V.toast("Cartão salvo.")),
+    onDelete: c.id ? () => V.remove(c.id, "Cartão") : null
+  });
+  V.pagarFatura = (c, m, falta) => V.form({
+    title: `Pagar fatura ${c.nome} · ${mName(m).toLowerCase()}`, values: { valor: falta },
+    fields: [{ k: "valor", l: "Quanto você pagou", t: "money", req: true, full: true, hint: "Pagou a mais? A diferença abate a próxima fatura." }],
+    saveLabel: "Registrar pagamento",
+    onSave: o => { const pg = { ...(c.pg || {}) }, k = mYm(m); pg[k] = Math.round(((+pg[k] || 0) + o.valor) * 100) / 100; return Store.put("cartao", { pg }, c.id).then(() => V.toast("Pagamento registrado.")); }
+  });
+  V.editLanc = (l = {}) => {
+    const cs = allCards(), isCard = o => String(o.pag).startsWith("card:");
+    V.form({
+      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "estudio" ? "estudio" : "pessoal", ...l },
+      fields: [
+        { k: "tipo", l: "O que é", t: "select", opts: [["gasto", "Gasto"], ["entrada", "Entrada (dinheiro que entrou)"], ["guardar", "Guardar (reserva, investimento)"], ["credito", "Crédito ou desconto na fatura"]] },
+        { k: "valor", l: "Valor (o total, se for parcelado)", t: "money", req: true },
+        { k: "desc", l: "Descrição", req: true, full: true, ph: "Mercado, cliente Dora, Spotify…" },
+        { k: "cat", l: "Categoria", t: "select", opts: CATS.map(c => [c, c]), show: o => o.tipo === "gasto" },
+        { k: "data", l: "Data", t: "date", req: true },
+        { k: "pag", l: "Como pagou", t: "select", opts: [...PAGS, ...cs.map(c => ["card:" + c.id, "Cartão " + c.nome])], show: o => o.tipo === "gasto" || o.tipo === "credito", hint: cs.length ? "" : "Cadastre cartões em Finanças › Meus cartões." },
+        { k: "conta", l: "De quem é", t: "select", opts: [["pessoal", "Pessoal"], ["estudio", "Estúdio"]], show: o => !isCard(o), hint: "No cartão, segue o dono do cartão." },
+        { k: "parcelas", l: "Parcelas", t: "number", show: o => o.tipo === "gasto" && !o.fixo },
+        { k: "pg0", l: "Parcelas já pagas", t: "number", show: o => o.tipo === "gasto" && !o.fixo && +o.parcelas > 1, hint: "Para dívida antiga: quantas já foram antes." },
+        { k: "venc", l: "Vencimento (se ainda vai pagar)", t: "date", show: o => o.tipo === "gasto" && !isCard(o) },
+        { k: "fixo", l: "Repete todo mês", t: "check", full: true, show: o => o.tipo !== "credito" },
+        { k: "fim", l: "Repete até (vazio = sem fim)", t: "month", show: o => o.fixo && o.tipo !== "credito" },
+        { k: "fat", l: "Fatura / 1ª parcela em", t: "month", show: o => o.tipo === "credito" || (o.tipo === "gasto" && (isCard(o) || +o.parcelas > 1)), hint: "Vazio = calculo pelo fechamento do cartão." },
+        { k: "ref", l: "Conta no mês de", t: "month", show: o => (o.tipo === "entrada" || o.tipo === "guardar" || (o.tipo === "gasto" && !isCard(o))) && !(+o.parcelas > 1), hint: "Ex.: salário do dia 30 que você usa no mês seguinte." }
+      ],
+      onSave: o => {
+        if (o.tipo === "credito" && !isCard(o)) throw new Error("Escolha o cartão do crédito.");
+        const n = o.fixo || o.tipo !== "gasto" ? 1 : Math.max(1, Math.round(+o.parcelas || 1));
+        return Store.put("lanc", { ...o, parcelas: n, pg0: n > 1 ? Math.min(n - 1, Math.max(0, Math.round(+o.pg0 || 0))) : 0, fixo: o.tipo === "credito" ? false : o.fixo,
+          cat: o.tipo === "gasto" ? o.cat : o.tipo === "entrada" ? "Renda" : o.tipo === "guardar" ? "Guardado" : "Crédito", pag: o.tipo === "gasto" || o.tipo === "credito" ? o.pag : "", conta: isCard(o) ? "" : (o.conta || "pessoal") }, l.id)
+          .then(() => V.toast(l.id ? "Alterações salvas." : "Registrado."));
+      },
+      onDelete: l.id ? () => V.remove(l.id, "Registro") : null
+    });
+  };
+
+  /* arrastar e soltar as contas (mouse e dedo), com os vizinhos abrindo espaço. Teclado: setas na alça. */
+  const salvarOrdem = ks => Promise.all(ks.map((k, i) => { const [kind, id] = k.split(":"), o = Store.get(id); return o && o.ordConta !== i ? Store.put(kind === "fat" ? "cartao" : "lanc", { ordConta: i }, id) : null; })).catch(V.fail);
+  function ordenar(list, ct) {
+    if (!list) return;
+    const keys = ct.map(c => c.kind + ":" + c.id);
+    list.querySelectorAll("[data-grip]").forEach(g => {
+      const from = +g.dataset.grip;
+      g.onkeydown = ev => {
+        const d = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0, to = from + d;
+        if (!d || to < 0 || to >= keys.length) return;
+        ev.preventDefault(); const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]);
+        V.state.focoGrip = keys[from]; clearTimeout(V.state.focoT); V.state.focoT = setTimeout(() => { V.state.focoGrip = null; }, 800); salvarOrdem(k);
+      };
+      g.onpointerdown = ev => {
+        if (ev.button > 0) return;
+        ev.preventDefault(); g.setPointerCapture(ev.pointerId);
+        const rows = [...list.querySelectorAll(".row.conta")], row = rows[from], rc = rows.map(r => r.getBoundingClientRect());
+        const mid = i => rc[i].top + rc[i].height / 2, h = rc[from].height, y0 = ev.clientY;
+        let to = from;
+        row.classList.add("dragging"); list.classList.add("sorting");
+        g.onpointermove = e2 => {
+          const dy = e2.clientY - y0, c = mid(from) + dy;
+          row.style.transform = `translateY(${dy}px) scale(1.02)`;
+          to = rows.filter((r, i) => i !== from && mid(i) < c).length;
+          rows.forEach((r, i) => { if (i === from) return; r.style.transform = from < to && i > from && i <= to ? `translateY(${-h}px)` : to < from && i >= to && i < from ? `translateY(${h}px)` : ""; });
+        };
+        const fim = () => {
+          g.onpointermove = g.onpointerup = g.onpointercancel = null;
+          const alvo = to > from ? rc[to].bottom - rc[from].bottom : to < from ? rc[to].top - rc[from].top : 0;
+          row.classList.add("settle"); row.style.transform = `translateY(${alvo}px)`;
+          setTimeout(() => {
+            if (to === from) { rows.forEach(r => { r.style.transform = ""; r.classList.remove("dragging", "settle"); }); list.classList.remove("sorting"); return; }
+            const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]); salvarOrdem(k).then(() => V.toast("Ordem salva."));
+          }, 200);
+        };
+        g.onpointerup = g.onpointercancel = fim;
+      };
+    });
+    if (V.state.focoGrip) list.querySelector(`[data-k="${V.state.focoGrip}"] .grip`)?.focus();
+  }
+
+  V.views.financas = root => {
+    const st = V.state; st.finM = st.finM || tIdx(); st.finF = st.finF || "todos";
+    const M = st.finM, e = eng(), s = e.sum(M), cs = cards();
+    /* a ordem das contas é sua: arraste pela alça. Fica guardada em ordConta no cartão ou no registro. */
+    const ordOf = c => { const o = Store.get(c.id); return o && o.ordConta != null ? +o.ordConta : 1e6; };
+    const ct = e.contas(M).map((c, i) => ({ ...c, _i: i })).sort((a, b) => ordOf(a) - ordOf(b) || a._i - b._i);
+    const totC = ct.reduce((a, c) => a + c.valor, 0), faltaC = ct.reduce((a, c) => a + c.falta, 0), pagoC = totC - faltaC;
+    const ms = Array.from({ length: 6 }, (_, i) => M - 5 + i), dt = ms.map(e.sum), mx = Math.max(1, ...dt.map(d => Math.max(d.ent, d.gas)));
+    /* gráfico de colunas: eixo com valores redondos, barras finas com ponta arredondada e base reta, dica ao passar o dedo */
+    const niceStep = v => { const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+    const step = niceStep(mx / 3), top = step * Math.ceil(mx / step);
+    const sm = innerWidth < 700; /* no celular o desenho usa a largura real, para o texto não encolher */
+    const W = sm ? 360 : 600, H = sm ? 200 : 210, pl = sm ? 42 : 50, pr = 4, pt = 12, pb = 30, gw = (W - pl - pr) / 6, bw = sm ? 15 : 20, gap = 3, base = H - pb, y = v => base - v / top * (base - pt);
+    const kfmt = v => v >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(v));
+    const barP = (x, w, v) => { const yt = y(v), h = base - yt; if (v <= 0 || h < .5) return ""; const r = Math.min(4, h, w / 2); return `M${x},${base}V${yt + r}Q${x},${yt} ${x + r},${yt}H${x + w - r}Q${x + w},${yt} ${x + w},${yt + r}V${base}Z`; };
+    const ticks = Array.from({ length: Math.round(top / step) + 1 }, (_, k) => k * step);
+    const ck = sel() + ":" + ms[0]; const anim = st._chartK !== ck; st._chartK = ck;
+    const chart = `<div class="chartw"><svg class="chart ${anim ? "anim" : ""}" viewBox="0 0 ${W} ${H}" role="group" aria-label="Entradas e gastos dos últimos 6 meses">
+      ${ticks.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-opacity="${v ? .08 : .22}"/><text x="${pl - 10}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#ffffff80" class="num">${kfmt(v)}</text>`).join("")}
+      ${dt.map((d, i) => { const x0 = pl + gw * i, cx = x0 + gw / 2, cur = ms[i] === M;
+        return `<g class="cm ${cur ? "cur" : ""}" data-m="${ms[i]}" tabindex="0" role="button" aria-label="${esc(mName(ms[i]))}: entradas ${esc(brl(d.ent))}, gastos ${esc(brl(d.gas))}. Abrir este mês" data-i="${i}">
+          <rect class="band" x="${x0 + 4}" y="2" width="${gw - 8}" height="${H - 4}" rx="12"/>
+          <path class="b" style="animation-delay:${i * 50}ms" d="${barP(cx - bw - gap / 2, bw, d.ent)}" fill="#fff"/>
+          <path class="b" style="animation-delay:${i * 50 + 25}ms" d="${barP(cx + gap / 2, bw, d.gas)}" fill="#7d83ff"/>
+          <text x="${cx}" y="${H - 9}" text-anchor="middle" font-size="13" fill="${cur ? "#fff" : "#ffffff99"}" font-weight="${cur ? 600 : 400}">${esc(mTiny(ms[i]))}</text></g>`; }).join("")}</svg>
+      <div class="ctip" role="status" aria-live="polite" hidden></div></div>`;
+    const deb = e.dividas(tIdx());
+    const cats = Object.entries(s.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), cmx = cats[0]?.[1] || 1, gcat = cats.reduce((a, [, v]) => a + v, 0) || 1;
+    const q = (st.qFin || "").toLowerCase();
+    const ext = s.r.filter(x => (st.finF === "todos" || x.l.tipo === st.finF || (st.finF === "cartao" && x.c)) && (!q || [x.l.desc, x.l.cat].join(" ").toLowerCase().includes(q)));
+    const sinal = x => x.l.tipo === "entrada" || x.l.tipo === "credito" ? "+ " : x.l.tipo === "guardar" ? "→ " : "− ";
+
+    const est = sel() === "estudio";
+    root.innerHTML = `<div class="tools contas"><div class="chips" role="group" aria-label="Quais finanças">${CONTAS.map(([k, t]) => `<button type="button" data-conta="${k}" aria-pressed="${sel() === k}">${t}</button>`).join("")}</div><span class="mute" style="font-size:13px">${sel() === "tudo" ? "Pessoal e estúdio juntos" : est ? "Só o estúdio: o que entra dos clientes e o que o negócio gasta" : "Só a sua vida pessoal"}</span></div>
+      <section class="hero" style="margin-bottom:16px"><div class="grid g21" style="align-items:end">
+      <div><div class="tools" style="margin-bottom:10px"><button class="ico sm" id="fPrev" aria-label="Mês anterior">${icon("left")}</button><strong style="min-width:9.5em;text-align:center">${esc(mName(M))}</strong><button class="ico sm" id="fNext" aria-label="Próximo mês">${icon("right")}</button>${M !== tIdx() ? `<button class="sm" id="fNow">Hoje</button>` : ""}</div>
+        <p class="mute" style="margin:0">${est ? (s.saldo < 0 ? "Prejuízo do estúdio no mês" : "Lucro do estúdio no mês") : s.saldo < 0 ? "Faltou no mês (saiu mais do que entrou)" : "Sobrou no mês"}${s.sav ? ", já descontando o que vai guardar" : ""}</p>
+        <div class="big num ${s.saldo < 0 ? "neg" : s.saldo > 0 ? "pos" : ""}">${esc(brl(s.saldo))}</div>
+        <div class="figs num"><div><small>Entradas</small><span>${esc(brl(s.ent))}</span></div><div><small>Gastos</small><span>${esc(brl(s.gas))}</span></div><div><small>No cartão</small><span>${esc(brl(s.card))}</span></div><div><small>Guardar</small><span>${esc(brl(s.sav))}</span></div></div></div>
+      <div>${chart}<div class="legend" style="color:#ffffffb8"><span><i style="background:#fff"></i>Entradas</span><span><i style="background:#7d83ff"></i>Gastos</span><span class="mute" style="margin-left:auto">Toque num mês para abrir</span></div></div></div></section>
+
+      <div class="grid g21" style="margin-bottom:16px">
+        <div class="card"><div class="sect"><h2>Contas de ${esc(mName(M).toLowerCase())}</h2><button class="pri sm" id="fAdd">${icon("plus")}Registrar</button></div>
+          <div class="tools mnav"><button class="ico sm" data-mv="-1" aria-label="Contas do mês anterior">${icon("left")}</button>${[0, 1, 2].map(i => `<button type="button" class="sm ${M === tIdx() + i ? "pri" : "ghost"}" data-mgo="${tIdx() + i}">${i === 0 ? "Este mês" : esc(mTiny(tIdx() + i))}</button>`).join("")}<button class="ico sm" data-mv="1" aria-label="Contas do próximo mês">${icon("right")}</button></div>
+          <div class="grid g3 keep" style="margin:8px 0 12px"><div class="kpi"><small>Total</small><b class="num" style="font-size:clamp(17px,2.4vw,22px)">${esc(brl(totC))}</b></div><div class="kpi pos"><small>Pago</small><b class="num" style="font-size:clamp(17px,2.4vw,22px)">${esc(brl(pagoC))}</b></div><div class="kpi ${faltaC > 0 ? "neg" : ""}"><small>Falta</small><b class="num" style="font-size:clamp(17px,2.4vw,22px)">${esc(brl(faltaC))}</b></div></div>
+          <div class="bar ok" style="margin-bottom:8px"><i style="width:${totC ? pagoC / totC * 100 : 0}%"></i></div>
+          <div class="list" id="contasList">${ct.map((c, i) => `<div class="row conta" data-k="${c.kind}:${c.id}" style="cursor:default;${c.pago ? "opacity:.6" : ""}"><button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(c.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button><span class="dot" style="--c:${c.kind === "fat" ? "var(--acc)" : c.sav ? "var(--teal)" : "var(--warn)"}">${icon(c.kind === "fat" ? "wallet" : c.sav ? "up" : "cal")}</span>
+            <span><button type="button" class="t" data-open="${c.kind}:${c.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(c.desc)}</button><small>${esc(c.sub)}${c.parcial ? " · falta " + esc(brl(c.falta)) : ""}</small></span>
+            <span class="r"><span class="num">${esc(brl(c.valor))}</span><span style="display:flex;gap:6px;align-items:center;flex-wrap:wrap;justify-content:flex-end">${c.pago ? `<span class="chip ok">${c.sav ? "Guardado" : "Pago"}</span>` : V.dueChip(c.due)}
+            ${c.fixo && !c.pago ? `<button type="button" class="sm ghost" data-skip="${c.id}" title="Tira esta conta só deste mês">Pular</button>` : ""}<button type="button" class="sm ${c.pago ? "" : "pri"}" data-pay="${c.kind}:${c.id}">${c.pago ? "Desfazer" : c.sav ? "Guardei" : "Paguei"}</button></span></span></div>`).join("") || `<p class="empty">Nenhuma conta neste mês. Gastos fixos, parcelas e faturas aparecem aqui.</p>`}</div>
+          <p class="mute" style="font-size:13px;margin:10px 0 0">Arraste pela alça ⋮⋮ para pôr na ordem que você paga. Toque no nome de uma fatura para registrar um pagamento parcial.</p></div>
+        <div class="card"><div class="sect"><h2>Para onde foi</h2></div>${cats.length ? `<div class="seg" role="img" aria-label="Divisão dos gastos: ${esc(cats.map(([k, v]) => `${k} ${Math.round(v / gcat * 100)}%`).join(", "))}">${cats.map(([k, v]) => `<i style="flex:${v / gcat};background:${COR[k] || "#8d969e"}" title="${esc(k)} ${Math.round(v / gcat * 100)}%"></i>`).join("")}</div>` : ""}<p class="mute" style="font-size:13px;margin:0 0 10px">Toque numa categoria para ver os gastos.</p>${cats.map(([k, v]) => { const on = st.finCat === k, its = on ? s.r.filter(x => x.l.tipo === "gasto" && (x.l.cat || "Outros") === k).sort((a, b) => b.valor - a.valor) : [];
+            return `<div class="catw ${on ? "on" : ""}"><button type="button" class="cat" data-cat="${esc(k)}" aria-expanded="${on}" style="--c:${COR[k] || "#8d969e"}"><span class="r"><span><i class="sw"></i>${esc(k)} ${icon("right")}</span><span class="num">${esc(brl(v))} <span class="mute pc">${Math.round(v / gcat * 100)}%</span></span></span><span class="bar"><i style="width:${v / cmx * 100}%"></i></span></button>
+            ${on ? `<div class="list catl">${its.map(x => `<button type="button" class="row" data-l="${x.l.id}"><span class="dot" style="--c:${COR[k] || "#8d969e"}">${icon(x.c ? "wallet" : "cal")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.c ? "Cartão " + x.c.nome : "", x.sub, fdate(x.data)].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num">${esc(brl(Math.abs(x.valor)))}</span></span></button>`).join("") || `<p class="mute">Nada aqui.</p>`}</div>` : ""}</div>`; }).join("") || `<p class="empty">Nenhum gasto neste mês.</p>`}</div>
+      </div>
+
+      <div class="card" style="margin-bottom:16px"><div class="sect"><h2>Meus cartões</h2><button class="sm" id="cAdd">${icon("plus")}Cartão</button></div>
+        <div class="ccs">${cs.map(c => { const f = e.fatura(c, M), u = e.usado(c), t = temaDe(c), livre = c.lim ? Math.max(0, c.lim - u) : 0, on = st.finCard === c.id;
+          return `<button type="button" class="cc" data-card="${c.id}" aria-pressed="${on}" aria-label="Cartão ${esc(c.nome)}, fatura de ${esc(mTiny(M))} ${esc(brl(f))}" style="--cc-bg:${t.bg};--cc-fg:${t.fg || "#fff"}">
+            <span class="cc-top"><span class="cc-brand" ${t.bb ? `style="background:${t.bb}"` : ""}>${esc(t.brand || c.nome)}</span>${t.tag ? `<span class="cc-tag">${esc(t.tag)}</span>` : ""}${(c.conta || "pessoal") === "estudio" && !t.tag ? `<span class="cc-tag">Estúdio</span>` : ""}${NFC}</span>
+            <span class="cc-mid"><span class="cc-chip" aria-hidden="true"></span><span class="cc-name">${esc(c.nome)}</span></span>
+            <span class="cc-val"><small>Fatura de ${esc(mTiny(M))} · vence dia ${esc(c.vence)}</small><b class="num">${esc(brl(f))}</b></span>
+            <span class="cc-lim">${c.lim ? `<span class="cc-bar"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></span><small class="num">Livre ${esc(brl(livre))} de ${esc(brl(c.lim))}</small>` : `<small class="num">${esc(brl(u))} a pagar no total</small>`}</span>
+          </button>`; }).join("") || `<p class="mute">Cadastre seus cartões para as compras caírem na fatura certa.</p>`}</div>
+        ${(() => { const c = cs.find(x => x.id === st.finCard); if (!c) return cs.length ? `<p class="mute" style="font-size:13px;margin:12px 0 0">Toque num cartão para ver as compras e pagar a fatura.</p>` : "";
+          const f = e.fatura(c, M), fc = ct.find(x => x.kind === "fat" && x.id === c.id), u = e.usado(c), compras = s.r.filter(x => x.c && x.c.id === c.id);
+          return `<div class="ccd"><div class="ccd-h"><div><small class="mute">Fatura de ${esc(mName(M).toLowerCase())}</small><b class="num">${esc(brl(f))}</b>${fc ? (fc.pago ? `<span class="chip ok">Paga</span>` : fc.parcial ? `<span class="chip warn num">Falta ${esc(brl(fc.falta))}</span>` : V.dueChip(fc.due)) : ""}</div>
+            <div class="tools">${fc && !fc.pago ? `<button type="button" class="pri sm" id="ccPay">Pagar fatura</button>` : ""}<button type="button" class="sm" id="ccEdit">${icon("edit")}Editar</button><button type="button" class="sm ghost" id="ccClose">Fechar</button></div></div>
+            <div class="grid g3 keep" style="margin:12px 0"><div class="kpi"><small>Usado do limite</small><b class="num" style="font-size:17px">${esc(brl(u))}</b></div><div class="kpi"><small>Limite</small><b class="num" style="font-size:17px">${c.lim ? esc(brl(c.lim)) : "—"}</b></div><div class="kpi"><small>${c.fecha ? `Fecha dia ${esc(c.fecha)}` : "Vencimento"}</small><b class="num" style="font-size:17px">Dia ${esc(c.vence)}</b></div></div>
+            ${c.lim ? `<div style="margin:-4px 0 14px"><div class="bar ${u / c.lim > .85 ? "" : "ok"}"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></div><small class="mute num">Livre ${esc(brl(Math.max(0, c.lim - u)))} · ${Math.round(u / c.lim * 100)}% do limite usado</small></div>` : ""}
+            <h3 class="ccd-t">Próximas faturas</h3><div class="nextf">${[1, 2, 3, 4].map(i => `<button type="button" class="kpi" data-fm="${M + i}"><small>${esc(mTiny(M + i))}</small><b class="num">${esc(brl(e.fatura(c, M + i)))}</b></button>`).join("")}</div>
+            <h3 class="ccd-t">Compras na fatura de ${esc(mTiny(M))}</h3>
+            <div class="list">${compras.map(x => `<button type="button" class="row" data-l="${x.l.id}"><span class="dot" style="--c:${x.l.tipo === "credito" ? "var(--teal)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "credito" ? "down" : "wallet")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num v ${x.l.tipo === "credito" ? "in" : ""}">${x.l.tipo === "credito" ? "+ " : "− "}${esc(brl(Math.abs(x.valor)))}</span></span></button>`).join("") || `<p class="empty">Nenhuma compra nesta fatura.</p>`}</div></div>`; })()}
+      </div>
+
+      <div class="grid g21">
+        <div class="card"><div class="sect"><h2>Extrato do mês</h2><label class="search"><span class="sr">Buscar no extrato</span><input id="q-fin" type="search" placeholder="Buscar…" value="${esc(st.qFin || "")}"></label></div>
+          <div class="chips" role="group" aria-label="Filtrar" style="margin-bottom:8px">${[["todos", "Todos"], ["entrada", "Entradas"], ["gasto", "Gastos"], ["cartao", "Cartão"], ["guardar", "Guardado"]].map(([k, t]) => `<button type="button" data-f="${k}" aria-pressed="${st.finF === k}">${t}</button>`).join("")}</div>
+          <div class="list stagger">${ext.map((x, i) => `<button type="button" class="row" data-l="${x.l.id}" style="--i:${Math.min(i, 12)}"><span class="dot" style="--c:${x.l.tipo === "entrada" || x.l.tipo === "credito" ? "var(--teal)" : x.l.tipo === "guardar" ? "var(--acc)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "entrada" ? "down" : x.l.tipo === "guardar" ? "up" : x.c ? "wallet" : "cal")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.l.tipo === "gasto" ? x.l.cat : x.l.tipo === "entrada" ? "Entrada" : x.l.tipo === "credito" ? "Crédito" : "Guardado", x.c ? "Cartão " + x.c.nome : "", x.sub].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num v ${x.l.tipo === "entrada" || x.l.tipo === "credito" ? "in" : x.l.tipo === "guardar" ? "sav" : ""}">${sinal(x)}${esc(brl(Math.abs(x.valor)))}</span><small class="num">${esc(fdate(x.data))}</small></span></button>`).join("") || `<p class="empty">${Store.list("lanc").length ? "Nada neste mês com esse filtro." : "Nada registrado ainda. Comece pela entrada do mês e depois os gastos."}</p>`}</div></div>
+        <div class="card"><div class="sect"><h2>Quanto falta pagar</h2></div>
+          <div class="kpi" style="margin-bottom:10px"><small>Dívidas e parcelamentos</small><b class="num">${esc(brl(deb.reduce((a, d) => a + d.falta, 0)))}</b>${deb.length ? `<span class="mute num">${esc(brl(deb.reduce((a, d) => a + d.parcela, 0)))} por mês · tudo quitado em ${esc(mName(Math.max(...deb.map(d => d.ultima))).toLowerCase())}</span>` : ""}</div>
+          ${deb.map(d => `<button type="button" class="row debt" data-l="${d.l.id}"><span class="debt-top"><b>${esc(d.l.desc)}</b><span class="num">${esc(brl(d.falta))}</span></span><span class="bar ok"><i style="width:${d.pagas / d.n * 100}%"></i></span><small class="num">${d.c ? esc(d.c.nome) + " · " : ""}${d.pagas} de ${d.n} pagas · ${esc(brl(d.parcela))}/mês · última em ${esc(mTiny(d.ultima))}/${String(Math.floor((d.ultima - 1) / 12)).slice(2)}</small></button>`).join("") || `<p class="mute">Nenhum parcelamento em aberto.</p>`}</div>
+      </div>`;
+
+    const go = m => { st.finM = m; V.refresh(); };
+    root.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => go(M + +b.dataset.mv));
+    root.querySelectorAll("[data-mgo]").forEach(b => b.onclick = () => go(+b.dataset.mgo));
+    root.querySelectorAll("[data-fm]").forEach(b => b.onclick = () => go(+b.dataset.fm));
+    root.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { st.finCat = st.finCat === b.dataset.cat ? null : b.dataset.cat; V.refresh(); });
+    ordenar(root.querySelector("#contasList"), ct);
+    root.querySelectorAll("[data-conta]").forEach(b => b.onclick = () => { st.finConta = b.dataset.conta; V.refresh(); });
+    root.querySelector("#fPrev").onclick = () => go(M - 1);
+    root.querySelector("#fNext").onclick = () => go(M + 1);
+    root.querySelector("#fNow")?.addEventListener("click", () => go(tIdx()));
+    const tip = root.querySelector(".ctip"), cw = root.querySelector(".chartw");
+    const showTip = g => { const i = +g.dataset.i, d = dt[i], sd = d.ent - d.gas;
+      tip.innerHTML = `<b>${esc(mName(ms[i]))}</b><span><i style="background:#fff"></i>Entradas<em class="num">${esc(brl(d.ent))}</em></span><span><i style="background:#7d83ff"></i>Gastos<em class="num">${esc(brl(d.gas))}</em></span><span class="sd">${sd < 0 ? "Faltou" : "Sobrou"}<em class="num ${sd < 0 ? "neg" : "pos"}">${esc(brl(sd))}</em></span>`;
+      tip.hidden = false; const r = cw.getBoundingClientRect(), gr = g.getBoundingClientRect(), tw = tip.offsetWidth;
+      tip.style.left = Math.max(0, Math.min(r.width - tw, gr.left - r.left + gr.width / 2 - tw / 2)) + "px"; cw.classList.add("hov"); g.classList.add("on"); };
+    const hideTip = g => { tip.hidden = true; cw.classList.remove("hov"); g.classList.remove("on"); };
+    root.querySelectorAll("g[data-m]").forEach(g => {
+      g.onclick = () => go(+g.dataset.m);
+      g.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(+g.dataset.m); } };
+      g.onpointerenter = g.onfocus = () => showTip(g); g.onpointerleave = g.onblur = () => hideTip(g);
+    });
+    root.querySelector("#fAdd").onclick = () => V.editLanc();
+    root.querySelector("#cAdd").onclick = () => V.editCartao();
+    root.querySelectorAll("[data-card]").forEach(b => {
+      b.onclick = () => { st.finCard = st.finCard === b.dataset.card ? null : b.dataset.card; V.refresh(); };
+      if (matchMedia("(hover:hover) and (prefers-reduced-motion:no-preference)").matches) {
+        b.onpointermove = ev => { const r = b.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width - .5, y = (ev.clientY - r.top) / r.height - .5; b.style.transform = `perspective(700px) rotateX(${(-y * 8).toFixed(2)}deg) rotateY(${(x * 10).toFixed(2)}deg) translateY(-3px)`; b.style.setProperty("--gx", (x * 60).toFixed(1) + "%"); };
+        b.onpointerleave = () => { b.style.transform = ""; };
+      }
+    });
+    const cSel = cs.find(x => x.id === st.finCard);
+    root.querySelector("#ccEdit")?.addEventListener("click", () => V.editCartao(cSel));
+    root.querySelector("#ccClose")?.addEventListener("click", () => { st.finCard = null; V.refresh(); });
+    root.querySelector("#ccPay")?.addEventListener("click", () => V.pagarFatura(cSel, M, ct.find(x => x.kind === "fat" && x.id === cSel.id).falta));
+    root.querySelectorAll("[data-l]").forEach(b => b.onclick = () => V.editLanc(Store.get(b.dataset.l)));
+    root.querySelectorAll("[data-f]").forEach(b => b.onclick = () => { st.finF = b.dataset.f; V.refresh(); });
+    root.querySelector("#q-fin").oninput = ev => { st.qFin = ev.target.value; V.refresh(); };
+    root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => {
+      const [kind, id] = b.dataset.open.split(":"), o = Store.get(id);
+      if (kind === "fat") V.pagarFatura(o, M, ct.find(c => c.kind === "fat" && c.id === id).falta); else V.editLanc(o);
+    });
+    root.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => {
+      const o = Store.get(b.dataset.skip), ym = mYm(M), old = o.skip || [];
+      Store.put("lanc", { skip: [...old, ym] }, o.id).then(() => V.toast(`“${o.desc}” pulado em ${mName(M).toLowerCase()}.`, () => Store.put("lanc", { skip: old }, o.id))).catch(V.fail);
+    });
+    root.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => {
+      const [kind, id] = b.dataset.pay.split(":"), o = Store.get(id), ym = mYm(M);
+      if (kind === "fat") {
+        const c = ct.find(x => x.kind === "fat" && x.id === id), pg = { ...(o.pg || {}) };
+        if (c.pago) delete pg[ym]; else pg[ym] = Math.round(((+pg[ym] || 0) + c.falta) * 100) / 100;
+        Store.put("cartao", { pg }, id).then(() => V.toast(c.pago ? "Pagamentos desta fatura removidos." : "Fatura paga. O limite voltou.")).catch(V.fail);
+      } else {
+        const p = o.pagos || [], n = p.includes(ym) ? p.filter(x => x !== ym) : [...p, ym];
+        Store.put("lanc", { pagos: n }, id).then(() => V.toast(p.includes(ym) ? "Desfeito." : "Marcado. Boa!")).catch(V.fail);
+      }
+    });
+  };
+})();

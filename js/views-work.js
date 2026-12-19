@@ -1,0 +1,335 @@
+/* Clientes, Entregas (cronograma), Vídeos, Links e notas */
+(() => {
+  const { esc, brl, today, fdate, icon, safeUrl, waUrl } = V;
+  /* Funil: antes do contrato (prévia), venda, depois do contrato (produção). Mude só aqui e no n8n. */
+  const ETAPAS_CLI = ["Lead", "Desenvolvendo prévia", "Refinando prévia", "Prévia pronta", "Contatado", "Negociando", "Fechado", "Em produção", "No ar", "Perdido"];
+  const GANHO = ["Fechado", "Em produção", "No ar"], NEGOC = ["Contatado", "Negociando"], ENCERRADO = ["No ar", "Perdido"];
+  const ANTIGA = { "Prévia enviada": "Contatado" };
+  V.FUNIL = { ETAPAS: ETAPAS_CLI, GANHO, NEGOC, ENCERRADO, ANTIGA };
+  const ST_ENT = ["A fazer", "Em andamento", "Em revisão", "Entregue"];
+  const ETAPAS_VID = ["Ideia", "Roteiro", "Material", "Edição", "Revisão", "Agendado", "Publicado"];
+  V.ETAPAS_CLI = ETAPAS_CLI; V.ETAPAS_VID = ETAPAS_VID; V.ST_ENT = ST_ENT;
+
+  const dueChip = (d, done) => {
+    if (!d) return "";
+    if (done) return `<span class="chip ok">${esc(fdate(d))}</span>`;
+    const n = V.diff(today(), d);
+    const [c, t] = n < 0 ? ["late", `Atrasado ${-n} dia${n < -1 ? "s" : ""}`] : n === 0 ? ["warn", "Hoje"] : n === 1 ? ["warn", "Amanhã"] : n <= 3 ? ["warn", `Em ${n} dias`] : ["", fdate(d)];
+    return `<span class="chip ${c}">${esc(t)}</span>`;
+  };
+  V.dueChip = dueChip;
+  const parseLinks = txt => String(txt || "").split("\n").map(l => l.trim()).filter(Boolean).map(l => {
+    const m = l.split("|"); const url = safeUrl(m.length > 1 ? m.slice(1).join("|") : m[0]);
+    return url ? { label: m.length > 1 ? m[0].trim() : new URL(url).hostname.replace("www.", ""), url } : null;
+  }).filter(Boolean);
+  const linkBtns = txt => parseLinks(txt).map(l => `<a class="btn sm ghost" href="${esc(l.url)}" target="_blank" rel="noopener">${icon("link")}${esc(l.label)}</a>`).join("");
+  V.parseLinks = parseLinks;
+  /** guarda o dia em que o cliente saiu de Lead e o dia em que fechou (as metas contam por essas datas) */
+  V.datasEtapa = (c, e) => ({
+    ...(ETAPAS_CLI.indexOf(e) >= ETAPAS_CLI.indexOf("Contatado") && e !== "Perdido" && !c.contatado ? { contatado: today() } : {}),
+    ...(GANHO.includes(e) && !c.fechado ? { fechado: today() } : {}),
+    ...(e === "No ar" && !c.noar ? { noar: today() } : {})
+  });
+  const cliName = id => (id && Store.get(id)?.nome) || "";
+  const cliOpts = () => [["", "Nenhum"], ...Store.list("cliente").sort((a, b) => a.nome.localeCompare(b.nome)).map(c => [c.id, c.nome])];
+
+  /* ---------- CLIENTES ---------- */
+  V.editCliente = (c = {}) => V.form({
+    title: c.id ? "Cliente" : "Novo cliente", values: c,
+    fields: [
+      { k: "nome", l: "Nome do negócio", req: true, full: true, ph: "Ex.: Dora Pizzaria" },
+      { k: "nicho", l: "Ramo", list: [...new Set(Store.list("cliente").map(x => x.nicho).filter(Boolean))], ph: "Pizzaria, barbearia…" },
+      { k: "cidade", l: "Bairro / cidade", ph: "Rio Vermelho, Salvador" },
+      { k: "contato", l: "Pessoa de contato" },
+      { k: "whats", l: "WhatsApp", t: "tel", ph: "71 99999-9999" },
+      { k: "estagio", l: "Etapa da negociação", t: "select", opts: ETAPAS_CLI.map(x => [x, x]), def: "Lead" },
+      { k: "proximo", l: "Próximo contato", t: "date" },
+      { k: "valor", l: "Valor do projeto", t: "money" },
+      { k: "mensal", l: "Mensalidade", t: "money" },
+      { k: "origem", l: "Como chegou", t: "select", opts: [["", "—"], ["Google Maps", "Google Maps"], ["Instagram", "Instagram"], ["Indicação", "Indicação"], ["Visita", "Visita"], ["Outro", "Outro"]] },
+      { k: "email", l: "E-mail", t: "email" },
+      { k: "pacote", l: "Pacote", ph: "Monte o seu: site completo + agenda" },
+      { k: "capa", l: "Imagem de capa (endereço)", ph: "img/clientes/nome.jpg ou https://…" },
+      { k: "links", l: "Links (um por linha: nome | endereço)", t: "textarea", full: true, ph: "Site atual | seusite.com.br\nPrévia | link-da-previa.com" },
+      { k: "notas", l: "Sobre o negócio", t: "textarea", full: true, ph: "O que eles têm hoje, o que o dono falou, objeções…" },
+      { k: "material", l: "Material de venda", t: "textarea", full: true, ph: "Onde estão a apresentação, o vídeo, as fotos…" }
+    ],
+    onSave: o => Store.put("cliente", { ...o, ...V.datasEtapa(c, o.estagio) }, c.id).then(() => V.toast(c.id ? "Cliente salvo." : "Cliente adicionado.")),
+    onDelete: c.id ? () => V.remove(c.id, "Cliente") : null
+  });
+
+  V.views.clientes = root => {
+    const all = Store.list("cliente"), st = V.state;
+    st.cliView = st.cliView || (matchMedia("(max-width:700px)").matches ? "lista" : "quadro");
+    const by = e => all.filter(c => (c.estagio || "Lead") === e);
+    const neg = all.filter(c => NEGOC.includes(c.estagio));
+    const fech = all.filter(c => GANHO.includes(c.estagio)), fu = all.filter(c => c.proximo && c.proximo <= today() && !ENCERRADO.includes(c.estagio));
+    root.innerHTML = `<div class="head"><div><h1>Clientes</h1><p class="sub">${all.length} no total · arraste os cartões ou use ‹ › para mudar a etapa.</p></div>
+      <div class="tools"><div class="chips" role="group" aria-label="Visualização"><button type="button" data-v="quadro" aria-pressed="${st.cliView === "quadro"}">Quadro</button><button type="button" data-v="lista" aria-pressed="${st.cliView === "lista"}">Lista</button></div>
+      <label class="search"><span class="sr">Buscar cliente</span><input id="q-cli" type="search" placeholder="Buscar…" value="${esc(st.qCli || "")}"></label>
+      <button class="pri" id="addCli">${icon("plus")}Novo cliente</button></div></div>
+      <div class="grid g4 keep" style="margin-bottom:20px">
+        <div class="kpi"><small>Em negociação</small><b class="num">${neg.length}</b><span class="mute num">${brl(neg.reduce((a, c) => a + (+c.valor || 0), 0))} em jogo</span></div>
+        <div class="kpi pos"><small>Fechados</small><b class="num">${fech.length}</b><span class="mute num">${brl(fech.reduce((a, c) => a + (+c.valor || 0), 0))} em projetos</span></div>
+        <div class="kpi"><small>Mensalidades</small><b class="num">${brl(fech.reduce((a, c) => a + (+c.mensal || 0), 0))}</b><span class="mute">por mês</span></div>
+        <div class="kpi ${fu.length ? "neg" : ""}"><small>Retornos pra fazer</small><b class="num">${fu.length}</b><span class="mute">hoje ou atrasados</span></div>
+      </div><div id="cliBody"></div>`;
+    const body = root.querySelector("#cliBody");
+    const draw = () => {
+      const q = (st.qCli || "").toLowerCase();
+      const its = all.filter(c => !q || [c.nome, c.nicho, c.cidade, c.contato, c.notas].join(" ").toLowerCase().includes(q));
+      if (!all.length) { body.innerHTML = `<div class="card empty"><b>Nenhum cliente ainda.</b>Comece pelos negócios da sua lista de prospecção.</div>`; return; }
+      const card = c => `${capaOk(c.capa) ? `<span class="thumb"><img src="${esc(capaOk(c.capa))}" alt="" loading="lazy"></span>` : ""}<div class="t">${esc(c.nome)}</div><small>${esc([c.nicho, c.cidade].filter(Boolean).join(" · ") || "—")}</small>
+        <div class="linkrow">${c.valor ? `<span class="chip acc num">${esc(brl(c.valor))}${c.mensal ? " + " + esc(brl(c.mensal)) + "/mês" : ""}</span>` : ""}${c.proximo && !ENCERRADO.includes(c.estagio) ? dueChip(c.proximo) : ""}</div>
+        ${c.whats ? `<a class="btn sm ghost" href="${esc(waUrl(c.whats))}" target="_blank" rel="noopener" style="justify-self:start">${icon("chat")}WhatsApp</a>` : ""}`;
+      if (st.cliView === "quadro") {
+        const k = V.kanban({ stages: ETAPAS_CLI, items: its, key: "estagio", card, onOpen: c => V.abrirCliente(c.id),
+          onMove: (c, e) => Store.put("cliente", { estagio: e, ...V.datasEtapa(c, e) }, c.id).then(() => V.toast(`${c.nome} → ${e}`)).catch(V.fail) });
+        body.innerHTML = k.html; k.bind(body);
+      } else {
+        const ORD = ["Negociando", "Contatado", "Em produção", "Prévia pronta", "Refinando prévia", "Desenvolvendo prévia", "Fechado", "Lead", "No ar", "Perdido"];
+        const sorted = its.sort((a, b) => ORD.indexOf(a.estagio || "Lead") - ORD.indexOf(b.estagio || "Lead") || (a.proximo || "9").localeCompare(b.proximo || "9"));
+        body.innerHTML = `<div class="card list stagger">${sorted.map((c, i) => `<button type="button" class="row" data-id="${c.id}" style="--i:${Math.min(i, 12)}">${capaOk(c.capa) ? `<span class="dot thumbdot"><img src="${esc(capaOk(c.capa))}" alt="" loading="lazy"></span>` : `<span class="dot" style="--c:var(--acc)">${icon("users")}</span>`}<span><span class="t">${esc(c.nome)}</span><small>${esc(c.estagio || "Lead")} · ${esc([c.nicho, c.cidade].filter(Boolean).join(" · ") || "—")}</small></span><span class="r"><span class="num">${c.valor ? esc(brl(c.valor)) : ""}</span>${c.proximo && !ENCERRADO.includes(c.estagio) ? dueChip(c.proximo) : ""}</span></button>`).join("") || `<p class="empty">Nada encontrado.</p>`}</div>`;
+        body.querySelectorAll(".row").forEach(r => r.onclick = () => V.abrirCliente(r.dataset.id));
+      }
+    };
+    draw();
+    root.querySelector("#q-cli").oninput = e => { st.qCli = e.target.value; draw(); };
+    root.querySelector("#addCli").onclick = () => V.editCliente();
+    root.querySelectorAll("[data-v]").forEach(b => b.onclick = () => { st.cliView = b.dataset.v; V.refresh(); });
+  };
+
+  /* ---------- FICHA DO CLIENTE (#cliente?id=…) ---------- */
+  V.abrirCliente = id => V.go("cliente?id=" + id);
+  const capaOk = u => { const s = String(u || "").trim(); return /^img\/[\w\-/]+\.(jpe?g|png|webp)$/i.test(s) ? s : safeUrl(s); };
+  const ETAPA_TXT = {
+    "Lead": "Está na sua lista, mas você ainda não fez nada. Próximo: começar a prévia do site.",
+    "Desenvolvendo prévia": "Você está montando o site de amostra deste negócio.",
+    "Refinando prévia": "A prévia existe; faltam os ajustes finais antes de mostrar.",
+    "Prévia pronta": "Prévia pronta. Próximo: mandar a mensagem com o link.",
+    "Contatado": "Você já mandou a mensagem ou a prévia. Agora é esperar e cobrar o retorno na data marcada.",
+    "Negociando": "Respondeu. Vocês estão conversando sobre pacote e preço.",
+    "Fechado": "Disse sim. Próximo: combinar pagamento e criar as entregas na aba Projeto.",
+    "Em produção": "Você está fazendo o trabalho de verdade. As entregas e prazos estão na aba Projeto.",
+    "No ar": "Entregue e publicado. Agora é manter e receber a mensalidade.",
+    "Perdido": "Não quis agora. Dá para tentar de novo daqui a alguns meses."
+  };
+  const QUICKLOG = ["Mandei mensagem", "Respondeu", "Liguei", "Mandei a prévia", "Reunião", "Mandei proposta"];
+  V.views.cliente = root => {
+    const id = new URLSearchParams(location.hash.split("?")[1] || "").get("id"), c = id && Store.get(id);
+    if (!c) { root.innerHTML = `<div class="card empty"><b>Cliente não encontrado.</b><a class="btn sm" href="#clientes">Voltar para Clientes</a></div>`; return; }
+    const est = c.estagio || "Lead", idx = ETAPAS_CLI.indexOf(est), save = (o, msg) => Store.put("cliente", o, c.id).then(() => msg && V.toast(msg)).catch(V.fail);
+    const tarefas = c.tarefas || [], hist = [...(c.historico || [])].sort((a, b) => b.d.localeCompare(a.d)), feitas = tarefas.filter(t => t.ok).length;
+    const ents = Store.list("entrega").filter(e => e.cliente === c.id).sort((a, b) => (a.prazo || "").localeCompare(b.prazo || ""));
+    const vids = Store.list("video").filter(v => v.cliente === c.id);
+    const links = parseLinks(c.links), capa = capaOk(c.capa), previa = links.find(l => /prévia|previa/i.test(l.label));
+    const aberto = !ENCERRADO.includes(est);
+    const st = V.state; st.fTab = st.fTab || {}; const tab = st.fTab[c.id] || "resumo";
+    const prox = tarefas.find(t => !t.ok), ultimo = hist[0];
+    const TABS = [["resumo", "Resumo", ""], ["passos", "Passos", tarefas.length ? `${feitas}/${tarefas.length}` : ""], ["historico", "Histórico", hist.length || ""], ["projeto", "Projeto", ents.length + vids.length || ""], ["dados", "Dados", ""]];
+    const info = t => `<p class="info">${icon("target")}<span>${t}</span></p>`;
+    const stepsHtml = `<nav class="steps" aria-label="Etapa da negociação">${ETAPAS_CLI.map((e, i) => `<button type="button" data-st="${esc(e)}" aria-pressed="${e === est}" class="${i < idx && est !== "Perdido" ? "past" : ""}${e === "Perdido" ? " lost" : ""}">${esc(e)}</button>`).join("")}</nav>`;
+    const retorno = aberto ? `<div class="r2"><label class="sr" for="pxIn">Data do próximo contato</label><input type="date" id="pxIn" value="${esc(c.proximo || "")}">
+        <div class="chips" role="group" aria-label="Marcar retorno">${[["Amanhã", 1], ["Em 3 dias", 3], ["Em 1 semana", 7]].map(([l, n]) => `<button type="button" data-px="${n}">${l}</button>`).join("")}${c.proximo ? `<button type="button" data-px="0">Limpar</button>` : ""}</div></div>` : "";
+    const todoHtml = list => `<ul class="todo">${list.map(({ t, i }) => `<li><button type="button" class="tick" data-tk="${i}" aria-pressed="${!!t.ok}" aria-label="${t.ok ? "Desmarcar" : "Marcar como feito"}: ${esc(t.t)}">${icon("check")}</button><span class="${t.ok ? "done" : ""}">${esc(t.t)}</span><button type="button" class="ico sm ghost" data-tx="${i}" aria-label="Apagar: ${esc(t.t)}">${icon("x")}</button></li>`).join("")}</ul>`;
+    const PANES = {
+      resumo: `<div class="grid g21">
+        <section class="card agora"><div class="sect"><h2>Onde está</h2><span class="chip acc">${esc(est)}</span></div>
+          <p class="etapa-txt">${esc(ETAPA_TXT[est] || "")}</p>
+          <div class="agora-l">
+            <div><small class="mute">Próximo passo</small>${prox ? `<div class="pp"><button type="button" class="tick" data-tk="${tarefas.indexOf(prox)}" aria-pressed="false" aria-label="Marcar como feito: ${esc(prox.t)}">${icon("check")}</button><span>${esc(prox.t)}</span></div>` : `<p style="margin:4px 0 0">${tarefas.length ? "Tudo feito. 🎉" : "Nenhum passo anotado."} <button type="button" class="linkb" data-goto="passos">Anotar passos</button></p>`}</div>
+            ${aberto ? `<div><small class="mute">Próximo contato</small><div style="margin:6px 0 8px">${c.proximo ? V.dueChip(c.proximo) : `<span class="chip warn">sem data</span>`}</div>${retorno}</div>` : `<p class="mute" style="margin:0">${est === "No ar" ? "Site no ar" + (c.noar ? " desde " + esc(fdate(c.noar)) : "") + ". Agora é cuidar da mensalidade." : "Negociação encerrada."}</p>`}
+            <div><small class="mute">Último registro</small><p style="margin:4px 0 0">${ultimo ? `<b>${esc(fdate(ultimo.d))}</b> · ${esc(ultimo.t)}` : "Nada registrado ainda."} <button type="button" class="linkb" data-goto="historico">${ultimo ? "Ver tudo" : "Registrar"}</button></p></div>
+          </div>
+        </section>
+        <div class="grid" style="align-content:start">
+          ${capa ? `<a class="capa" href="${esc(previa ? previa.url : capa)}" target="_blank" rel="noopener" aria-label="Abrir ${previa ? "a prévia do site" : "a imagem"}"><img src="${esc(capa)}" alt="Site de ${esc(c.nome)}" loading="lazy">${previa ? `<span class="chip">Abrir a prévia ↗</span>` : ""}</a>` : ""}
+          <div class="grid g2 keep"><button type="button" class="kpi kbtn" id="edVal"><small>Projeto</small><b class="num">${c.valor ? esc(brl(c.valor)) : "—"}</b></button><button type="button" class="kpi kbtn" id="edVal2"><small>Mensalidade</small><b class="num">${c.mensal ? esc(brl(c.mensal)) : "—"}</b></button></div>
+        </div></div>`,
+      passos: `<section class="card">${info("O que falta fazer com este cliente, na ordem. Marque quando fizer. Ex.: “Confirmar os preços”, “Mandar contrato”.")}
+          ${tarefas.length ? `<div class="bar ok" style="margin-bottom:6px"><i style="width:${feitas / tarefas.length * 100}%"></i></div>` : ""}
+          ${todoHtml(tarefas.map((t, i) => ({ t, i })).sort((a, b) => a.t.ok - b.t.ok))}
+          <form class="addline" id="addTk"><label class="sr" for="tkIn">Novo passo</label><input id="tkIn" placeholder="Novo passo" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Adicionar</button></form></section>`,
+      historico: `<section class="card">${info("Tudo o que aconteceu com este cliente: mensagens, respostas, reuniões. Serve para lembrar onde parou. Toque num botão a cada contato.")}
+          <div class="chips" role="group" aria-label="Registrar rápido" style="margin-bottom:10px">${QUICKLOG.map(q => `<button type="button" data-ql="${esc(q)}">${esc(q)}</button>`).join("")}</div>
+          <form class="addline" id="addLog"><label class="sr" for="lgIn">O que aconteceu</label><input id="lgIn" placeholder="O que aconteceu?" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Registrar</button></form>
+          <ol class="tl">${hist.map(h => `<li><time datetime="${esc(h.d)}">${esc(fdate(h.d))}</time><span>${esc(h.t)}</span><button type="button" class="ico sm ghost" data-hx="${esc(h.d + "|" + h.t)}" aria-label="Apagar registro">${icon("x")}</button></li>`).join("") || `<li class="mute" style="grid-template-columns:1fr">Nada registrado ainda.</li>`}</ol></section>`,
+      projeto: `<div class="grid g2">
+        <section class="card"><div class="sect"><h2>Entregas</h2><button type="button" class="sm" id="addEnt">${icon("plus")}Entrega</button></div>
+          ${info("Entrega é um trabalho com prazo que você faz para este cliente: o site no ar, um vídeo, uma automação, um material. Cada uma aparece na Agenda no dia do prazo.")}
+          <div class="list">${ents.map(e => `<button type="button" class="row" data-ent="${e.id}"><span class="dot" style="--c:var(--acc)">${icon("box")}</span><span><span class="t">${esc(e.titulo)}</span><small>${esc([e.tipo, e.status || "A fazer"].filter(Boolean).join(" · "))}</small></span><span class="r">${e.status === "Entregue" ? `<span class="chip ok">Entregue</span>` : e.prazo ? V.dueChip(e.prazo) : ""}</span></button>`).join("") || `<p class="mute" style="margin:0">Nenhuma entrega ainda. Quando fechar, crie uma para cada coisa que vai entregar.</p>`}</div></section>
+        <section class="card"><div class="sect"><h2>Valores e vídeos</h2></div>
+          ${info("Quanto o projeto custa e quanto ele paga por mês. Os vídeos ligados a este cliente aparecem aqui também.")}
+          <div class="grid g2 keep"><button type="button" class="kpi kbtn" id="edVal3"><small>Projeto</small><b class="num">${c.valor ? esc(brl(c.valor)) : "—"}</b></button><button type="button" class="kpi kbtn" id="edVal4"><small>Mensalidade</small><b class="num">${c.mensal ? esc(brl(c.mensal)) : "—"}</b></button></div>
+          ${c.pacote ? `<p class="mute" style="margin:10px 0 0">Pacote: ${esc(c.pacote)}</p>` : ""}
+          ${vids.length ? `<div class="list" style="margin-top:10px">${vids.map(v => `<button type="button" class="row" data-vid="${v.id}"><span class="dot" style="--c:var(--warn)">${icon("video")}</span><span><span class="t">${esc(v.titulo)}</span><small>${esc(v.etapa || "Ideia")}</small></span><span></span></button>`).join("")}</div>` : ""}</section></div>`,
+      dados: `<div class="grid g2">
+        <section class="card"><div class="sect"><h2>Contato</h2></div>
+          <dl class="dl">${[["Pessoa", c.contato], ["WhatsApp", c.whats], ["E-mail", c.email], ["Como chegou", c.origem], ["Contatado em", c.contatado && fdate(c.contatado)], ["Fechado em", c.fechado && fdate(c.fechado)]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("") || `<dd class="mute">Sem dados de contato.</dd>`}</dl>
+          <h3 style="margin:16px 0 8px">Links</h3><div class="linkrow">${links.map(l => `<a class="btn sm ghost" href="${esc(l.url)}" target="_blank" rel="noopener">${icon("link")}${esc(l.label)}</a>`).join("") || `<p class="mute" style="margin:0">Nenhum link. Toque em Editar para pôr a prévia, o Instagram, o Maps…</p>`}</div></section>
+        <section class="card"><div class="sect"><h2>Sobre o negócio</h2></div>${c.notas ? `<p class="pre">${esc(c.notas)}</p>` : `<p class="mute">Nada anotado. Use Editar para escrever o que sabe do negócio.</p>`}${c.material ? `<h3 style="margin-top:14px">Material de venda</h3><p class="pre mute">${esc(c.material)}</p>` : ""}</section></div>`
+    };
+    root.innerHTML = `<a class="back" href="#clientes">${icon("left")}Clientes</a>
+      <header class="fhead">
+        ${capa ? `<img class="fthumb" src="${esc(capa)}" alt="" loading="lazy">` : `<span class="fthumb dot" style="--c:var(--acc)">${icon("users")}</span>`}
+        <div class="fid"><h1>${esc(c.nome)}</h1><p class="sub mute">${esc([c.nicho, c.cidade].filter(Boolean).join(" · ") || "—")}</p></div>
+        <div class="tools">${c.whats ? `<a class="btn pri sm" href="${esc(waUrl(c.whats))}" target="_blank" rel="noopener">${icon("chat")}WhatsApp</a>` : ""}${previa ? `<a class="btn sm" href="${esc(previa.url)}" target="_blank" rel="noopener">${icon("link")}Prévia</a>` : ""}<button type="button" class="sm" id="edCli">${icon("edit")}Editar</button></div>
+      </header>
+      ${stepsHtml}
+      <div class="ftabs" role="tablist" aria-label="Partes da ficha">${TABS.map(([k, l, n]) => `<button type="button" role="tab" id="tab-${k}" aria-selected="${tab === k}" aria-controls="fpane" data-tab="${k}">${l}${n !== "" ? ` <span class="num">${n}</span>` : ""}</button>`).join("")}</div>
+      <div id="fpane" role="tabpanel" aria-labelledby="tab-${tab}" class="fpane">${PANES[tab]}</div>`;
+    for (const [box, sel] of [[".steps", '[aria-pressed="true"]'], [".ftabs", '[aria-selected="true"]']]) { const bx = root.querySelector(box), el = bx?.querySelector(sel); if (el) bx.scrollLeft = el.offsetLeft - (bx.clientWidth - el.offsetWidth) / 2; }
+    const irTab = k => { st.fTab[c.id] = k; V.refresh(); };
+    root.querySelectorAll("[data-tab]").forEach(b => b.onclick = () => irTab(b.dataset.tab));
+    root.querySelectorAll("[data-goto]").forEach(b => b.onclick = () => irTab(b.dataset.goto));
+    root.querySelector(".ftabs").onkeydown = ev => { const i = TABS.findIndex(([k]) => k === tab), d = ev.key === "ArrowRight" ? 1 : ev.key === "ArrowLeft" ? -1 : 0; if (d) { st.fTab[c.id] = TABS[(i + d + TABS.length) % TABS.length][0]; V.refresh(); root.querySelector(`#tab-${st.fTab[c.id]}`)?.focus(); } };
+    const $ = s => root.querySelector(s);
+    $("#edCli").onclick = () => V.editCliente(c);
+    root.querySelectorAll("#edVal,#edVal2,#edVal3,#edVal4").forEach(b => b.onclick = () => V.editCliente(c));
+    root.querySelectorAll("[data-st]").forEach(b => b.onclick = () => {
+      const e = b.dataset.st; if (e === est) return;
+      save({ estagio: e, ...V.datasEtapa(c, e), historico: [...(c.historico || []), { d: today(), t: `Etapa: ${est} → ${e}` }] }, `${c.nome} → ${e}${GANHO.includes(e) ? " 🎉" : ""}`);
+    });
+    root.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { const t = tarefas.map((x, i) => i === +b.dataset.tk ? { ...x, ok: !x.ok } : x); save({ tarefas: t }); });
+    root.querySelectorAll("[data-tx]").forEach(b => b.onclick = () => { const old = tarefas, t = tarefas.filter((_, i) => i !== +b.dataset.tx); Store.put("cliente", { tarefas: t }, c.id).then(() => V.toast("Passo apagado.", () => Store.put("cliente", { tarefas: old }, c.id))).catch(V.fail); });
+    if ($("#addTk")) $("#addTk").onsubmit = ev => { ev.preventDefault(); const v = $("#tkIn").value.trim(); if (!v) return; save({ tarefas: [...tarefas, { t: v, ok: false }] }).then(() => $("#tkIn")?.focus()); };
+    const log = t => save({ historico: [...(c.historico || []), { d: today(), t }] }, "Registrado.");
+    root.querySelectorAll("[data-ql]").forEach(b => b.onclick = () => log(b.dataset.ql + "."));
+    if ($("#addLog")) $("#addLog").onsubmit = ev => { ev.preventDefault(); const v = $("#lgIn").value.trim(); if (v) log(v); };
+    root.querySelectorAll("[data-hx]").forEach(b => b.onclick = () => { const old = c.historico || [], k = b.dataset.hx, i = old.findIndex(h => h.d + "|" + h.t === k); Store.put("cliente", { historico: old.filter((_, j) => j !== i) }, c.id).then(() => V.toast("Registro apagado.", () => Store.put("cliente", { historico: old }, c.id))).catch(V.fail); });
+    $("#pxIn")?.addEventListener("change", e => save({ proximo: e.target.value }, e.target.value ? "Retorno marcado." : "Retorno tirado."));
+    root.querySelectorAll("[data-px]").forEach(b => b.onclick = () => { const n = +b.dataset.px; save({ proximo: n ? V.addDays(today(), n) : "" }, n ? `Retorno em ${fdate(V.addDays(today(), n))}.` : "Retorno tirado."); });
+    if ($("#addEnt")) $("#addEnt").onclick = () => V.editEntrega({ cliente: c.id, tipo: "Site" });
+    root.querySelectorAll("[data-ent]").forEach(b => b.onclick = () => V.editEntrega(Store.get(b.dataset.ent)));
+    root.querySelectorAll("[data-vid]").forEach(b => b.onclick = () => V.editVideo(Store.get(b.dataset.vid)));
+  };
+
+  /* ---------- ENTREGAS + CRONOGRAMA ---------- */
+  V.editEntrega = (x = {}) => V.form({
+    title: x.id ? "Entrega" : "Nova entrega", values: x,
+    fields: [
+      { k: "titulo", l: "O que entregar", req: true, full: true, ph: "Ex.: Site da Dora no ar", hint: "Entrega é um trabalho com prazo: o site no ar, um vídeo, uma automação. Ela aparece na Agenda no dia do prazo." },
+      { k: "cliente", l: "Cliente", t: "select", opts: cliOpts() },
+      { k: "tipo", l: "Tipo", t: "select", opts: ["Site", "Vídeo", "Automação", "Material de venda", "Outro"].map(a => [a, a]) },
+      { k: "prazo", l: "Prazo", t: "date", req: true, def: today() },
+      { k: "status", l: "Situação", t: "select", opts: ST_ENT.map(a => [a, a]) },
+      { k: "link", l: "Link", full: true, ph: "Onde está o arquivo ou a prévia" },
+      { k: "notas", l: "Anotações", t: "textarea", full: true }
+    ],
+    onSave: o => Store.put("entrega", o, x.id).then(() => V.toast("Entrega salva.")),
+    onDelete: x.id ? () => V.remove(x.id, "Entrega") : null
+  });
+
+  /** tudo que tem data: entregas, vídeos com publicação marcada e retornos de clientes */
+  V.agenda = () => {
+    const ev = [];
+    for (const e of Store.list("entrega")) if (e.prazo) ev.push({ d: e.prazo, t: e.titulo, k: "Entrega", done: e.status === "Entregue", open: () => V.editEntrega(e), c: "var(--acc)" });
+    for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), c: "var(--warn)" });
+    for (const c of Store.list("cliente")) if (c.proximo && !ENCERRADO.includes(c.estagio)) ev.push({ d: c.proximo, t: "Falar com " + c.nome, k: "Cliente", done: false, open: () => V.abrirCliente(c.id), c: "var(--teal)" });
+    return ev.sort((a, b) => a.d.localeCompare(b.d));
+  };
+
+  V.views.entregas = root => {
+    const all = Store.list("entrega"), t0 = today(), ev = V.agenda(), st = V.state;
+    st.calStart = st.calStart || V.monday(t0);
+    const days = Array.from({ length: 14 }, (_, i) => V.addDays(st.calStart, i));
+    const late = all.filter(e => e.status !== "Entregue" && e.prazo && e.prazo < t0);
+    const week = all.filter(e => e.status !== "Entregue" && e.prazo >= t0 && e.prazo <= V.addDays(t0, 7));
+    const later = all.filter(e => e.status !== "Entregue" && (!e.prazo || e.prazo > V.addDays(t0, 7)));
+    const done = all.filter(e => e.status === "Entregue").sort((a, b) => (b.prazo || "").localeCompare(a.prazo || ""));
+    const row = (e, i) => `<div class="row" data-id="${e.id}" style="--i:${Math.min(i, 12)};cursor:default"><button type="button" class="tick" aria-pressed="${e.status === "Entregue"}" data-tick="${e.id}" aria-label="Marcar ${esc(e.titulo)} como entregue">${icon("check")}</button>
+      <button type="button" class="t" data-open="${e.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(e.titulo)}<small style="font-weight:400">${esc([cliName(e.cliente), e.tipo, e.status || "A fazer"].filter(Boolean).join(" · "))}</small></button>
+      <span class="r">${dueChip(e.prazo, e.status === "Entregue")}${e.link && safeUrl(e.link) ? `<a href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener" class="mute" style="font-size:13px">abrir</a>` : ""}</span></div>`;
+    const group = (t, arr) => arr.length ? `<div class="card"><div class="sect"><h2>${t}</h2><span class="chip num">${arr.length}</span></div><div class="list stagger">${arr.sort((a, b) => (a.prazo || "9").localeCompare(b.prazo || "9")).map(row).join("")}</div></div>` : "";
+    root.innerHTML = `<div class="head"><div><h1>Entregas e cronograma</h1><p class="sub">Entrega é um trabalho com prazo que você faz para um cliente (site, vídeo, automação). Aqui aparecem os prazos delas, os vídeos agendados e os dias de falar com cada cliente.</p></div>
+      <div class="tools"><button class="pri" id="addEnt">${icon("plus")}Nova entrega</button></div></div>
+      <div class="card" style="margin-bottom:16px"><div class="sect"><h2>Próximas duas semanas</h2><span class="tools"><button class="ico sm" id="cPrev" aria-label="Semana anterior">${icon("left")}</button><button class="sm" id="cHoje">Hoje</button><button class="ico sm" id="cNext" aria-label="Próxima semana">${icon("right")}</button></span></div>
+      <div class="cal">${days.map(d => { const es = ev.filter(x => x.d === d); return `<div class="day ${d === t0 ? "on" : ""} ${d < t0 ? "past" : ""}"><small>${esc(V.parse(d).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""))} <b>${V.parse(d).getDate()}</b></small>${es.slice(0, 3).map((x, j) => `<button type="button" class="ev ${x.done ? "done" : ""}" style="--c:${x.c}" data-ev="${ev.indexOf(x)}" title="${esc(x.k + ": " + x.t)}">${esc(x.t)}</button>`).join("")}${es.length > 3 ? `<small class="mute">+${es.length - 3}</small>` : ""}</div>`; }).join("")}</div>
+      <div class="legend"><span><i style="background:var(--acc)"></i>Entrega</span><span><i style="background:var(--warn)"></i>Vídeo</span><span><i style="background:var(--teal)"></i>Retorno de cliente</span></div></div>
+      <div class="grid">${group("Atrasadas", late)}${group("Nos próximos 7 dias", week)}${group("Mais pra frente", later)}
+      ${done.length ? `<details class="card"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Entregues (${done.length})</summary><div class="list">${done.map(row).join("")}</div></details>` : ""}
+      ${!all.length ? `<div class="card empty"><b>Nenhuma entrega cadastrada.</b>Cadastre o que você prometeu a cada cliente, com prazo.</div>` : ""}</div>`;
+    root.querySelector("#addEnt").onclick = () => V.editEntrega();
+    root.querySelector("#cPrev").onclick = () => { st.calStart = V.addDays(st.calStart, -7); V.refresh(); };
+    root.querySelector("#cNext").onclick = () => { st.calStart = V.addDays(st.calStart, 7); V.refresh(); };
+    root.querySelector("#cHoje").onclick = () => { st.calStart = V.monday(t0); V.refresh(); };
+    root.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => ev[+b.dataset.ev].open());
+    root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => V.editEntrega(Store.get(b.dataset.open)));
+    root.querySelectorAll("[data-tick]").forEach(b => b.onclick = () => { const e = Store.get(b.dataset.tick); const s = e.status === "Entregue" ? "Em andamento" : "Entregue"; Store.put("entrega", { status: s, ...(s === "Entregue" ? { entregue: today() } : {}) }, e.id).then(() => V.toast(s === "Entregue" ? "Entregue. Boa!" : "Voltou para em andamento.")).catch(V.fail); });
+  };
+
+  /* ---------- VÍDEOS ---------- */
+  V.editVideo = (x = {}) => V.form({
+    title: x.id ? "Vídeo" : "Novo vídeo", values: x,
+    fields: [
+      { k: "titulo", l: "Título ou ideia", req: true, full: true },
+      { k: "canal", l: "Canal / projeto", list: [...new Set(Store.list("video").map(v => v.canal).filter(Boolean))], ph: "Canal dark, cliente, TikTok…" },
+      { k: "formato", l: "Formato", t: "select", opts: [["Curto", "Curto (Shorts, Reels, TikTok)"], ["Longo", "Longo (YouTube)"]] },
+      { k: "etapa", l: "Etapa", t: "select", opts: ETAPAS_VID.map(a => [a, a]) },
+      { k: "data", l: "Publicar em", t: "date" },
+      { k: "cliente", l: "Cliente (se for trabalho pago)", t: "select", opts: cliOpts() },
+      { k: "link", l: "Link (roteiro, pasta, vídeo publicado)", full: true },
+      { k: "notas", l: "Roteiro / anotações", t: "textarea", full: true }
+    ],
+    onSave: o => Store.put("video", o, x.id).then(() => V.toast("Vídeo salvo.")),
+    onDelete: x.id ? () => V.remove(x.id, "Vídeo") : null
+  });
+
+  V.views.videos = root => {
+    const st = V.state, all = Store.list("video");
+    const canais = [...new Set(all.map(v => v.canal).filter(Boolean))];
+    const its = all.filter(v => !st.canal || v.canal === st.canal);
+    const pubMes = all.filter(v => v.etapa === "Publicado" && (v.data || "").slice(0, 7) === today().slice(0, 7)).length;
+    root.innerHTML = `<div class="head"><div><h1>Vídeos</h1><p class="sub">${all.filter(v => v.etapa !== "Publicado").length} em produção · ${pubMes} publicado${pubMes === 1 ? "" : "s"} este mês</p></div>
+      <div class="tools">${canais.length ? `<div class="chips" role="group" aria-label="Filtrar por canal"><button type="button" data-c="" aria-pressed="${!st.canal}">Todos</button>${canais.map(c => `<button type="button" data-c="${esc(c)}" aria-pressed="${st.canal === c}">${esc(c)}</button>`).join("")}</div>` : ""}
+      <button class="pri" id="addVid">${icon("plus")}Novo vídeo</button></div></div><div id="vidBody"></div>`;
+    const body = root.querySelector("#vidBody");
+    if (!all.length) body.innerHTML = `<div class="card empty"><b>Nenhum vídeo ainda.</b>Anote as ideias aqui e mova pelas etapas até publicar.</div>`;
+    else {
+      const k = V.kanban({ stages: ETAPAS_VID, items: its, key: "etapa", onOpen: V.editVideo,
+        card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
+        onMove: (v, e) => Store.put("video", { etapa: e }, v.id).then(() => V.toast(`“${v.titulo}” → ${e}`)).catch(V.fail) });
+      body.innerHTML = k.html; k.bind(body);
+    }
+    root.querySelector("#addVid").onclick = () => V.editVideo({ canal: st.canal || "" });
+    root.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.canal = b.dataset.c; V.refresh(); });
+  };
+
+  /* ---------- LINKS E NOTAS ---------- */
+  V.editNota = (x = {}) => V.form({
+    title: x.id ? "Nota" : "Nova nota ou link", values: x,
+    fields: [
+      { k: "titulo", l: "Título", req: true, full: true },
+      { k: "cat", l: "Categoria", list: [...new Set(Store.list("nota").map(n => n.cat).filter(Boolean)), "Ferramentas", "Referências de design", "Ideias", "Acessos"], ph: "Ferramentas, ideias…" },
+      { k: "url", l: "Link", ph: "https://…" },
+      { k: "texto", l: "Texto", t: "textarea", full: true, hint: "Não guarde senhas aqui: use um gerenciador de senhas." },
+      { k: "fixa", l: "Fixar no topo", t: "check", full: true }
+    ],
+    onSave: o => Store.put("nota", o, x.id).then(() => V.toast("Salvo.")),
+    onDelete: x.id ? () => V.remove(x.id, "Nota") : null
+  });
+
+  V.views.notas = root => {
+    const st = V.state, all = Store.list("nota");
+    const cats = [...new Set(all.map(n => n.cat).filter(Boolean))].sort();
+    root.innerHTML = `<div class="head"><div><h1>Links e notas</h1><p class="sub">Ferramentas, referências, ideias e informações soltas.</p></div>
+      <div class="tools"><label class="search"><span class="sr">Buscar</span><input id="q-nota" type="search" placeholder="Buscar…" value="${esc(st.qNota || "")}"></label><button class="pri" id="addNota">${icon("plus")}Nova nota</button></div></div>
+      ${cats.length ? `<div class="chips" role="group" aria-label="Categorias" style="margin-bottom:16px"><button type="button" data-cat="" aria-pressed="${!st.cat}">Todas</button>${cats.map(c => `<button type="button" data-cat="${esc(c)}" aria-pressed="${st.cat === c}">${esc(c)}</button>`).join("")}</div>` : ""}
+      <div id="notaBody"></div>`;
+    const body = root.querySelector("#notaBody");
+    const draw = () => {
+      const q = (st.qNota || "").toLowerCase();
+      const its = all.filter(n => (!st.cat || n.cat === st.cat) && (!q || [n.titulo, n.texto, n.url, n.cat].join(" ").toLowerCase().includes(q)))
+        .sort((a, b) => (b.fixa ? 1 : 0) - (a.fixa ? 1 : 0) || (b._atualizado || "").localeCompare(a._atualizado || ""));
+      body.innerHTML = !all.length ? `<div class="card empty"><b>Nada guardado ainda.</b>Guarde aqui os links e as informações que você vive procurando.</div>`
+        : its.length ? `<div class="grid g3 stagger">${its.map((n, i) => { const u = safeUrl(n.url); return `<article class="card kc" data-id="${n.id}" tabindex="0" style="--i:${Math.min(i, 12)}"><div class="sect" style="margin:0"><span class="chip">${esc(n.cat || "Sem categoria")}</span>${n.fixa ? `<span class="chip acc">Fixada</span>` : ""}</div><h3>${esc(n.titulo)}</h3>${n.texto ? `<p class="mute" style="margin:0;font-size:14px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line">${esc(n.texto)}</p>` : ""}${u ? `<a class="btn sm ghost" style="justify-self:start" href="${esc(u)}" target="_blank" rel="noopener">${icon("link")}${esc(new URL(u).hostname.replace("www.", ""))}</a>` : ""}</article>`; }).join("")}</div>`
+        : `<p class="empty">Nada encontrado.</p>`;
+      body.querySelectorAll("[data-id]").forEach(c => { const o = () => V.editNota(Store.get(c.dataset.id)); c.onclick = e => { if (!e.target.closest("a")) o(); }; c.onkeydown = e => { if (e.key === "Enter" && e.target === c) o(); }; });
+    };
+    draw();
+    root.querySelector("#q-nota").oninput = e => { st.qNota = e.target.value; draw(); };
+    root.querySelector("#addNota").onclick = () => V.editNota({ cat: st.cat || "" });
+    root.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { st.cat = b.dataset.cat; V.refresh(); });
+  };
+  V.linkBtns = linkBtns;
+})();

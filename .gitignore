@@ -1,0 +1,8 @@
+# Só o app vai para o GitHub. Dados, migração, n8n e anotações ficam só neste computador.
+/*
+!/.gitignore
+!/.nojekyll
+!/index.html
+!/config.js
+!/css/
+!/js/
