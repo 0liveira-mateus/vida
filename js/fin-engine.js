@@ -47,11 +47,19 @@ var FinEngine = (function () {
         var k = m - b;
         if (k >= (+l.pg0 || 0) && k < n) out.push({ l: l, c: c, data: (n > 1 || c || l.ref) ? dayIn(l.data, m) : l.data, valor: +l.valor / n, sub: n > 1 ? "parcela " + (k + 1) + "/" + n : "" });
       });
+      /* ajuste do mês: { "YYYY-MM": novo valor } só daquela parcela/ocorrência. orig = o valor de antes, juros = a diferença */
+      var ym = mYm(m);
+      out.forEach(function (x) {
+        var a = x.l.ajuste && x.l.ajuste[ym];
+        if (a == null || a === "" || isNaN(+a)) return;
+        x.orig = x.valor; x.valor = x.l.tipo === "credito" ? -Math.abs(+a) : +a; x.juros = r2(x.valor - x.orig);
+      });
       return out.sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
     }
     function sum(m) {
-      var r = rows(m), s = { r: r, ent: 0, gas: 0, sav: 0, card: 0, cats: {} };
+      var r = rows(m), s = { r: r, ent: 0, gas: 0, sav: 0, card: 0, cats: {}, juros: 0, dif: 0 };
       r.forEach(function (x) {
+        if (x.juros) { var ent = x.l.tipo === "entrada"; s.dif += ent ? x.juros : -x.juros; if (!ent && x.l.tipo !== "guardar") s.juros += x.juros; }
         if (x.l.tipo === "entrada") s.ent += x.valor;
         else if (x.l.tipo === "guardar") s.sav += x.valor;
         else {
@@ -59,7 +67,7 @@ var FinEngine = (function () {
           if (x.l.tipo === "gasto") { var k = x.l.cat || "Outros"; s.cats[k] = (s.cats[k] || 0) + x.valor; }
         }
       });
-      s.saldo = s.ent - s.gas - s.sav; return s;
+      s.saldo = s.ent - s.gas - s.sav; s.juros = r2(s.juros); s.dif = r2(s.dif); s.previsto = r2(s.saldo - s.dif); return s;
     }
     function fatura(c, m) { return rows(m).reduce(function (a, x) { return a + (x.c && x.c.id === c.id ? x.valor : 0); }, 0); }
     /** livro da fatura: pagamento a mais abate a próxima */
@@ -95,7 +103,7 @@ var FinEngine = (function () {
         var n = Math.max(1, +l.parcelas || 1);
         if (!(l.fixo || n > 1 || l.venc || l.tipo === "guardar")) return;
         var pago = (l.pagos || []).indexOf(ym) >= 0;
-        out.push({ kind: "lanc", id: l.id, fixo: !!l.fixo, sav: l.tipo === "guardar", desc: l.desc, sub: l.tipo === "guardar" ? "guardar" : [l.cat, x.sub].filter(Boolean).join(" · "), valor: x.valor, falta: pago ? 0 : x.valor, pago: pago, due: l.venc && !l.fixo && n === 1 ? l.venc : dayIn(l.venc || l.data, m) });
+        out.push({ kind: "lanc", id: l.id, fixo: !!l.fixo, sav: l.tipo === "guardar", desc: l.desc, sub: l.tipo === "guardar" ? "guardar" : [l.cat, x.sub].filter(Boolean).join(" · "), valor: x.valor, orig: x.orig, juros: x.juros || 0, falta: pago ? 0 : x.valor, pago: pago, due: l.venc && !l.fixo && n === 1 ? l.venc : dayIn(l.venc || l.data, m) });
       });
       return out.sort(function (a, b) { return (a.pago - b.pago) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0); });
     }
@@ -111,7 +119,9 @@ var FinEngine = (function () {
         var n = +l.parcelas, b = base(l), c = cardOf(l), p0 = +l.pg0 || 0, pagas = 0;
         var prox = null;
         for (var k = 0; k < n; k++) { if (k < p0 || b + k < ini || pagoEm(l, c, b + k)) pagas++; else if (prox === null) prox = b + k; }
-        return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: (n - pagas) * l.valor / n, parcela: l.valor / n, ultima: b + n - 1, prox: prox, parc: prox === null ? null : prox - b + 1 };
+        var falta = 0;
+        for (var q = p0; q < n; q++) { var mq = b + q; if (mq < ini || pagoEm(l, c, mq)) continue; var aj = l.ajuste && l.ajuste[mYm(mq)]; falta += aj != null && aj !== "" && !isNaN(+aj) ? +aj : l.valor / n; }
+        return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: r2(falta), parcela: l.valor / n, ultima: b + n - 1, prox: prox, parc: prox === null ? null : prox - b + 1 };
       }).filter(function (d) { return d.pagas < d.n; }).sort(function (a, b) { return a.ultima - b.ultima; });
     }
     var nowIdx = function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth() + 1; };

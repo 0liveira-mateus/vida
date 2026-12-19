@@ -395,3 +395,9 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 #naMao.down{transform:scale(.96)}#naMao.up{transform:scale(1.04)}
 .mao-bar{height:8px;border-radius:9999px;background:#ffffff26;overflow:hidden}
 .mao-bar i{display:block;height:100%;border-radius:9999px;background:#7d83ff;transform-origin:left;transition:width .7s var(--ease)}
+/* valor ajustado no mês */
+.aj{display:flex;flex-wrap:wrap;align-items:center;gap:4px 8px;margin-top:3px;font-size:12px}.aj s{color:var(--mute)}.aj .chip{font-size:11px;padding:1px 7px}
+.aj-l{font-size:12px;font-weight:500;margin-top:2px;display:inline-block;color:var(--mute);text-decoration-color:color-mix(in srgb,var(--mute) 50%,transparent)}.aj-l:hover{color:var(--acc)}
+.hero .prev{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;margin:-6px 0 16px}.hero .prev div{display:grid;gap:2px}.hero .prev small{color:#ffffffb8;font-size:12px}.hero .prev span{font-size:15px}.hero .prev b{color:#ffffff80;font-weight:400}
+.hero .prev .chip{align-self:center}
+.hero .prev .chip.late{background:#ff6b7d2b;color:#ff8b98}.hero .prev .chip.ok{background:#3fd39e26;color:#3fd39e}
