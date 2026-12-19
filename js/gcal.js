@@ -7,6 +7,7 @@
   const ler = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
   const grava = (k, v) => localStorage.setItem(k, JSON.stringify(v));
   let contas = ler(KEY, []);            /* [{email, token, exp}] */
+  let livres = ler("vida-gcal-livre", []); /* agendas que só mostram livre/ocupado (empresa que bloqueia apps) */
   let cache = ler(CACHE, {});           /* { "2026-12-19": { t: carimbo, ev: [...] } } */
   const buscando = {};
 
@@ -80,6 +81,18 @@
         try { ev.push(...await eventosDaConta(c, d)); c.precisa = false; }
         catch (e) { if (e.exp) { c.token = ""; c.precisa = true; } else falhas.push(c.email); }
       }
+      /* agendas só livre/ocupado: consulta com qualquer conta válida */
+      const base = contas.find(valida);
+      if (base && livres.length) try {
+        const ini = new Date(d + "T00:00:00"), fim = new Date(d + "T23:59:59");
+        const r = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", { method: "POST", headers: { Authorization: "Bearer " + base.token, "Content-Type": "application/json" },
+          body: JSON.stringify({ timeMin: ini.toISOString(), timeMax: fim.toISOString(), items: livres.map(id => ({ id })) }) }).then(x => x.json());
+        for (const id of livres) for (const b of (r.calendars?.[id]?.busy || [])) {
+          const s = new Date(b.start), e = new Date(b.end);
+          const m0 = s < ini ? 0 : s.getHours() * 60 + s.getMinutes(), m1 = e > fim ? 1440 : e.getHours() * 60 + e.getMinutes();
+          ev.push({ id: "f" + id + b.start, titulo: "Ocupado · " + id.split("@")[1].split(".")[0].replace(/^./, c => c.toUpperCase()), dia: false, m0, m1: Math.max(m1, m0 + 15), cal: id, link: "", livre: true });
+        }
+      } catch (e) {}
       salvar();
       const antes = JSON.stringify(cache[d]?.ev || null);
       /* a mesma coisa em duas agendas (feriados nas duas contas): fica uma só */
@@ -102,6 +115,9 @@
     precisaRenovar: () => contas.some(c => !valida(c)),
     eventos: d => cache[d]?.ev || [],
     velho: d => !cache[d] || Date.now() - cache[d].t > 5 * 60e3,
+    livres: () => livres.slice(),
+    addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); cache = {}; grava(CACHE, cache); },
+    rmLivre: id => { livres = livres.filter(x => x !== id); grava("vida-gcal-livre", livres); cache = {}; grava(CACHE, cache); },
     carregar, conectar, desconectar,
     renovar: async () => { for (const c of contas.filter(x => !valida(x))) await conectar(c.email); }
   };

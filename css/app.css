@@ -720,3 +720,4 @@ a.tr{color:inherit;text-decoration:none}
 .gc-x{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--mute)}.gc-x svg{width:14px;height:14px}
 .gc-x:focus-visible{outline:2px solid var(--acc)}
 @media(hover:hover) and (pointer:fine){.gc-x:hover{background:#ffffff14;color:var(--ink)}}
+.ev.gc.livre{border-style:dashed;cursor:default}.ev.gc.livre b{color:var(--mute);font-weight:400}
