@@ -7,13 +7,13 @@
   function shell() {
     document.body.innerHTML = `<a class="sr" href="#view">Pular para o conteúdo</a>
     <div class="app entra">
-      <aside class="side"><div class="brand">vida<i>.</i></div>
-        <nav class="nav" aria-label="Seções">${V.nav.map(([k, l, ic], i) => `<a href="#${k}" data-nav="${k}" style="--i:${i}">${icon(ic)}${esc(l)}</a>`).join("")}</nav>
-        <div class="foot"><span id="mode"></span>
-          <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm ghost" id="bak">Baixar backup</button><label class="btn sm ghost" style="display:inline-flex;font-weight:600;color:var(--ink)">Importar<input type="file" id="imp" accept=".json,application/json" class="sr" multiple></label></span>
+      <header class="top"><a class="brand" href="#hoje">vida<i>.</i></a>
+        <nav class="nav" aria-label="Seções">${V.nav.map(([k, l, ic], i) => `<a href="#${k}" data-nav="${k}" style="--i:${i}" title="${esc(l)}">${icon(ic)}<span class="nl">${esc(SHORT[k] || l)}</span></a>`).join("")}</nav>
+        <details class="conta"><summary aria-label="Conta e backup">M</summary><div class="conta-m"><span id="mode"></span>
+          <button class="sm ghost" id="bak">Baixar backup</button><label class="btn sm ghost" style="display:inline-flex;font-weight:500;color:var(--ink)">Importar<input type="file" id="imp" accept=".json,application/json" class="sr" multiple></label>
           <button class="sm ghost hide" id="pushLocal">Enviar dados locais para a nuvem</button>
-          ${Store.cloud ? `<button class="sm ghost" id="out">${icon("out")}Sair</button>` : ""}</div>
-      </aside>
+          ${Store.cloud ? `<button class="sm ghost" id="out">${icon("out")}Sair</button>` : ""}</div></details>
+      </header>
       <main class="main" id="view" tabindex="-1"></main>
     </div>
     <nav class="tabbar" aria-label="Seções">${V.nav.map(([k, , ic]) => `<a href="#${k}" data-nav="${k}">${icon(ic)}${esc(SHORT[k])}</a>`).join("")}</nav>
@@ -39,6 +39,7 @@
       }
     }
     setTimeout(() => document.querySelector(".app")?.classList.remove("entra"), 1400);
+    document.addEventListener("click", e => { const d = document.querySelector(".conta"); if (d && d.open && !d.contains(e.target)) d.open = false; });
     addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
     V.refresh();
