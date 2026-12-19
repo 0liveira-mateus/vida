@@ -86,8 +86,10 @@
   };
 
   /* arrastar e soltar as contas (mouse e dedo), com os vizinhos abrindo espaço. Teclado: setas na alça. */
+  /* compras da fatura: a ordem fica em ordFat no registro */
+  const salvarOrdFat = ks => Promise.all(ks.map((k, i) => { const id = k.split(":")[1], o = Store.get(id); return o && o.ordFat !== i ? Store.put("lanc", { ordFat: i }, id) : null; })).catch(V.fail);
   const salvarOrdem = ks => Promise.all(ks.map((k, i) => { const [kind, id] = k.split(":"), o = Store.get(id); return o && o.ordConta !== i ? Store.put(kind === "fat" ? "cartao" : "lanc", { ordConta: i }, id) : null; })).catch(V.fail);
-  function ordenar(list, ct) {
+  function ordenar(list, ct, salvar = salvarOrdem) {
     if (!list) return;
     const keys = ct.map(c => c.kind + ":" + c.id);
     list.querySelectorAll("[data-grip]").forEach(g => {
@@ -96,7 +98,7 @@
         const d = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0, to = from + d;
         if (!d || to < 0 || to >= keys.length) return;
         ev.preventDefault(); const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]);
-        V.state.focoGrip = keys[from]; clearTimeout(V.state.focoT); V.state.focoT = setTimeout(() => { V.state.focoGrip = null; }, 800); salvarOrdem(k);
+        V.state.focoGrip = keys[from]; clearTimeout(V.state.focoT); V.state.focoT = setTimeout(() => { V.state.focoGrip = null; }, 800); salvar(k);
       };
       g.onpointerdown = ev => {
         if (ev.button > 0) return;
@@ -117,7 +119,7 @@
           row.classList.add("settle"); row.style.transform = `translateY(${alvo}px)`;
           setTimeout(() => {
             if (to === from) { rows.forEach(r => { r.style.transform = ""; r.classList.remove("dragging", "settle"); }); list.classList.remove("sorting"); return; }
-            const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]); salvarOrdem(k).then(() => V.toast("Ordem salva."));
+            const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]); salvar(k).then(() => V.toast("Ordem salva."));
           }, 200);
         };
         g.onpointerup = g.onpointercancel = fim;
@@ -191,14 +193,16 @@
             <span class="cc-lim">${c.lim ? `<span class="cc-bar"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></span><small class="num">Livre ${esc(brl(livre))} de ${esc(brl(c.lim))}</small>` : `<small class="num">${esc(brl(u))} a pagar no total</small>`}</span>
           </button>`; }).join("") || `<p class="mute">Cadastre seus cartões para as compras caírem na fatura certa.</p>`}</div>
         ${(() => { const c = cs.find(x => x.id === st.finCard); if (!c) return cs.length ? `<p class="mute" style="font-size:13px;margin:12px 0 0">Toque num cartão para ver as compras e pagar a fatura.</p>` : "";
-          const f = e.fatura(c, M), fc = ct.find(x => x.kind === "fat" && x.id === c.id), u = e.usado(c), compras = s.r.filter(x => x.c && x.c.id === c.id);
+          const f = e.fatura(c, M), fc = ct.find(x => x.kind === "fat" && x.id === c.id), u = e.usado(c), ordF = x => { const v = x.l.ordFat; return v != null ? +v : 1e6; }, compras = s.r.filter(x => x.c && x.c.id === c.id).map((x, i) => ({ ...x, _i: i })).sort((a, b) => ordF(a) - ordF(b) || a._i - b._i);
+          st._fatKeys = compras.map(x => ({ kind: "lanc", id: x.l.id }));
           return `<div class="ccd"><div class="ccd-h"><div><small class="mute">Fatura de ${esc(mName(M).toLowerCase())}</small><b class="num">${esc(brl(f))}</b>${fc ? (fc.pago ? `<span class="chip ok">Paga</span>` : fc.parcial ? `<span class="chip warn num">Falta ${esc(brl(fc.falta))}</span>` : V.dueChip(fc.due)) : ""}</div>
             <div class="tools">${fc && !fc.pago ? `<button type="button" class="pri sm" id="ccPay">Pagar fatura</button>` : ""}<button type="button" class="sm" id="ccEdit">${icon("edit")}Editar</button><button type="button" class="sm ghost" id="ccClose">Fechar</button></div></div>
             <div class="grid g3 keep" style="margin:12px 0"><div class="kpi"><small>Usado do limite</small><b class="num" style="font-size:17px">${esc(brl(u))}</b></div><div class="kpi"><small>Limite</small><b class="num" style="font-size:17px">${c.lim ? esc(brl(c.lim)) : "—"}</b></div><div class="kpi"><small>${c.fecha ? `Fecha dia ${esc(c.fecha)}` : "Vencimento"}</small><b class="num" style="font-size:17px">Dia ${esc(c.vence)}</b></div></div>
             ${c.lim ? `<div style="margin:-4px 0 14px"><div class="bar ${u / c.lim > .85 ? "" : "ok"}"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></div><small class="mute num">Livre ${esc(brl(Math.max(0, c.lim - u)))} · ${Math.round(u / c.lim * 100)}% do limite usado</small></div>` : ""}
             <h3 class="ccd-t">Próximas faturas</h3><div class="nextf">${[1, 2, 3, 4].map(i => `<button type="button" class="kpi" data-fm="${M + i}"><small>${esc(mTiny(M + i))}</small><b class="num">${esc(brl(e.fatura(c, M + i)))}</b></button>`).join("")}</div>
-            <h3 class="ccd-t">Compras na fatura de ${esc(mTiny(M))}</h3>
-            <div class="list">${compras.map(x => `<button type="button" class="row" data-l="${x.l.id}"><span class="dot" style="--c:${x.l.tipo === "credito" ? "var(--teal)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "credito" ? "down" : "wallet")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num v ${x.l.tipo === "credito" ? "in" : ""}">${x.l.tipo === "credito" ? "+ " : "− "}${esc(brl(Math.abs(x.valor)))}</span></span></button>`).join("") || `<p class="empty">Nenhuma compra nesta fatura.</p>`}</div></div>`; })()}
+            <div class="sect" style="margin:18px 0 6px"><h3 class="ccd-t" style="margin:0">Compras na fatura de ${esc(mTiny(M))}</h3><button type="button" class="pri sm" id="ccLanc">${icon("plus")}Lançar nesta fatura</button></div>
+            <div class="list" id="fatList">${compras.map((x, i) => `<div class="row conta" data-k="lanc:${x.l.id}" style="cursor:default"><button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(x.l.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button><span class="dot" style="--c:${x.l.tipo === "credito" ? "var(--teal)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "credito" ? "down" : "wallet")}</span><span><button type="button" class="t" data-l="${x.l.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(x.l.desc)}</button><small>${esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num v ${x.l.tipo === "credito" ? "in" : ""}">${x.l.tipo === "credito" ? "+ " : "− "}${esc(brl(Math.abs(x.valor)))}</span></span></div>`).join("") || `<p class="empty">Nenhuma compra nesta fatura.</p>`}</div>
+            ${compras.length > 1 ? `<p class="mute" style="font-size:13px;margin:10px 0 0">Arraste pela alça ⋮⋮ para pôr as compras na ordem que quiser. Toque no nome para editar.</p>` : ""}</div>`; })()}
       </div>
 
       <div class="grid g21">
@@ -216,6 +220,8 @@
     root.querySelectorAll("[data-fm]").forEach(b => b.onclick = () => go(+b.dataset.fm));
     root.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { st.finCat = st.finCat === b.dataset.cat ? null : b.dataset.cat; V.refresh(); });
     ordenar(root.querySelector("#contasList"), ct);
+    if (st.finCard && root.querySelector("#fatList")) ordenar(root.querySelector("#fatList"), st._fatKeys || [], salvarOrdFat);
+    root.querySelector("#ccLanc")?.addEventListener("click", () => V.editLanc({ pag: "card:" + st.finCard, fat: mYm(M), conta: "" }));
     root.querySelectorAll("[data-conta]").forEach(b => b.onclick = () => { st.finConta = b.dataset.conta; V.refresh(); });
     root.querySelector("#fPrev").onclick = () => go(M - 1);
     root.querySelector("#fNext").onclick = () => go(M + 1);
