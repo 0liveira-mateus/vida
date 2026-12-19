@@ -171,7 +171,9 @@
     const cont = k => k === "atrasado" ? atras : k === "tudo" ? ag.length : ag.filter(x => x.k === k).length;
     /* ----- seu dia: semana, agenda vertical (estilo Google Agenda), agora, prazos e hábitos ----- */
     st.hojeD = st.hojeD || t;
-    const dSel = st.hojeD, R = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], habitos: [], temRotina: false };
+    /* rotina na agenda: escondida por padrão até ajustar os horários (só as agendas reais do Google aparecem) */
+    const verRot = localStorage.getItem("vida-ver-rotina") === "1";
+    const dSel = st.hojeD, R0 = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], habitos: [], temRotina: false }, R = verRot ? R0 : { ...R0, blocos: [] };
     const nowM = h * 60 + new Date().getMinutes(), ehHoje = dSel === t;
     const agoraB = ehHoje ? R.blocos.find(b => b.m0 <= nowM && nowM < b.m1) : null, proxB = ehHoje ? R.blocos.find(b => b.m0 > nowM) : null;
     const prazosDia = V.agenda().filter(x => !x.done && (x.d === dSel || (ehHoje && x.d < t)) && x.k !== "Cliente").sort((a, b) => a.d.localeCompare(b.d));
@@ -203,7 +205,7 @@
             style="top:${(b.m0 - H0 * 60) / 60 * PX + 1}px;height:${Math.max(22, hpx - 3)}px;left:calc(${b._c} * (100% / ${nc}));width:calc(100% / ${nc} - 4px)">
             <span class="ev-ck" aria-hidden="true">${icon("check")}</span><b>${esc(b.titulo)}</b><small class="mono">${esc(b.ini)}–${esc(b.fim)} · ${esc(b.areaNome)}</small></button>`; }).join("")}</div>
         ${ehHoje && nowM >= H0 * 60 && nowM <= H1 * 60 ? `<i class="ag-now" style="top:${(nowM - H0 * 60) / 60 * PX}px"></i>` : ""}
-      </div></div>` : `<div class="vazio"><p>${R.temRotina ? "Nada na rotina deste dia." : "Sua rotina ainda não está montada."}</p><a class="btn sm" href="#rotina">${R.temRotina ? "Abrir rotina" : "Montar minha rotina"}</a></div>`;
+      </div></div>` : !verRot ? `<div class="vazio"><p>${GC ? "Nenhum evento nas suas agendas neste dia." : "Conecte o Google Agenda aqui embaixo pra ver seus compromissos."}</p></div>` : `<div class="vazio"><p>${R.temRotina ? "Nada na rotina deste dia." : "Sua rotina ainda não está montada."}</p><a class="btn sm" href="#rotina">${R.temRotina ? "Abrir rotina" : "Montar minha rotina"}</a></div>`;
 
     root.innerHTML = `<div class="hoje">
     <section class="dia">
@@ -215,19 +217,19 @@
       </div>
       <div class="wkst" role="group" aria-label="Escolher dia">
         <button type="button" class="wk-a" id="hwP" aria-label="Semana anterior">${icon("left")}</button>
-        ${semana.map(dd => { const r = V.rotinaDia ? V.rotinaDia(dd) : { blocos: [] }, pz = V.agenda().filter(x => !x.done && x.d === dd && x.k !== "Cliente").length, p = V.parse(dd);
-          return `<button type="button" class="wd ${dd === dSel ? "sel" : ""} ${dd === t ? "hj" : ""}" data-hd="${dd}" aria-pressed="${dd === dSel}" aria-label="${DS[p.getDay()]} ${p.getDate()}: ${r.blocos.length} blocos, ${pz} prazos"><small class="mono">${DS[p.getDay()]}</small><b>${p.getDate()}</b><span class="mono wd-n">${r.blocos.length ? r.blocos.length + " bl" : "–"}${pz ? ` · ${pz} pz` : ""}</span></button>`; }).join("")}
+        ${semana.map(dd => { const r = V.rotinaDia && verRot ? V.rotinaDia(dd) : { blocos: [] }, pz = V.agenda().filter(x => !x.done && x.d === dd && x.k !== "Cliente").length, p = V.parse(dd);
+          return `<button type="button" class="wd ${dd === dSel ? "sel" : ""} ${dd === t ? "hj" : ""}" data-hd="${dd}" aria-pressed="${dd === dSel}" aria-label="${DS[p.getDay()]} ${p.getDate()}: ${r.blocos.length} blocos, ${pz} prazos"><small class="mono">${DS[p.getDay()]}</small><b>${p.getDate()}</b><span class="mono wd-n">${r.blocos.length ? r.blocos.length + " bl" : verRot ? "–" : ""}${pz ? ` · ${pz} pz` : ""}</span></button>`; }).join("")}
         <button type="button" class="wk-a" id="hwN" aria-label="Próxima semana">${icon("right")}</button>
       </div>
     </section>
     <div class="hoje-l">
       <div class="hoje-c">
       <section class="card">
-        <div class="sect"><h2>Agenda do dia</h2><span class="mono mute">${blocosOk}/${R.blocos.length} feitos${prazosDia.length ? ` · ${prazosDia.length} ${prazosDia.length === 1 ? "prazo" : "prazos"}` : ""}</span></div>
+        <div class="sect"><h2>Agenda do dia</h2><span class="mono mute">${verRot ? `${blocosOk}/${R.blocos.length} feitos` : `${gHora.length} ${gHora.length === 1 ? "evento" : "eventos"}`}${prazosDia.length ? ` · ${prazosDia.length} ${prazosDia.length === 1 ? "prazo" : "prazos"}` : ""}</span></div>
         ${prazosDia.length || gDia.length ? `<div class="allday"><span class="mono ad-l">dia todo</span><div class="tbl">${gDia.map(e => `<a class="tr" href="${esc(e.link)}" target="_blank" rel="noopener"><span class="mono tk">Google</span><span class="tt">${esc(e.titulo)}</span><span class="ts mono">${esc(e.cal)}</span></a>`).join("")}${prazosDia.map((x, i) => `<button type="button" class="tr" data-pzd="${i}"><span class="mono tk">${esc(x.k)}</span><span class="tt">${esc(x.t)}</span><span class="ts mono ${x.d < t ? "late" : ""}">${x.d < t ? `${Math.round((V.parse(t) - V.parse(x.d)) / 864e5)}d atraso` : "prazo hoje"}</span></button>`).join("")}</div></div>` : ""}
         ${agenda}
-        <div class="gc-bar">${V.gcal ? `<span class="mono gc-l">Google Agenda</span>${V.gcal.contas().map(c => `<span class="gc-c ${c.ok ? "" : "off"}">${esc(c.email)}<button type="button" class="gc-x" data-gcx="${esc(c.email)}" aria-label="Desconectar ${esc(c.email)}">${icon("x")}</button></span>`).join("")}${V.gcal.livres().map(id => `<span class="gc-c">${esc(id)} <span class="mono mute" style="font-size:11px;margin-left:4px">só ocupado</span><button type="button" class="gc-x" data-gcl="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span>`).join("")}${V.gcal.precisaRenovar() ? `<button type="button" class="btn sm" id="gcRen">Atualizar acesso</button>` : ""}<button type="button" class="btn sm" id="gcAdd">${icon("plus")} ${V.gcal.ligado() ? "Outra conta" : "Conectar"}</button>${V.gcal.ligado() ? `<button type="button" class="btn sm ghost" id="gcLiv">Agenda da empresa (só ocupado)</button>` : ""}` : ""}</div>
-        <p class="mute nota">Toque num bloco pra marcar como feito. Pra mudar horários, abra a <a href="#rotina">Rotina</a>. Eventos do Google abrem no Google Agenda.</p>
+        <div class="gc-bar">${V.gcal ? `<span class="mono gc-l">Google Agenda</span>${V.gcal.contas().map(c => `<span class="gc-c ${c.ok ? "" : "off"}">${esc(c.email)}<button type="button" class="gc-x" data-gcx="${esc(c.email)}" aria-label="Desconectar ${esc(c.email)}">${icon("x")}</button></span>`).join("")}${V.gcal.livres().map(id => `<span class="gc-c">${esc(id)} <span class="mono mute" style="font-size:11px;margin-left:4px">só ocupado</span><button type="button" class="gc-x" data-gcl="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span>`).join("")}${V.gcal.precisaRenovar() ? `<button type="button" class="btn sm" id="gcRen">Atualizar acesso</button>` : ""}<button type="button" class="btn sm" id="gcAdd">${icon("plus")} ${V.gcal.ligado() ? "Outra conta" : "Conectar"}</button>${V.gcal.ligado() ? `<button type="button" class="btn sm ghost" id="gcLiv">Agenda da empresa (só ocupado)</button>` : ""}<button type="button" class="btn sm ghost" id="verRot" aria-pressed="${verRot}">${verRot ? "Esconder rotina" : "Mostrar rotina"}</button>` : ""}</div>
+        <p class="mute nota">${verRot ? `Toque num bloco da rotina pra marcar como feito. Pra mudar horários, abra a <a href="#rotina">Rotina</a>. ` : ""}Eventos do Google abrem no Google Agenda e atualizam a cada 5 minutos.</p>
       </section>
       <section class="card"><div class="sect"><h2>Funil de clientes</h2><a class="btn sm" href="#clientes">Abrir</a></div>
         <div class="fun">${(() => { const cnt = e => cli.filter(c => (c.estagio || "Lead") === e).length, mx = Math.max(1, ...V.ETAPAS_CLI.map(cnt));
@@ -266,6 +268,9 @@
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });
     root.querySelector("#gcAdd")?.addEventListener("click", () => V.gcal.conectar().then(em => { V.toast("Conectado: " + em); return V.gcal.carregar(dSel); }).then(() => V.refresh()).catch(e => V.toast(e.message)));
     root.querySelector("#gcRen")?.addEventListener("click", () => V.gcal.renovar().then(() => V.gcal.carregar(dSel)).then(() => V.refresh()).catch(e => V.toast(e.message)));
+    /* Google: busca de novo a cada 5 min enquanto o Hoje está aberto */
+    if (V.gcal && !V._gcTimer) V._gcTimer = setInterval(() => { if (location.hash.replace("#", "") === "hoje" && V.gcal.ligado() && !document.hidden) V.gcal.carregar(st.hojeD || V.today()).then(m => { if (m) V.refresh(); }).catch(() => {}); }, 5 * 60e3);
+    root.querySelector("#verRot")?.addEventListener("click", () => { localStorage.setItem("vida-ver-rotina", verRot ? "0" : "1"); V.refresh(); });
     root.querySelector("#gcLiv")?.addEventListener("click", () => { const id = prompt("E-mail da agenda que compartilhou só livre/ocupado com você:"); if (!id) return; try { V.gcal.addLivre(id); V.gcal.carregar(dSel).then(() => V.refresh()); } catch (e) { V.toast(e.message); } });
     root.querySelectorAll("[data-gcl]").forEach(b => b.onclick = () => { V.gcal.rmLivre(b.dataset.gcl); V.refresh(); });
     root.querySelectorAll("[data-gcx]").forEach(b => b.onclick = () => { if (confirm("Desconectar " + b.dataset.gcx + " do Vida?")) { V.gcal.desconectar(b.dataset.gcx); V.refresh(); } });
