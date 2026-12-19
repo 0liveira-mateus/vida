@@ -216,10 +216,10 @@
         ${R.placar ? `<a class="lv" href="#rotina" aria-label="Nível ${R.placar.n}, ${esc(R.placar.titulo)}, ${pct}% do dia feito"><span class="mono">nível ${R.placar.n}</span><strong>${esc(R.placar.titulo)}</strong><span class="lv-b"><i style="transform:scaleX(${pct / 100})"></i></span><span class="mono">${pct}% do dia · ${R.placar.seq} ${R.placar.seq === 1 ? "dia" : "dias"} seguidos</span></a>` : ""}
       </div>
       <div class="wkst" role="group" aria-label="Escolher dia">
-        <button type="button" class="wk-a" id="hwP" aria-label="Semana anterior">${icon("left")}</button>
+        <button type="button" class="wk-a" id="hwP" aria-label="Dia anterior">${icon("left")}</button>
         ${semana.map(dd => { const r = V.rotinaDia && verRot ? V.rotinaDia(dd) : { blocos: [] }, pz = V.agenda().filter(x => !x.done && x.d === dd && x.k !== "Cliente").length, p = V.parse(dd);
           return `<button type="button" class="wd ${dd === dSel ? "sel" : ""} ${dd === t ? "hj" : ""}" data-hd="${dd}" aria-pressed="${dd === dSel}" aria-label="${DS[p.getDay()]} ${p.getDate()}: ${r.blocos.length} blocos, ${pz} prazos"><small class="mono">${DS[p.getDay()]}</small><b>${p.getDate()}</b><span class="mono wd-n">${r.blocos.length ? r.blocos.length + " bl" : verRot ? "–" : ""}${pz ? ` · ${pz} pz` : ""}</span></button>`; }).join("")}
-        <button type="button" class="wk-a" id="hwN" aria-label="Próxima semana">${icon("right")}</button>
+        <button type="button" class="wk-a" id="hwN" aria-label="Próximo dia">${icon("right")}</button>
       </div>
     </section>
     <div class="hoje-l">
@@ -276,8 +276,8 @@
     root.querySelectorAll("[data-gcx]").forEach(b => b.onclick = () => { if (confirm("Desconectar " + b.dataset.gcx + " do Vida?")) { V.gcal.desconectar(b.dataset.gcx); V.refresh(); } });
     root.querySelectorAll("[data-hv]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hv), n = +b.dataset.n, alvo = n === x.v ? n - 1 : n; if (alvo !== x.v) V.rotinaMarcar(x.id, dSel, alvo - x.v).catch(V.fail); });
     root.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { st.hojeD = b.dataset.hd; V.refresh(); });
-    root.querySelector("#hwP").onclick = () => { st.hojeD = V.addDays(dSel, -7); V.refresh(); };
-    root.querySelector("#hwN").onclick = () => { st.hojeD = V.addDays(dSel, 7); V.refresh(); };
+    root.querySelector("#hwP").onclick = () => { st.hojeD = V.addDays(dSel, -1); V.refresh(); };
+    root.querySelector("#hwN").onclick = () => { st.hojeD = V.addDays(dSel, 1); V.refresh(); };
     root.querySelector("#hjVolta")?.addEventListener("click", () => { st.hojeD = t; V.refresh(); });
     root.querySelectorAll("[data-pzd]").forEach(b => b.onclick = () => prazosDia[+b.dataset.pzd].open());
     V.bindMetas(root);
