@@ -383,3 +383,15 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 .fath.stuck{box-shadow:0 8px 20px -14px #0007}
 .fath button{white-space:nowrap;flex:none}
 @media (max-width:480px){.fath .lg{display:none}}
+/* vai sobrar: a conta e o "na mão" */
+.hero .eq{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;margin:0 0 16px}
+.hero .eq div{display:grid;gap:2px}.hero .eq small{color:#ffffffb8;font-size:12px}.hero .eq span{font-size:17px;white-space:nowrap}
+.hero .eq b{font-size:18px;color:#ffffff80;font-weight:400;padding-bottom:1px}
+.hero .eq .res span{font-weight:600}
+.mao{border-top:1px solid #ffffff2e;padding-top:12px;display:grid;gap:8px}
+.mao-r{display:flex;justify-content:space-between;gap:12px}.mao-r small{display:block;color:#ffffffb8;font-size:13px}
+.mao-r b{font:500 clamp(22px,4vw,28px)/1.1 "Inter Tight",Inter,sans-serif;letter-spacing:-.02em;display:inline-block;transition:transform .3s var(--ease)}
+.mao-r b.neg{color:#ff6b7d}
+#naMao.down{transform:scale(.96)}#naMao.up{transform:scale(1.04)}
+.mao-bar{height:8px;border-radius:9999px;background:#ffffff26;overflow:hidden}
+.mao-bar i{display:block;height:100%;border-radius:9999px;background:#7d83ff;transform-origin:left;transition:width .7s var(--ease)}

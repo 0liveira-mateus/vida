@@ -173,9 +173,17 @@
     root.innerHTML = `<div class="tools contas"><div class="chips" role="group" aria-label="Quais finanças">${CONTAS.map(([k, t]) => `<button type="button" data-conta="${k}" aria-pressed="${sel() === k}">${t}</button>`).join("")}</div><span class="mute" style="font-size:13px">${sel() === "tudo" ? "Pessoal e estúdio juntos" : est ? "Só o estúdio: o que entra dos clientes e o que o negócio gasta" : "Só a sua vida pessoal"}</span></div>
       <section class="hero" style="margin-bottom:16px"><div class="grid g21" style="align-items:end">
       <div><div class="tools" style="margin-bottom:10px"><button class="ico sm" id="fPrev" aria-label="Mês anterior">${icon("left")}</button><strong style="min-width:9.5em;text-align:center">${esc(mName(M))}</strong><button class="ico sm" id="fNext" aria-label="Próximo mês">${icon("right")}</button>${M !== tIdx() ? `<button class="sm" id="fNow">Hoje</button>` : ""}</div>
-        <p class="mute" style="margin:0">${est ? (s.saldo < 0 ? "Prejuízo do estúdio no mês" : "Lucro do estúdio no mês") : s.saldo < 0 ? "Faltou no mês (saiu mais do que entrou)" : "Sobrou no mês"}${s.sav ? ", já descontando o que vai guardar" : ""}</p>
+        <p class="mute" style="margin:0">${est ? (s.saldo < 0 ? "Prejuízo do estúdio no mês" : "Lucro do estúdio no mês") : s.saldo < 0 ? "Vai faltar no mês" : "Vai sobrar no mês"}</p>
         <div class="big num ${s.saldo < 0 ? "neg" : s.saldo > 0 ? "pos" : ""}">${esc(brl(s.saldo))}</div>
-        <div class="figs num"><div><small>Entradas</small><span>${esc(brl(s.ent))}</span></div><div><small>Gastos</small><span>${esc(brl(s.gas))}</span></div><div><small>No cartão</small><span>${esc(brl(s.card))}</span></div><div><small>Guardar</small><span>${esc(brl(s.sav))}</span></div></div></div>
+        <div class="eq num" aria-label="Entrou ${esc(brl(s.ent))}, menos gastos ${esc(brl(s.gas))}${s.sav ? `, menos guardar ${esc(brl(s.sav))}` : ""}, igual a ${esc(brl(s.saldo))}">
+          <div><small>Entrou</small><span>${esc(brl(s.ent))}</span></div><b aria-hidden="true">−</b>
+          <div><small>Gastos e contas</small><span>${esc(brl(s.gas))}</span></div>${s.sav ? `<b aria-hidden="true">−</b><div><small>Guardar</small><span>${esc(brl(s.sav))}</span></div>` : ""}<b aria-hidden="true">=</b>
+          <div class="res"><small>${s.saldo < 0 ? "Falta" : "Sobra"}</small><span>${esc(brl(s.saldo))}</span></div></div>
+        ${(() => { /* na mão = o que entrou menos o que já saiu (contas pagas, gastos à vista, já guardado). Pagar uma conta tira daqui na hora. */
+          const sai = s.gas + s.sav, jaSaiu = Math.max(0, sai - faltaC), naMao = s.saldo + faltaC, pct = sai > 0 ? Math.min(100, jaSaiu / sai * 100) : 0;
+          return `<div class="mao"><div class="mao-r"><div><small>Na mão agora</small><b class="num ${naMao < 0 ? "neg" : ""}" id="naMao" data-v="${naMao.toFixed(2)}">${esc(brl(naMao))}</b></div><div style="text-align:right"><small>Ainda vai sair</small><b class="num">${esc(brl(faltaC))}</b></div></div>
+            <div class="mao-bar" role="img" aria-label="Já saiu ${esc(brl(jaSaiu))} de ${esc(brl(sai))}"><i style="width:${pct}%"></i></div>
+            <small class="mute num">Já saiu ${esc(brl(jaSaiu))} de ${esc(brl(sai))}. Ao marcar "Paguei", o valor sai da mão.</small></div>`; })()}</div>
       <div>${chart}<div class="legend" style="color:#ffffffb8"><span><i style="background:#fff"></i>Entradas</span><span><i style="background:#7d83ff"></i>Gastos</span><span class="mute" style="margin-left:auto">Toque num mês para abrir</span></div></div></div></section>
 
       <div class="grid g21" style="margin-bottom:16px">
@@ -236,6 +244,14 @@
             ${d.prox != null ? `<span class="debt-act"><small class="mute">Próxima: parcela ${d.parc}/${d.n} · ${esc(mTiny(d.prox))}/${String(Math.floor((d.prox - 1) / 12)).slice(2)}${d.c ? " (na fatura)" : ""}</small><button type="button" class="sm pri" data-dpay="${i}">${d.c ? "Pagar fatura" : "Paguei a parcela"}</button></span>` : ""}</div>`).join("") || `<p class="mute">Nenhum parcelamento em aberto.</p>`}</div>
       </div>`;
 
+    /* "Na mão agora" conta até o valor novo quando você paga ou desfaz uma conta */
+    { const el = root.querySelector("#naMao"), k = sel() + ":" + M, v = el ? +el.dataset.v : 0, pv = st._mao && st._mao.k === k ? st._mao.v : null;
+      st._mao = { k, v };
+      if (el && pv != null && Math.abs(pv - v) > .004 && !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        const t0 = performance.now(), d = 700; el.classList.add(v < pv ? "down" : "up");
+        const step = t => { const p = Math.min(1, (t - t0) / d), e2 = 1 - Math.pow(1 - p, 3); el.textContent = brl(pv + (v - pv) * e2); if (p < 1) requestAnimationFrame(step); else setTimeout(() => el.classList.remove("down", "up"), 300); };
+        requestAnimationFrame(step);
+      } }
     const go = m => { st.finM = m; V.refresh(); };
     root.querySelectorAll("[data-mv]").forEach(b => b.onclick = () => go(M + +b.dataset.mv));
     root.querySelectorAll("[data-mgo]").forEach(b => b.onclick = () => go(+b.dataset.mgo));
