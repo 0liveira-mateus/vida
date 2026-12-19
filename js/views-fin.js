@@ -141,7 +141,7 @@
     const cMin = localStorage.getItem("vida-contasMin") === "1";
     const ctPend = ct.filter(c => !c.pago), ctPagas = ct.filter(c => c.pago), ctVis = ctPend;
     /* valor só deste mês: mostra o de antes riscado e a diferença (juros ou desconto) */
-    const ajTag = (id, juros, orig) => juros ? `<span class="aj"><s class="num">${esc(brl(Math.abs(orig)))}</s><span class="chip ${juros > 0 ? "warn" : "ok"} num">${juros > 0 ? "+" : "−"} ${esc(brl(Math.abs(juros)))} ${juros > 0 ? "de juros" : "de desconto"}</span><button type="button" class="linkb" data-aj="${id}">ajustar</button></span>`
+    const ajTag = (id, juros, orig) => juros ? `<span class="aj"><s class="num">${esc(brl(Math.abs(orig)))}</s><span class="chip ${juros > 0 ? "warn" : "ok"} num">${juros > 0 ? "+" : "−"} ${esc(brl(Math.abs(juros)))} ${juros > 0 ? "de juros" : "de desconto"}</span><button type="button" class="linkb" data-aj="${id}">ajustar</button><button type="button" class="linkb ajx" data-ajx="${id}">voltar ao normal</button></span>`
       : `<button type="button" class="linkb aj-l" data-aj="${id}">ajustar valor deste mês</button>`;
     const rowC = (c, i, mov) => `<div class="row conta" data-k="${c.kind}:${c.id}" style="cursor:default;${c.pago ? "opacity:.6" : ""}">${mov ? `<button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(c.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button>` : `<span class="grip" aria-hidden="true"></span>`}<span class="dot" style="--c:${c.kind === "fat" ? "var(--acc)" : c.sav ? "var(--teal)" : "var(--warn)"}">${icon(c.kind === "fat" ? "wallet" : c.sav ? "up" : "cal")}</span>
             <span class="cinfo"><button type="button" class="t" data-open="${c.kind}:${c.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(c.desc)}</button><small>${esc(c.sub)}${c.parcial ? " · falta " + esc(brl(c.falta)) : ""}</small>${c.kind === "lanc" ? ajTag(c.id, c.juros, c.orig) : ""}</span>
@@ -330,7 +330,9 @@
           return Store.put("lanc", { ajuste: aj }, l.id).then(() => V.toast(Math.abs(d) < .005 ? "Voltou ao valor normal." : d > 0 ? `Juros de ${brl(d)} neste mês.` : `Desconto de ${brl(-d)} neste mês.`)); }
       });
     });
-    /* "Quanto falta pagar": confirmar a parcela. No cartão, paga a fatura daquele mês; fora dele, marca o mês como pago e guarda como pagou. */
+    root.querySelectorAll("[data-ajx]").forEach(b => b.onclick = ev => { ev.stopPropagation();
+      const l = Store.get(b.dataset.ajx), ym = mYm(M), old = { ...(l.ajuste || {}) }, aj = { ...old }; delete aj[ym];
+      Store.put("lanc", { ajuste: aj }, l.id).then(() => V.toast("Voltou ao valor normal.", () => Store.put("lanc", { ajuste: old }, l.id))).catch(V.fail); });    /* "Quanto falta pagar": confirmar a parcela. No cartão, paga a fatura daquele mês; fora dele, marca o mês como pago e guarda como pagou. */
     root.querySelectorAll("[data-dpay]").forEach(b => b.onclick = () => {
       const d = deb[+b.dataset.dpay]; if (!d) return;
       if (d.c) return V.pagarFatura(d.c, d.prox, e.aberto(d.c, d.prox) || d.parcela);

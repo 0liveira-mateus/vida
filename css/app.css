@@ -401,3 +401,4 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 .hero .prev{display:flex;flex-wrap:wrap;align-items:flex-end;gap:6px 10px;margin:-6px 0 16px}.hero .prev div{display:grid;gap:2px}.hero .prev small{color:#ffffffb8;font-size:12px}.hero .prev span{font-size:15px}.hero .prev b{color:#ffffff80;font-weight:400}
 .hero .prev .chip{align-self:center}
 .hero .prev .chip.late{background:#ff6b7d2b;color:#ff8b98}.hero .prev .chip.ok{background:#3fd39e26;color:#3fd39e}
+.aj .ajx{color:var(--neg)}
