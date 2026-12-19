@@ -413,3 +413,5 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 .pag{position:sticky;bottom:0;z-index:5;background:var(--card);margin:12px -4px 0;padding:10px 4px calc(10px + env(safe-area-inset-bottom,0px))}
 @media(max-width:900px){.pag{bottom:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:10px}}
 @media(max-width:900px){.pag .pgall{order:-1;margin-left:0;flex:0 0 auto;white-space:nowrap}.pag::before{content:"";flex-basis:100%;height:0}}
+@media (max-width:480px){.cact .lg{display:none}}.cact [data-skip]{white-space:nowrap}
+.cact [data-skip]{gap:0}
