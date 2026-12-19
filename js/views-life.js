@@ -213,7 +213,8 @@
     </section>
     <div class="hoje-l">
       <section class="card">
-        <div class="sect"><h2>Agenda do dia</h2><span class="mono mute">${blocosOk}/${R.blocos.length} feitos</span></div>
+        <div class="sect"><h2>Agenda do dia</h2><span class="mono mute">${blocosOk}/${R.blocos.length} feitos${prazosDia.length ? ` · ${prazosDia.length} ${prazosDia.length === 1 ? "prazo" : "prazos"}` : ""}</span></div>
+        ${prazosDia.length ? `<div class="allday"><span class="mono ad-l">dia todo</span><div class="tbl">${prazosDia.map((x, i) => `<button type="button" class="tr" data-pzd="${i}"><span class="mono tk">${esc(x.k)}</span><span class="tt">${esc(x.t)}</span><span class="ts mono ${x.d < t ? "late" : ""}">${x.d < t ? `${Math.round((V.parse(t) - V.parse(x.d)) / 864e5)}d atraso` : "prazo hoje"}</span></button>`).join("")}</div></div>` : ""}
         ${agenda}
         <p class="mute nota">Toque num bloco pra marcar como feito. Pra mudar horários, abra a <a href="#rotina">Rotina</a>.</p>
       </section>
@@ -221,8 +222,6 @@
         ${agoraB || proxB ? `<section class="card foco"><p class="mono rot">${agoraB ? "agora" : "próximo"}</p><h2>${esc((agoraB || proxB).titulo)}</h2>
           <p class="mono mute">${agoraB ? `${esc(agoraB.ini)}–${esc(agoraB.fim)} · faltam ${falta(agoraB.m1 - nowM)}` : `às ${esc(proxB.ini)} · em ${falta(proxB.m0 - nowM)}`}</p>
           ${agoraB ? `<button type="button" class="${agoraB.ok ? "" : "pri"}" data-tb="${agoraB.id}" aria-pressed="${agoraB.ok}">${icon("check")}${agoraB.ok ? "Feito" : "Marcar feito"}</button>` : ""}</section>` : ""}
-        <section class="card"><div class="sect"><h2>Prazos ${ehHoje ? "de hoje" : "do dia"}</h2><span class="mono mute">${prazosDia.length}</span></div>
-          ${prazosDia.length ? `<div class="tbl">${prazosDia.map((x, i) => `<button type="button" class="tr" data-pzd="${i}"><span class="mono tk">${esc(x.k)}</span><span class="tt">${esc(x.t)}</span><span class="ts mono ${x.d < t ? "late" : ""}">${x.d < t ? `${Math.round((V.parse(t) - V.parse(x.d)) / 864e5)}d atraso` : "hoje"}</span></button>`).join("")}</div>` : `<p class="mute" style="margin:0">Nada vencendo ${ehHoje ? "hoje" : "neste dia"}.</p>`}</section>
         <section class="card"><div class="sect"><h2>Hábitos</h2><span class="mono mute">${habOk}/${R.habitos.length}</span></div>
           ${R.habitos.length ? `<div class="tbl">${R.habitos.map(x => `<button type="button" class="tr hb ${x.ok ? "ok" : ""}" data-hb="${x.id}" aria-pressed="${x.ok}" aria-label="${esc(x.titulo)}: ${x.m > 1 ? x.v + " de " + x.m : x.ok ? "feito" : "não feito"}"><span class="ck" aria-hidden="true">${icon("check")}</span><span class="tt">${esc(x.titulo)}</span><span class="ts mono">${x.m > 1 ? `${x.v}/${x.m}` : x.ok ? "feito" : ""}</span></button>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum hábito. <a href="#rotina">Criar</a></p>`}</section>
       </div>

@@ -1,7 +1,7 @@
 /* Monta a casca (menu, abas do celular, botão +) e liga tudo. */
 (() => {
   const { esc, icon } = V;
-  const SHORT = { hoje: "Hoje", rotina: "Rotina", clientes: "Clientes", entregas: "Agenda", videos: "Vídeos", metas: "Metas", financas: "Grana", notas: "Notas" };
+  const SHORT = { hoje: "Hoje", rotina: "Rotina", clientes: "Clientes", entregas: "Entregas", videos: "Vídeos", metas: "Metas", financas: "Grana", notas: "Notas" };
   const QUICK = { rotina: () => V.editBloco(), hoje: () => V.editMeta({ periodo: "mes", ref: V.today().slice(0, 7) }), clientes: () => V.editCliente(), cliente: () => V.editCliente(), entregas: () => V.editEntrega(), videos: () => V.editVideo(), metas: () => V.editMeta(), financas: () => V.editLanc(), notas: () => V.editNota() };
 
   function shell() {

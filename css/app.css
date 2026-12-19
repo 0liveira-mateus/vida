@@ -667,3 +667,5 @@ dialog{background:#0d0e12;box-shadow:0 0 0 1px #ffffff14,0 40px 100px -20px #000
 .l3-k,.l3-chip,.l3-or,.l3-safe{font-family:var(--mono)}
 .l3-card h2{background:none;color:var(--ink);-webkit-text-fill-color:currentColor;font-weight:400}
 .l3-go{background:var(--acc);box-shadow:0 12px 30px -12px #494fdfcc}.top::before{content:"";position:absolute;inset:-12px -100vw -16px;background:linear-gradient(#06070af0 50%,#06070a00);z-index:-1;pointer-events:none}
+.allday{display:grid;grid-template-columns:58px minmax(0,1fr);gap:0;align-items:start;padding:4px 0 10px;margin-bottom:6px;border-bottom:1px solid #ffffff14}.ad-l{color:var(--mute);font-size:11px;text-transform:uppercase;letter-spacing:.05em;padding-top:17px}.allday .tr{min-height:44px;grid-template-columns:70px minmax(0,1fr) auto}@media(max-width:700px){.allday{grid-template-columns:1fr}.ad-l{padding:0 0 4px}}
+.allday{grid-template-columns:76px minmax(0,1fr)}.ad-l{white-space:nowrap}

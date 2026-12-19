@@ -104,7 +104,7 @@
       habitos: [
         { titulo: "Beber água (copos de 250 ml)", meta: 8, xp: 10, dias: [] },
         { titulo: "Alongar 5 minutos", meta: 1, xp: 5, dias: [] },
-        { titulo: "Registrar os gastos do dia no Vida", meta: 1, xp: 5, dias: [] },
+        { titulo: "Conferir os gastos do dia (sem gasto também vale)", meta: 1, xp: 5, dias: [] },
         { titulo: "Ler 10 páginas", meta: 1, xp: 5, dias: [] },
         { titulo: "Nada de celular 30 min antes de dormir", meta: 1, xp: 5, dias: [] }
       ]
@@ -129,7 +129,7 @@
   }
 
   V.views.rotina = root => {
-    const t = today(); st.rotD = st.rotD || t; st.rotV = st.rotV || "dia";
+    const t = today(); st.rotD = st.rotD || t; st.rotV = st.rotV || "semana";
     const d = st.rotD, bs = blocosDo(d), hs = habitosDo(d), p = placar(), nowM = new Date().getHours() * 60 + new Date().getMinutes();
     const temAlgo = Store.list("bloco").length || Store.list("habito").length;
     const feitos = bs.filter(b => b.feitos && b.feitos[d]).length + hs.filter(h => hFeito(h, d)).length, tot = bs.length + hs.length;
@@ -181,7 +181,6 @@
           <div class="list">${bs.map(rowB).join("") || `<p class="empty">Nada na rotina deste dia. Toque em "Bloco" pra adicionar.</p>`}</div></div>
         <div class="grid" style="align-content:start">
           <div class="card"><div class="sect"><h2>Hábitos</h2><span class="mute num">${hs.filter(h => hFeito(h, d)).length}/${hs.length}</span></div><div class="list">${hs.map(rowH).join("") || `<p class="empty">Nenhum hábito. Ex.: beber água, alongar.</p>`}</div></div>
-          <div class="card"><div class="sect"><h2>Prazos chegando</h2><a class="btn sm ghost" href="#entregas">Entregas</a></div>${prazos.length ? `<div class="list">${prazos.map((x, i) => `<button type="button" class="row" data-pz="${i}"><span><span class="t">${esc(x.t || x.titulo || "")}</span><small>${esc(x.k)}</small></span><span class="r">${V.dueChip ? V.dueChip(x.d) : esc(V.fdate(x.d))}</span></button>`).join("")}</div>` : `<p class="empty" style="padding:6px 0">Nada vencendo até ${esc(V.fdate(addDays(d, 2)))}.</p>`}</div>
         </div></div>`;
     } else {
       const seg = monday(d), dias = Array.from({ length: 7 }, (_, i) => addDays(seg, i)), H0 = 5, H1 = 23, PX = 44;
