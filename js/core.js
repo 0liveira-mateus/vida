@@ -33,6 +33,7 @@ window.V = (() => {
     chat: '<path d="M21 12a8 8 0 01-11.6 7.1L4 20.5l1.4-4.6A8 8 0 1121 12z"/>', out: '<path d="M14 4h4a2 2 0 012 2v12a2 2 0 01-2 2h-4M9 8l-4 4 4 4M5 12h10"/>',
     edit: '<path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     box: '<path d="M3.5 8L12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8L12 12.5 20.5 8M12 12.5v8"/>',
+    chart: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', up: '<path d="M12 20V9M7 13l5-5 5 5M5 4h14"/>'
   };
@@ -137,7 +138,7 @@ window.V = (() => {
   };
 
   /* rotas */
-  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["notas", "Links e notas", "link"]];
+  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
   V.route = () => (location.hash.replace("#", "") || "hoje").split("?")[0];
   V.go = r => { location.hash = r; };

@@ -730,3 +730,6 @@ a.tr{color:inherit;text-decoration:none}
 .pz-ck.on{background:var(--ink);border-color:var(--ink)}.pz-ck.on svg{opacity:1;color:var(--bg)}
 @media(hover:hover) and (pointer:fine){.pz-ck:hover svg{opacity:.5}}
 .pz-ck:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+
+/* métricas */
+.mt-site{align-content:start}.mt-site .sect{justify-content:space-between;align-items:center}.mt-ed{min-width:44px;min-height:44px;justify-content:center}.mt-acts{display:flex;flex-wrap:wrap;gap:8px;margin-top:4px}
