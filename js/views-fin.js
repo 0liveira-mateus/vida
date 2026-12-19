@@ -33,7 +33,7 @@
   const allCards = () => Store.list("cartao").sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
   /** de quem é: compra no cartão segue o cartão (assim a fatura nunca se divide); o resto usa o próprio campo */
   const contaDe = (l, byId) => { const p = String(l.pag || ""); return p.startsWith("card:") ? (byId[p.slice(5)]?.conta || "pessoal") : (l.conta || "pessoal"); };
-  const sel = () => V.esp();
+  const sel = () => "tudo"; /* a Grana mostra tudo junto, sem separar por espaço */
   const cards = (k = sel()) => allCards().filter(c => k === "tudo" || (c.conta || "pessoal") === k);
   const eng = (k = sel()) => { const byId = Object.fromEntries(allCards().map(c => [c.id, c])); return FinEngine.create(Store.list("lanc").filter(l => k === "tudo" || contaDe(l, byId) === k), cards(k)); };
 
@@ -42,7 +42,7 @@
   /* formulários */
   V.editCartao = (c = {}) => V.form({
     title: c.id ? "Cartão" : "Novo cartão", values: c,
-    fields: [{ k: "nome", l: "Nome do cartão", req: true, full: true, ph: "Nubank, Itaú…" }, { k: "vence", l: "Dia do vencimento", t: "number", req: true }, { k: "fecha", l: "Dia do fechamento", t: "number", hint: "Se não souber, uso 7 dias antes do vencimento." }, { k: "lim", l: "Limite", t: "money" }, { k: "conta", l: "Espaço", t: "select", opts: V.ESP, def: sel() === "tudo" ? "pessoal" : sel() },
+    fields: [{ k: "nome", l: "Nome do cartão", req: true, full: true, ph: "Nubank, Itaú…" }, { k: "vence", l: "Dia do vencimento", t: "number", req: true }, { k: "fecha", l: "Dia do fechamento", t: "number", hint: "Se não souber, uso 7 dias antes do vencimento." }, { k: "lim", l: "Limite", t: "money" },
       { k: "cor", l: "Cor do cartão", t: "select", full: true, opts: [["", "Automática (pelo nome do banco)"], ...Object.entries(V.CC_TEMAS).map(([k, t]) => [k, t.n])] }],
     onSave: o => Store.put("cartao", { ...o, vence: Math.min(31, Math.max(1, +o.vence || 10)), fecha: o.fecha ? Math.min(31, Math.max(1, +o.fecha)) : "" }, c.id).then(() => V.toast("Cartão salvo.")),
     onDelete: c.id ? () => V.remove(c.id, "Cartão") : null
@@ -82,7 +82,6 @@
         { k: "cat", l: "Categoria", t: "select", opts: CATS.map(c => [c, c]), show: o => o.tipo === "gasto" },
         { k: "data", l: "Data", t: "date", req: true },
         { k: "pag", l: "Como pagou", t: "select", opts: [...PAGS, ...cs.map(c => ["card:" + c.id, "Cartão " + c.nome])], show: o => o.tipo === "gasto" || o.tipo === "credito", hint: cs.length ? "" : "Cadastre cartões em Finanças › Meus cartões." },
-        { k: "conta", l: "Espaço", t: "select", opts: V.ESP, show: o => !isCard(o), hint: "No cartão, segue o espaço do cartão." },
         { k: "parcelas", l: "Parcelas", t: "number", show: o => o.tipo === "gasto" && !o.fixo },
         { k: "pg0", l: "Parcelas já pagas", t: "number", show: o => o.tipo === "gasto" && !o.fixo && +o.parcelas > 1, hint: "Para dívida antiga: quantas já foram antes." },
         { k: "venc", l: "Vencimento (se ainda vai pagar)", t: "date", show: o => o.tipo === "gasto" && !isCard(o) },
@@ -195,7 +194,7 @@
     const sinal = x => x.l.tipo === "entrada" || x.l.tipo === "credito" ? "+ " : x.l.tipo === "guardar" ? "→ " : "− ";
 
     const est = sel() === "estudio";
-    root.innerHTML = `<div class="tools contas"><span class="mute" style="font-size:13px">${sel() === "tudo" ? "Todos os espaços juntos. Troque o espaço no topo da tela." : est ? "Só o estúdio: o que entra dos clientes e o que o negócio gasta" : "Só o espaço " + esc(V.ESP_NOME[sel()])}</span></div>
+    root.innerHTML = `
       <section class="hero" style="margin-bottom:16px"><div class="grid g21" style="align-items:end">
       <div><div class="tools" style="margin-bottom:10px"><button class="ico sm" id="fPrev" aria-label="Mês anterior">${icon("left")}</button><strong style="min-width:9.5em;text-align:center">${esc(mName(M))}</strong><button class="ico sm" id="fNext" aria-label="Próximo mês">${icon("right")}</button>${M !== tIdx() ? `<button class="sm" id="fNow">Hoje</button>` : ""}</div>
         <p class="mute" style="margin:0">${est ? (s.saldo < 0 ? "Prejuízo do estúdio no mês" : "Lucro do estúdio no mês") : s.saldo < 0 ? "Vai faltar no mês" : "Vai sobrar no mês"}</p>

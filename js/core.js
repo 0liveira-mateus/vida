@@ -145,7 +145,7 @@ window.V = (() => {
      as outras abas mostram só o espaço escolhido no topo (guardado neste aparelho). */
   V.ESP = [["pessoal", "Pessoal"], ["trabalho", "Trabalho"], ["estudio", "Estúdio · Sites"], ["ia", "Projetos de IA"]];
   V.ESP_NOME = Object.fromEntries(V.ESP);
-  V.ESP_ROTAS = ["clientes", "cliente", "entregas", "videos", "metas", "financas", "metricas"];
+  V.ESP_ROTAS = ["clientes", "cliente", "entregas", "videos", "metas", "metricas"];
   V.esp = () => { try { const e = localStorage.getItem("vida-esp"); return V.ESP_NOME[e] ? e : "tudo"; } catch (e) { return "tudo"; } };
   V.setEsp = e => { try { localStorage.setItem("vida-esp", e); } catch (er) {} V.refresh(); };
   /** de qual espaço é: o campo "conta"; sem ele, um padrão pelo tipo (nada fica escondido) */
