@@ -81,7 +81,10 @@
           cat: o.tipo === "gasto" ? o.cat : o.tipo === "entrada" ? "Renda" : o.tipo === "guardar" ? "Guardado" : "Crédito", pag: o.tipo === "gasto" || o.tipo === "credito" ? o.pag : "", conta: isCard(o) ? "" : (o.conta || "pessoal") }, l.id)
           .then(() => V.toast(l.id ? "Alterações salvas." : "Registrado."));
       },
-      onDelete: l.id ? () => V.remove(l.id, "Registro") : null
+      /* parcelado é um registro só: excluir apaga todas as parcelas, de todas as faturas e do "Quanto falta pagar" */
+      onDelete: l.id ? () => { const n = +l.parcelas || 1;
+        if (n > 1 && !confirm(`“${l.desc}” é uma compra só, com ${n} parcelas. Excluir apaga a compra inteira: some de todas as faturas e do "Quanto falta pagar".\n\nSe quer só ajustar quantas já foram pagas, cancele e mude "Parcelas já pagas".\n\nExcluir mesmo assim?`)) return;
+        V.remove(l.id, n > 1 ? "Compra parcelada" : "Registro"); } : null
     });
   };
 
