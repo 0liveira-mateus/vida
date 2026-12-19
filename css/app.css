@@ -402,3 +402,14 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 .hero .prev .chip{align-self:center}
 .hero .prev .chip.late{background:#ff6b7d2b;color:#ff8b98}.hero .prev .chip.ok{background:#3fd39e26;color:#3fd39e}
 .aj .ajx{color:var(--neg)}
+/* paginação do extrato */
+.pag{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-top:12px;padding-top:12px;border-top:1px solid var(--line)}
+.pag .pgn{min-width:44px;justify-content:center;font-variant-numeric:tabular-nums}
+.pag .pgn[aria-current]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pag .pgall{margin-left:auto}
+.pag button:disabled{opacity:.35;pointer-events:none}
+#extCard{scroll-margin-top:16px}
+/* paginação sempre à vista: gruda no pé da tela enquanto o extrato está aberto */
+.pag{position:sticky;bottom:0;z-index:5;background:var(--card);margin:12px -4px 0;padding:10px 4px calc(10px + env(safe-area-inset-bottom,0px))}
+@media(max-width:900px){.pag{bottom:calc(64px + env(safe-area-inset-bottom,0px));padding-bottom:10px}}
+@media(max-width:900px){.pag .pgall{order:-1;margin-left:0;flex:0 0 auto;white-space:nowrap}.pag::before{content:"";flex-basis:100%;height:0}}
