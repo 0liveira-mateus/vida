@@ -187,6 +187,11 @@ button.cat{grid-template-columns:minmax(0,1fr);justify-content:stretch}
 .seg i{border-radius:4px;min-width:3px;transform-origin:left;animation:segin .6s var(--ease) both}
 .seg i:first-child{border-radius:9999px 4px 4px 9999px}.seg i:last-child{border-radius:4px 9999px 9999px 4px}.seg i:only-child{border-radius:9999px}
 @keyframes segin{from{transform:scaleX(0);opacity:0}}
+/* filtro da fatura */
+.fatf{display:grid;gap:8px;margin:0 0 10px}
+.fatf .search,.fatf .search input{width:100%;max-width:none}
+.fatf .chips .fsw{display:inline-block;flex:none;width:10px;height:10px;border-radius:3px;background:var(--c);margin-right:6px}
+.nogrip .grip{visibility:hidden}
 /* funil */
 .fun{display:grid;gap:2px}
 .fr{display:grid;grid-template-columns:minmax(7.5em,10.5em) 1fr 2.5ch;align-items:center;gap:12px;min-height:36px;padding:0 8px;margin:0 -8px;border-radius:10px;color:inherit;text-decoration:none;font-size:14px}
