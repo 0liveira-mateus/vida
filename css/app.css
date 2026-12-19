@@ -376,3 +376,4 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 @media(max-width:700px){.fhead{grid-template-columns:auto minmax(0,1fr)}.fhead .tools{grid-column:1/-1}.fthumb{width:52px;height:52px}}
 @media(prefers-reduced-motion:reduce){.fpane{animation:none}}
 .chev{display:inline-flex;transition:transform .2s var(--ease);transform:rotate(90deg)}.chev.up{transform:rotate(-90deg)}
+.row.debt{cursor:default}.debt-act{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}

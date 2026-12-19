@@ -105,8 +105,9 @@ var FinEngine = (function () {
       };
       return lancs.filter(function (l) { return l.tipo === "gasto" && !l.fixo && Math.max(1, +l.parcelas || 1) > 1; }).map(function (l) {
         var n = +l.parcelas, b = base(l), c = cardOf(l), p0 = +l.pg0 || 0, pagas = 0;
-        for (var k = 0; k < n; k++) if (k < p0 || pagoEm(l, c, b + k)) pagas++;
-        return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: (n - pagas) * l.valor / n, parcela: l.valor / n, ultima: b + n - 1 };
+        var prox = null;
+        for (var k = 0; k < n; k++) { if (k < p0 || pagoEm(l, c, b + k)) pagas++; else if (prox === null) prox = b + k; }
+        return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: (n - pagas) * l.valor / n, parcela: l.valor / n, ultima: b + n - 1, prox: prox, parc: prox === null ? null : prox - b + 1 };
       }).filter(function (d) { return d.pagas < d.n; }).sort(function (a, b) { return a.ultima - b.ultima; });
     }
     var nowIdx = function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth() + 1; };

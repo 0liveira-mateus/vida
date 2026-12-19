@@ -225,7 +225,8 @@
           <div class="list stagger">${ext.map((x, i) => `<button type="button" class="row" data-l="${x.l.id}" style="--i:${Math.min(i, 12)}"><span class="dot" style="--c:${x.l.tipo === "entrada" || x.l.tipo === "credito" ? "var(--teal)" : x.l.tipo === "guardar" ? "var(--acc)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "entrada" ? "down" : x.l.tipo === "guardar" ? "up" : x.c ? "wallet" : "cal")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.l.tipo === "gasto" ? x.l.cat : x.l.tipo === "entrada" ? "Entrada" : x.l.tipo === "credito" ? "Crédito" : "Guardado", x.c ? "Cartão " + x.c.nome : "", x.sub].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num v ${x.l.tipo === "entrada" || x.l.tipo === "credito" ? "in" : x.l.tipo === "guardar" ? "sav" : ""}">${sinal(x)}${esc(brl(Math.abs(x.valor)))}</span><small class="num">${esc(fdate(x.data))}</small></span></button>`).join("") || `<p class="empty">${Store.list("lanc").length ? "Nada neste mês com esse filtro." : "Nada registrado ainda. Comece pela entrada do mês e depois os gastos."}</p>`}</div></div>
         <div class="card"><div class="sect"><h2>Quanto falta pagar</h2></div>
           <div class="kpi" style="margin-bottom:10px"><small>Dívidas e parcelamentos</small><b class="num">${esc(brl(deb.reduce((a, d) => a + d.falta, 0)))}</b>${deb.length ? `<span class="mute num">${esc(brl(deb.reduce((a, d) => a + d.parcela, 0)))} por mês · tudo quitado em ${esc(mName(Math.max(...deb.map(d => d.ultima))).toLowerCase())}</span>` : ""}</div>
-          ${deb.map(d => `<button type="button" class="row debt" data-l="${d.l.id}"><span class="debt-top"><b>${esc(d.l.desc)}</b><span class="num">${esc(brl(d.falta))}</span></span><span class="bar ok"><i style="width:${d.pagas / d.n * 100}%"></i></span><small class="num">${d.c ? esc(d.c.nome) + " · " : ""}${d.pagas} de ${d.n} pagas · ${esc(brl(d.parcela))}/mês · última em ${esc(mTiny(d.ultima))}/${String(Math.floor((d.ultima - 1) / 12)).slice(2)}</small></button>`).join("") || `<p class="mute">Nenhum parcelamento em aberto.</p>`}</div>
+          ${deb.map((d, i) => `<div class="row debt"><span class="debt-top"><button type="button" class="t" data-l="${d.l.id}" style="all:unset;cursor:pointer;font-weight:700">${esc(d.l.desc)}</button><span class="num">${esc(brl(d.falta))}</span></span><span class="bar ok"><i style="width:${d.pagas / d.n * 100}%"></i></span><small class="num">${d.c ? esc(d.c.nome) + " · " : ""}${d.pagas} de ${d.n} pagas · ${esc(brl(d.parcela))}/mês · última em ${esc(mTiny(d.ultima))}/${String(Math.floor((d.ultima - 1) / 12)).slice(2)}</small>
+            ${d.prox != null ? `<span class="debt-act"><small class="mute">Próxima: parcela ${d.parc}/${d.n} · ${esc(mTiny(d.prox))}/${String(Math.floor((d.prox - 1) / 12)).slice(2)}${d.c ? " (na fatura)" : ""}</small><button type="button" class="sm pri" data-dpay="${i}">${d.c ? "Pagar fatura" : "Paguei a parcela"}</button></span>` : ""}</div>`).join("") || `<p class="mute">Nenhum parcelamento em aberto.</p>`}</div>
       </div>`;
 
     const go = m => { st.finM = m; V.refresh(); };
@@ -282,6 +283,21 @@
     root.querySelectorAll("[data-skip]").forEach(b => b.onclick = () => {
       const o = Store.get(b.dataset.skip), ym = mYm(M), old = o.skip || [];
       Store.put("lanc", { skip: [...old, ym] }, o.id).then(() => V.toast(`“${o.desc}” pulado em ${mName(M).toLowerCase()}.`, () => Store.put("lanc", { skip: old }, o.id))).catch(V.fail);
+    });
+    /* "Quanto falta pagar": confirmar a parcela. No cartão, paga a fatura daquele mês; fora dele, marca o mês como pago e guarda como pagou. */
+    root.querySelectorAll("[data-dpay]").forEach(b => b.onclick = () => {
+      const d = deb[+b.dataset.dpay]; if (!d) return;
+      if (d.c) return V.pagarFatura(d.c, d.prox, e.aberto(d.c, d.prox) || d.parcela);
+      V.form({
+        title: `Paguei a parcela ${d.parc}/${d.n}`, values: { mes: mYm(d.prox), via: "pix" },
+        fields: [
+          { k: "mes", l: "Parcela do mês", t: "month", req: true, hint: `${d.l.desc} · ${brl(d.parcela)}` },
+          { k: "via", l: "Como pagou", t: "select", opts: PAGS }
+        ],
+        saveLabel: "Confirmar pagamento",
+        onSave: o => { const l = Store.get(d.l.id), p = l.pagos || []; if (p.includes(o.mes)) throw new Error("Essa parcela já está marcada como paga.");
+          return Store.put("lanc", { pagos: [...p, o.mes], pagosVia: { ...(l.pagosVia || {}), [o.mes]: o.via } }, d.l.id).then(() => V.toast("Parcela paga. Baixou do que falta.")); }
+      });
     });
     root.querySelectorAll("[data-pay]").forEach(b => b.onclick = () => {
       const [kind, id] = b.dataset.pay.split(":"), o = Store.get(id), ym = mYm(M);
