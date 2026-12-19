@@ -79,17 +79,32 @@
           <p class="l3-k">2027 · tudo num lugar só</p>
           <h1 class="l3-h">${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, Mateus.<br><span>Sua vida inteira gira aqui.</span></h1>
           <p class="l3-p">Clientes, entregas, vídeos, metas, finanças e rotina. Arraste o espaço para girar.</p></section>
-        <form class="l3-card" id="lf" autocomplete="on">
-          <h2>Entrar</h2>
-          <p class="mute" style="margin:0">Na primeira vez, toque em “Criar conta”.</p>
-          <label>E-mail<input type="email" id="le" name="email" autocomplete="username" required></label>
-          <label>Senha<input type="password" id="lp" name="password" autocomplete="current-password" minlength="6" required></label>
+        <div class="l3-wrap" id="l3w"><form class="l3-card" id="lf" autocomplete="on">
+          <div class="l3-top"><span class="l3-orb" aria-hidden="true"></span><span class="l3-tag">vida<i>.</i></span><span class="l3-chip">2027</span></div>
+          <div><h2>Bem-vindo de volta</h2><p class="l3-sub">Entre para abrir o seu painel.</p></div>
+          <div class="l3-dots" aria-hidden="true">${["#3fd39e", "#7d83ff", "#ff6b7d", "#f2c14e", "#5ab0ff", "#c58bff"].map(c => `<i style="--c:${c}"></i>`).join("")}</div>
+          <label class="l3-f"><span class="sr">E-mail</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg><input type="email" id="le" name="email" autocomplete="username" placeholder="seu@email.com" required></label>
+          <label class="l3-f"><span class="sr">Senha</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg><input type="password" id="lp" name="password" autocomplete="current-password" minlength="6" placeholder="Sua senha" required><button type="button" class="l3-eye" id="leye" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
           <p id="lmsg" class="l3-msg" role="alert"></p>
-          <button class="pri" type="submit">Entrar</button><button type="button" id="lsu" class="ghost">Criar conta</button>
-        </form>
+          <button class="l3-go" type="submit"><span>Entrar</span><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12h14M13 6l6 6-6 6"/></svg></button>
+          <div class="l3-or"><span>primeira vez?</span></div>
+          <button type="button" id="lsu" class="l3-alt">Criar minha conta</button>
+          <p class="l3-safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Protegido: só você vê os seus dados.</p>
+        </form></div>
       </div></main>`;
     let fx = null;
     V.login3d && V.login3d(V.$("#l3c"), V.$("#l3l")).then(a => { fx = a; }).catch(e => { console.warn("3D indisponível", e); document.querySelector(".l3")?.classList.add("no3d"); });
+    /* cartão: inclina com o mouse; as 6 cores acendem conforme preenche; olho mostra a senha */
+    const wrap = V.$("#l3w"), card = V.$("#lf"), still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (!still && matchMedia("(hover: hover)").matches) {
+      wrap.addEventListener("pointermove", e => { const r = card.getBoundingClientRect(), x = (e.clientX - r.left) / r.width - .5, y = (e.clientY - r.top) / r.height - .5;
+        card.style.transform = `perspective(900px) rotateY(${(x * 7).toFixed(2)}deg) rotateX(${(-y * 7).toFixed(2)}deg)`; card.style.setProperty("--mx", (x + .5) * 100 + "%"); card.style.setProperty("--my", (y + .5) * 100 + "%"); });
+      wrap.addEventListener("pointerleave", () => { card.style.transform = ""; });
+    }
+    const dots = [...card.querySelectorAll(".l3-dots i")];
+    const acende = () => { const n = Math.min(6, Math.round((/.+@.+\..+/.test(V.$("#le").value) ? 3 : Math.min(2, V.$("#le").value.length / 4)) + Math.min(3, V.$("#lp").value.length / 2))); dots.forEach((d, i) => d.classList.toggle("on", i < n)); };
+    card.addEventListener("input", acende);
+    V.$("#leye").onclick = () => { const p = V.$("#lp"), on = p.type === "password"; p.type = on ? "text" : "password"; V.$("#leye").setAttribute("aria-pressed", on); V.$("#leye").setAttribute("aria-label", on ? "Esconder senha" : "Mostrar senha"); };
     const msg = t => { V.$("#lmsg").textContent = t; };
     const run = async fn => {
       const e = V.$("#le").value.trim(), p = V.$("#lp").value;
