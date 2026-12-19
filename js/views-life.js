@@ -263,7 +263,7 @@
     </div>`;
     /* rola a agenda até agora (ou até o primeiro bloco) */
     const sc = root.querySelector("#agSc");
-    if (sc) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - 90 : (R.blocos[0].m0 - H0 * 60) / 60 * PX - 20; sc.scrollTop = Math.max(0, alvo); }
+    if (sc) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - 90 : ((TODOS[0] ? TODOS[0].m0 : 8 * 60) - H0 * 60) / 60 * PX - 20; sc.scrollTop = Math.max(0, alvo); }
     root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.rotinaMarcar(b.dataset.tb, dSel).catch(V.fail));
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });
     root.querySelector("#gcAdd")?.addEventListener("click", () => V.gcal.conectar().then(em => { V.toast("Conectado: " + em); return V.gcal.carregar(dSel); }).then(() => V.refresh()).catch(e => V.toast(e.message)));
