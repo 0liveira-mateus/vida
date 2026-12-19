@@ -82,7 +82,7 @@
         <div class="l3-wrap" id="l3w"><form class="l3-card" id="lf" autocomplete="on">
           <div class="l3-top"><span class="l3-orb" aria-hidden="true"></span><span class="l3-tag">vida<i>.</i></span><span class="l3-chip">2027</span></div>
           <div><h2>Bem-vindo de volta</h2><p class="l3-sub">Entre para abrir o seu painel.</p></div>
-          <div class="l3-dots" aria-hidden="true">${["#3fd39e", "#7d83ff", "#ff6b7d", "#f2c14e", "#5ab0ff", "#c58bff"].map(c => `<i style="--c:${c}"></i>`).join("")}</div>
+          <div class="l3-dots" aria-hidden="true">${["#2f35b8", "#3d43cc", "#494fdf", "#6a70ff", "#8a8fff", "#b4b8ff"].map(c => `<i style="--c:${c}"></i>`).join("")}</div>
           <label class="l3-f"><span class="sr">E-mail</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="3"/><path d="M4 7l8 6 8-6"/></svg><input type="email" id="le" name="email" autocomplete="username" placeholder="seu@email.com" required></label>
           <label class="l3-f"><span class="sr">Senha</span><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10" rx="3"/><path d="M8.5 10.5V8a3.5 3.5 0 017 0v2.5"/></svg><input type="password" id="lp" name="password" autocomplete="current-password" minlength="6" placeholder="Sua senha" required><button type="button" class="l3-eye" id="leye" aria-label="Mostrar senha" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="3"/></svg></button></label>
           <p id="lmsg" class="l3-msg" role="alert"></p>

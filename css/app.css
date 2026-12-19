@@ -490,7 +490,7 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
  background:radial-gradient(120% 70% at var(--mx) var(--my),#7d83ff26,transparent 60%),linear-gradient(165deg,#191b3acc,#0b0c1ae6 60%,#07070fee);
  box-shadow:0 40px 100px -30px #000,0 0 0 1px #ffffff14 inset,0 1px 0 #ffffff33 inset;transform-style:preserve-3d;transition:transform .25s var(--ease)}
 /* borda de luz girando: um quadrado com gradiente cônico gira atrás, a máscara deixa só 1.5px aparecendo */
-.l3-card::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 55%,#3fd39e 62%,#7d83ff 70%,#ff6b7d 78%,#f2c14e 84%,transparent 92%);animation:l3spin 6s linear infinite;z-index:-2}
+.l3-card::before{content:"";position:absolute;inset:-60%;background:conic-gradient(from 0deg,transparent 0 58%,#2b2f9e 66%,#494fdf 74%,#9aa0ff 82%,#ffffff 86%,transparent 92%);animation:l3spin 6s linear infinite;z-index:-2}
 .l3-card::after{content:"";position:absolute;inset:1.5px;border-radius:26.5px;background:inherit;background:radial-gradient(120% 70% at var(--mx) var(--my),#7d83ff22,transparent 60%),linear-gradient(165deg,#15172f,#0b0c1a 60%,#07070f);z-index:-1}
 @keyframes l3spin{to{transform:rotate(1turn)}}
 .l3-top{display:flex;align-items:center;gap:10px}
