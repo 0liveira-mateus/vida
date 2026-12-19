@@ -378,3 +378,8 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 .chev{display:inline-flex;transition:transform .2s var(--ease);transform:rotate(90deg)}.chev.up{transform:rotate(-90deg)}
 .row.debt{cursor:default}.debt-act{display:flex;justify-content:space-between;align-items:center;gap:10px;flex-wrap:wrap;margin-top:6px}
 .compacta .row.ent{grid-template-columns:auto minmax(0,1fr) auto}.pagasl{margin-top:6px}
+/* cabeçalho da fatura acompanha a rolagem (o botão "Lançar nesta fatura" fica sempre à mão) */
+.fath{position:sticky;top:0;z-index:3;margin:18px -16px 6px;padding:10px 16px;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);border-radius:12px;transition:box-shadow .2s}
+.fath.stuck{box-shadow:0 8px 20px -14px #0007}
+.fath button{white-space:nowrap;flex:none}
+@media (max-width:480px){.fath .lg{display:none}}
