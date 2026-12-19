@@ -131,20 +131,21 @@
     });
   };
   const planoHtml = ano => {
-    const pl = planoDe(ano) || {}, rows = calcPlano(ano, pl), n = x => x.toLocaleString("pt-BR");
+    const pl = planoDe(ano) || {}, rows = calcPlano(ano, pl), n = x => x.toLocaleString("pt-BR"), max = rows[0].total;
+    const VERBO = { pesq: "Pesquisar", cont: "Mandar mensagem para", resp: "Receber", prev: "Mostrar", fech: "Fechar" };
+    const UN = { pesq: "negócios", cont: "negócios", resp: "respostas", prev: "prévias", fech: "clientes" };
     return `<section class="card pf-card"><div class="sect"><h2>Plano do funil · ${esc(ano)}</h2>${pl.id ? `<button type="button" class="sm" id="pfAplica">${today() < ano + "-01-01" ? "Criar as metas de janeiro" : "Usar nas metas do mês e da semana"}</button>` : ""}</div>
-      <p class="mute pf-sub">Coloque quantos clientes quer fechar no ano. O plano calcula de trás pra frente quanto pesquisar e contatar, e divide pelo tempo que falta.</p>
-      <label class="pf-alvo"><span>Clientes fechados em ${esc(ano)}</span><input type="number" min="1" inputmode="numeric" id="pfAlvo" value="${esc(pl.alvo || 20)}"></label>
-      <div class="pf-t" role="table" aria-label="Plano do funil">
-        <div class="pf-r pf-h" role="row"><span role="columnheader">Passo</span><span role="columnheader">Taxa</span><span role="columnheader">No ano</span><span role="columnheader">Feito</span><span role="columnheader">Por mês</span><span role="columnheader">Por semana</span><span role="columnheader">Por dia útil</span></div>
-        ${rows.map(r => `<div class="pf-r" role="row"><span role="cell" class="pf-n">${esc(r.l)}</span>
-          <span role="cell">${r.tx ? `<label class="pf-tx"><input type="number" min="1" max="100" inputmode="numeric" data-tx="${r.tx}" value="${r.pct}" aria-label="% ${esc(r.txl)}">%</label><small class="mute">${esc(r.txl)}</small>` : `<small class="mute">ponto de partida</small>`}</span>
-          <span role="cell" class="num">${n(r.total)}</span><span role="cell" class="num ${r.feito == null ? "mute" : ""}">${r.feito == null ? "—" : n(r.feito)}</span>
-          <span role="cell" class="num">${n(r.mes)}</span><span role="cell" class="num">${n(r.sem)}</span><span role="cell" class="num pf-dia">${r.dia.toLocaleString("pt-BR")}</span></div>`).join("")}
-      </div>
-      <p class="mute pf-sub">"Feito" conta sozinho pelos clientes: cadastrados (pesquisa), contatados e fechados. As taxas são um chute inicial: ajuste quando tiver os seus números.${pl.id ? "" : " Mude o alvo ou uma taxa para salvar o plano."}</p></section>`;
-  };
-  const bindPlano = (root, ano) => {
+      <div class="pf-alvo"><span>Quero fechar</span><input type="number" min="1" inputmode="numeric" id="pfAlvo" value="${esc(pl.alvo || 20)}" aria-label="Clientes que quero fechar em ${esc(ano)}"><span>clientes em ${esc(ano)}. Para isso, preciso:</span></div>
+      <ol class="pf-f">
+        ${rows.map((r, i) => `${r.tx ? `<li class="pf-x"><span class="pf-seta" aria-hidden="true"></span><label>de cada 100, <input type="number" min="1" max="100" inputmode="numeric" data-tx="${r.tx}" value="${r.pct}" aria-label="Porcentagem: ${esc(r.txl)}"> ${esc(r.txl.replace(/^(dos|de)\s/, m => m))}</label></li>` : ""}
+        <li class="pf-s" style="--w:${Math.max(36, r.total / max * 100)}%;--i:${i}">
+          <div class="pf-bar"><i style="width:${r.feito ? Math.min(100, r.feito / r.total * 100) : 0}%"></i><span class="pf-l"><b class="num">${n(r.total)}</b> ${esc(UN[r.k])}</span></div>
+          <div class="pf-info"><b>${esc(VERBO[r.k])} ${n(r.total)} ${esc(UN[r.k])}</b><span class="mute">${r.feito == null ? "sem contagem automática" : `feito: ${n(r.feito)} · faltam ${n(r.falta)}`}</span></div>
+          ${(() => { const [v, u, resto] = r.dia >= 1 ? [r.dia, "por dia útil", `${n(r.sem)}/semana · ${n(r.mes)}/mês`] : r.sem >= 2 ? [r.sem, "por semana", `${n(r.mes)}/mês`] : [r.mes, "por mês", `${n(r.sem)}/semana`]; return `<div class="pf-ritmo"><b class="num">${v.toLocaleString("pt-BR")}</b><small>${u}</small><span class="mute num">${resto}</span></div>`; })()}
+        </li>`).join("")}
+      </ol>
+      <p class="mute pf-sub">Como ler: comece por baixo. Para fechar ${n(rows[4].total)} clientes, ${n(rows[3].total)} pessoas precisam ver a prévia, porque só ${rows[4].pct} em cada 100 fecham. E assim sobe até a pesquisa. Mude o número de clientes ou as porcentagens e tudo recalcula. A barra azul enche com o que você já fez (pesquisados, contatados e fechados contam sozinhos).</p></section>`;
+  };  const bindPlano = (root, ano) => {
     const salvar = d => { const pl = planoDe(ano); return Store.put("plano", { ano, conta: "estudio", ...d, tx: { ...(pl?.tx || {}), ...(d.tx || {}) } }, pl?.id).catch(V.fail); };
     const a = root.querySelector("#pfAlvo"); if (!a) return;
     a.onchange = () => salvar({ alvo: Math.max(1, Math.round(+a.value || 1)) });

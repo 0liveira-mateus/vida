@@ -744,24 +744,30 @@ body.com-esp .esp{display:block}
 .esp select option{background:#0d0e12;color:var(--ink)}
 @media(hover:hover) and (pointer:fine){.esp select:hover{border-color:#ffffff3d}}
 
-/* plano do funil (Metas › Ano) */
-.pf-card{margin-bottom:16px;display:grid;gap:14px}
-.pf-sub{margin:0;font-size:13px}
-.pf-alvo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
-.pf-alvo input{width:110px;min-height:44px;font:500 22px var(--mono,monospace);text-align:center}
-.pf-t{display:grid;gap:0}
-.pf-r{display:grid;grid-template-columns:1.3fr 1.6fr repeat(5,.7fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
-.pf-h{border-top:0;padding-top:0;font:500 11px var(--mono,monospace);text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
-.pf-r .num{font-family:var(--mono,monospace);font-size:15px}
-.pf-n{font-weight:500}
-.pf-dia{color:var(--ink);font-weight:600}
-.pf-tx{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono,monospace);font-size:13px}
-.pf-tx input{width:64px;min-height:44px;text-align:center;font-family:var(--mono,monospace)}
-.pf-r small{display:block;font-size:12px;line-height:1.3}
-@media(max-width:900px){
- .pf-h{display:none}
- .pf-r{grid-template-columns:repeat(3,1fr);gap:6px 12px}
- .pf-r>span:nth-child(1),.pf-r>span:nth-child(2){grid-column:1/-1}
- .pf-r>span.num::before{display:block;font:500 10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
- .pf-r>span:nth-child(3)::before{content:"No ano"}.pf-r>span:nth-child(4)::before{content:"Feito"}.pf-r>span:nth-child(5)::before{content:"Por mês"}.pf-r>span:nth-child(6)::before{content:"Por semana"}.pf-r>span:nth-child(7)::before{content:"Por dia útil"}
+/* plano do funil (Metas › Ano): barras que afinam, taxa entre os passos, ritmo do dia em destaque */
+.pf-card{margin-bottom:16px;display:grid;gap:16px}
+.pf-sub{margin:0;font-size:13px;line-height:1.5}
+.pf-alvo{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-size:17px}
+.pf-alvo input{width:96px;padding:0 8px;min-height:48px;font:500 24px var(--mono,monospace);text-align:center}
+.pf-f{list-style:none;margin:0;padding:0;display:grid}
+.pf-s{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) 150px;gap:16px;align-items:center;padding:6px 0}
+.pf-bar{position:relative;width:var(--w);margin:0 auto;height:48px;border-radius:10px;background:#494fdf33;border:1px solid #494fdf66;overflow:hidden}
+.pf-bar i{position:absolute;inset:0 auto 0 0;background:#494fdf;transition:width .6s cubic-bezier(.23,1,.32,1)}
+.pf-l{position:relative;display:flex;height:100%;align-items:center;justify-content:center;gap:6px;font-size:13px;white-space:nowrap}
+.pf-l b{font-size:16px}
+.pf-info{display:grid;gap:2px;font-size:14px}.pf-info .mute{font-size:12px}
+.pf-ritmo{display:grid;justify-items:end;text-align:right;gap:0}
+.pf-ritmo b{font-size:24px;line-height:1.1}.pf-ritmo small{font-size:11px;color:var(--mute)}.pf-ritmo .mute{font-size:12px}
+.pf-x{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr) 150px;gap:16px;align-items:center;padding:2px 0}
+.pf-seta{justify-self:center;width:2px;height:28px;background:linear-gradient(#ffffff40,#ffffff10);position:relative}
+.pf-seta::after{content:"";position:absolute;left:50%;bottom:-2px;width:7px;height:7px;border-right:2px solid #ffffff40;border-bottom:2px solid #ffffff40;transform:translateX(-50%) rotate(45deg)}
+.pf-x label{grid-column:2/4;font-size:13px;color:var(--mute);display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+.pf-x input{width:76px;min-height:44px;padding:0 8px;text-align:center;font-family:var(--mono,monospace);color:var(--ink)}
+@media(max-width:700px){
+ .pf-s{grid-template-columns:1fr auto;gap:8px 12px}
+ .pf-bar{grid-column:1/-1;margin:0}
+ .pf-x{grid-template-columns:24px 1fr;gap:8px}
+ .pf-x label{grid-column:2}
+ .pf-seta{height:36px}
 }
+@media(prefers-reduced-motion:reduce){.pf-bar i{transition:none}}
