@@ -689,3 +689,4 @@ dialog{background:#0d0e12;box-shadow:0 0 0 1px #ffffff14,0 40px 100px -20px #000
 .wk-now{background:var(--ink)}
 .rot-hero .xpbar i{background:var(--ink)}
 .wk-c{background:repeating-linear-gradient(to bottom,transparent 0 59px,#ffffff0d 59px 60px)}
+.wb{display:flex;align-items:flex-start;justify-content:flex-start;gap:4px;overflow:hidden}.wb>*{flex:none}
