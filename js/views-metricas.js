@@ -20,14 +20,15 @@
       { k: "url", l: "Endereço do site", full: true, ph: "https://…" },
       { k: "painel", l: "Painel de métricas (botão principal)", full: true, ph: "https://app.contentsquare.com/…" },
       { k: "links", l: "Outros atalhos", t: "textarea", full: true, hint: "Um por linha: Nome | link" },
-      { k: "obs", l: "Observação", full: true }
+      { k: "obs", l: "Observação", full: true },
+      V.espCampo("site", x)
     ],
     onSave: o => Store.put("site", o, x.id).then(() => V.toast("Salvo.")),
     onDelete: x.id ? () => V.remove(x.id, "Site") : null
   });
 
   V.views.metricas = root => {
-    const sites = Store.list("site").sort((a, b) => (a._criado || "").localeCompare(b._criado || ""));
+    const sites = V.noEsp(Store.list("site")).sort((a, b) => (a._criado || "").localeCompare(b._criado || ""));
     const host = u => { try { return new URL(u).hostname.replace("www.", ""); } catch { return ""; } };
     root.innerHTML = `<div class="head"><div><h1>Métricas</h1><p class="sub">Seus sites e os painéis onde ver visitas, cliques e gravações.</p></div>
       <div class="tools"><button class="pri" id="addSite">${icon("plus")}Novo site</button></div></div>
@@ -59,7 +60,7 @@
       : `<div class="card empty"><b>Nenhum site ainda.</b>Cadastre um site e o link do painel de métricas dele.<button class="pri" id="seedSite" style="margin-top:12px">${icon("plus")}Adicionar o site da agência</button></div>`}`;
     root.querySelector("#addSite").onclick = () => V.editSite();
     const seed = root.querySelector("#seedSite");
-    if (seed) seed.onclick = () => Store.put("site", PADRAO).then(() => V.toast("Site da agência adicionado.")).catch(V.fail);
+    if (seed) seed.onclick = () => Store.put("site", { ...PADRAO, conta: "estudio" }).then(() => V.toast("Site da agência adicionado.")).catch(V.fail);
     root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editSite(Store.get(b.dataset.ed)));
   };
 })();

@@ -30,11 +30,10 @@
     return TEMAS[k];
   };
   const NFC = `<svg class="cc-nfc" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 7.5a6 6 0 0 1 0 9M11.5 5a10 10 0 0 1 0 14M15 2.5a14 14 0 0 1 0 19" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>`;
-  const CONTAS = [["tudo", "Tudo"], ["pessoal", "Pessoal"], ["estudio", "Estúdio"]];
   const allCards = () => Store.list("cartao").sort((a, b) => (a.ordem ?? 99) - (b.ordem ?? 99) || a.nome.localeCompare(b.nome));
   /** de quem é: compra no cartão segue o cartão (assim a fatura nunca se divide); o resto usa o próprio campo */
   const contaDe = (l, byId) => { const p = String(l.pag || ""); return p.startsWith("card:") ? (byId[p.slice(5)]?.conta || "pessoal") : (l.conta || "pessoal"); };
-  const sel = () => V.state.finConta || "tudo";
+  const sel = () => V.esp();
   const cards = (k = sel()) => allCards().filter(c => k === "tudo" || (c.conta || "pessoal") === k);
   const eng = (k = sel()) => { const byId = Object.fromEntries(allCards().map(c => [c.id, c])); return FinEngine.create(Store.list("lanc").filter(l => k === "tudo" || contaDe(l, byId) === k), cards(k)); };
 
@@ -43,7 +42,7 @@
   /* formulários */
   V.editCartao = (c = {}) => V.form({
     title: c.id ? "Cartão" : "Novo cartão", values: c,
-    fields: [{ k: "nome", l: "Nome do cartão", req: true, full: true, ph: "Nubank, Itaú…" }, { k: "vence", l: "Dia do vencimento", t: "number", req: true }, { k: "fecha", l: "Dia do fechamento", t: "number", hint: "Se não souber, uso 7 dias antes do vencimento." }, { k: "lim", l: "Limite", t: "money" }, { k: "conta", l: "De quem é", t: "select", opts: [["pessoal", "Pessoal"], ["estudio", "Estúdio"]], def: "pessoal" },
+    fields: [{ k: "nome", l: "Nome do cartão", req: true, full: true, ph: "Nubank, Itaú…" }, { k: "vence", l: "Dia do vencimento", t: "number", req: true }, { k: "fecha", l: "Dia do fechamento", t: "number", hint: "Se não souber, uso 7 dias antes do vencimento." }, { k: "lim", l: "Limite", t: "money" }, { k: "conta", l: "Espaço", t: "select", opts: V.ESP, def: sel() === "tudo" ? "pessoal" : sel() },
       { k: "cor", l: "Cor do cartão", t: "select", full: true, opts: [["", "Automática (pelo nome do banco)"], ...Object.entries(V.CC_TEMAS).map(([k, t]) => [k, t.n])] }],
     onSave: o => Store.put("cartao", { ...o, vence: Math.min(31, Math.max(1, +o.vence || 10)), fecha: o.fecha ? Math.min(31, Math.max(1, +o.fecha)) : "" }, c.id).then(() => V.toast("Cartão salvo.")),
     onDelete: c.id ? () => V.remove(c.id, "Cartão") : null
@@ -75,7 +74,7 @@
   V.editLanc = (l = {}) => {
     const cs = allCards(), isCard = o => String(o.pag).startsWith("card:");
     V.form({
-      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "estudio" ? "estudio" : "pessoal", ...l },
+      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "tudo" ? "pessoal" : sel(), ...l },
       fields: [
         { k: "tipo", l: "O que é", t: "select", opts: [["gasto", "Gasto"], ["entrada", "Entrada (dinheiro que entrou)"], ["guardar", "Guardar (reserva, investimento)"], ["credito", "Crédito ou desconto na fatura"]] },
         { k: "valor", l: "Valor (o total, se for parcelado)", t: "money", req: true },
@@ -83,7 +82,7 @@
         { k: "cat", l: "Categoria", t: "select", opts: CATS.map(c => [c, c]), show: o => o.tipo === "gasto" },
         { k: "data", l: "Data", t: "date", req: true },
         { k: "pag", l: "Como pagou", t: "select", opts: [...PAGS, ...cs.map(c => ["card:" + c.id, "Cartão " + c.nome])], show: o => o.tipo === "gasto" || o.tipo === "credito", hint: cs.length ? "" : "Cadastre cartões em Finanças › Meus cartões." },
-        { k: "conta", l: "De quem é", t: "select", opts: [["pessoal", "Pessoal"], ["estudio", "Estúdio"]], show: o => !isCard(o), hint: "No cartão, segue o dono do cartão." },
+        { k: "conta", l: "Espaço", t: "select", opts: V.ESP, show: o => !isCard(o), hint: "No cartão, segue o espaço do cartão." },
         { k: "parcelas", l: "Parcelas", t: "number", show: o => o.tipo === "gasto" && !o.fixo },
         { k: "pg0", l: "Parcelas já pagas", t: "number", show: o => o.tipo === "gasto" && !o.fixo && +o.parcelas > 1, hint: "Para dívida antiga: quantas já foram antes." },
         { k: "venc", l: "Vencimento (se ainda vai pagar)", t: "date", show: o => o.tipo === "gasto" && !isCard(o) },
@@ -196,7 +195,7 @@
     const sinal = x => x.l.tipo === "entrada" || x.l.tipo === "credito" ? "+ " : x.l.tipo === "guardar" ? "→ " : "− ";
 
     const est = sel() === "estudio";
-    root.innerHTML = `<div class="tools contas"><div class="chips" role="group" aria-label="Quais finanças">${CONTAS.map(([k, t]) => `<button type="button" data-conta="${k}" aria-pressed="${sel() === k}">${t}</button>`).join("")}</div><span class="mute" style="font-size:13px">${sel() === "tudo" ? "Pessoal e estúdio juntos" : est ? "Só o estúdio: o que entra dos clientes e o que o negócio gasta" : "Só a sua vida pessoal"}</span></div>
+    root.innerHTML = `<div class="tools contas"><span class="mute" style="font-size:13px">${sel() === "tudo" ? "Todos os espaços juntos. Troque o espaço no topo da tela." : est ? "Só o estúdio: o que entra dos clientes e o que o negócio gasta" : "Só o espaço " + esc(V.ESP_NOME[sel()])}</span></div>
       <section class="hero" style="margin-bottom:16px"><div class="grid g21" style="align-items:end">
       <div><div class="tools" style="margin-bottom:10px"><button class="ico sm" id="fPrev" aria-label="Mês anterior">${icon("left")}</button><strong style="min-width:9.5em;text-align:center">${esc(mName(M))}</strong><button class="ico sm" id="fNext" aria-label="Próximo mês">${icon("right")}</button>${M !== tIdx() ? `<button class="sm" id="fNow">Hoje</button>` : ""}</div>
         <p class="mute" style="margin:0">${est ? (s.saldo < 0 ? "Prejuízo do estúdio no mês" : "Lucro do estúdio no mês") : s.saldo < 0 ? "Vai faltar no mês" : "Vai sobrar no mês"}</p>
@@ -300,7 +299,6 @@
     root.querySelector("#fatClr")?.addEventListener("click", () => { st.fatCat = null; st.fatQ = ""; V.refresh(); });
     if (!V._fathScroll) { V._fathScroll = true; addEventListener("scroll", () => { const h = document.querySelector(".fath"); if (h) h.classList.toggle("stuck", h.getBoundingClientRect().top <= 1); }, { passive: true }); }
     root.querySelector("#ccLanc")?.addEventListener("click", () => V.editLanc({ pag: "card:" + st.finCard, fat: mYm(M), conta: "" }));
-    root.querySelectorAll("[data-conta]").forEach(b => b.onclick = () => { st.finConta = b.dataset.conta; V.refresh(); });
     root.querySelector("#fPrev").onclick = () => go(M - 1);
     root.querySelector("#fNext").onclick = () => go(M + 1);
     root.querySelector("#fNow")?.addEventListener("click", () => go(tIdx()));

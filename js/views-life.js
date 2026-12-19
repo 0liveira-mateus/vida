@@ -46,7 +46,8 @@
       { k: "alvo", l: "Quantidade-alvo", t: "number", def: 1, hint: "Deixe 1 para uma meta de fazer ou não fazer." },
       { k: "unidade", l: "Unidade", ph: "contatos, vídeos, R$…" },
       { k: "auto", l: "Contar sozinho", t: "select", opts: AUTO, full: true, hint: "Conta a partir dos clientes, entregas e vídeos do período." },
-      { k: "atual", l: "Já feito", t: "number", def: 0, show: o => !o.auto }
+      { k: "atual", l: "Já feito", t: "number", def: 0, show: o => !o.auto },
+      V.espCampo("meta", m)
     ],
     onSave: o => {
       const ref = m.ref && m.periodo === o.periodo ? m.ref : (o.periodo === V.state.metaP && V.state.metaRef?.[o.periodo]) || refOf(o.periodo);
@@ -113,7 +114,7 @@
     const p = st.metaP;
     const chipsP = `<div class="chips scrollx" role="group" style="max-width:100%" aria-label="Período">${[...PER, ["hoje", "Hoje"]].map(([k, l]) => `<button type="button" data-p="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div>`;
     if (p === "hoje") {
-      const pl = V.planoHoje(), feitos = pl.filter(x => x.ok).length;
+      const pl = V.planoHoje().filter(x => V.esp() === "tudo" || V.espDe(x.m) === V.esp()), feitos = pl.filter(x => x.ok).length;
       root.innerHTML = `<div class="head"><div><h1>Metas</h1><p class="sub">Para hoje: as metas do mês e da semana divididas pelos dias que faltam.</p></div>
         <div class="tools"><button class="pri" id="addMeta">${icon("plus")}Nova meta</button></div></div>
         <div class="tools" style="margin-bottom:16px">${chipsP}</div>
@@ -125,7 +126,7 @@
       return;
     }
     const ref = st.metaRef[p] || refOf(p);
-    const all = Store.list("meta");
+    const all = V.noEsp(Store.list("meta"));
     const ms = all.filter(m => m.periodo === p && m.ref === ref).sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || a.titulo.localeCompare(b.titulo));
     const prev = all.filter(m => m.periodo === p && m.ref === shift(p, ref, -1));
     const done = ms.filter(m => autoVal(m) >= Math.max(1, +m.alvo || 1)).length;

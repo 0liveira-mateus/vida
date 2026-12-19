@@ -52,14 +52,15 @@
       { k: "capa", l: "Imagem de capa (endereço)", ph: "img/clientes/nome.jpg ou https://…" },
       { k: "links", l: "Links (um por linha: nome | endereço)", t: "textarea", full: true, ph: "Site atual | seusite.com.br\nPrévia | link-da-previa.com" },
       { k: "notas", l: "Sobre o negócio", t: "textarea", full: true, ph: "O que eles têm hoje, o que o dono falou, objeções…" },
-      { k: "material", l: "Material de venda", t: "textarea", full: true, ph: "Onde estão a apresentação, o vídeo, as fotos…" }
+      { k: "material", l: "Material de venda", t: "textarea", full: true, ph: "Onde estão a apresentação, o vídeo, as fotos…" },
+      V.espCampo("cliente", c)
     ],
     onSave: o => Store.put("cliente", { ...o, ...V.datasEtapa(c, o.estagio) }, c.id).then(() => V.toast(c.id ? "Cliente salvo." : "Cliente adicionado.")),
     onDelete: c.id ? () => V.remove(c.id, "Cliente") : null
   });
 
   V.views.clientes = root => {
-    const all = Store.list("cliente"), st = V.state;
+    const all = V.noEsp(Store.list("cliente")), st = V.state;
     st.cliView = st.cliView || (matchMedia("(max-width:700px)").matches ? "lista" : "quadro");
     const by = e => all.filter(c => (c.estagio || "Lead") === e);
     const neg = all.filter(c => NEGOC.includes(c.estagio));
@@ -214,7 +215,8 @@
       { k: "prazo", l: "Prazo", t: "date", req: true, def: today() },
       { k: "status", l: "Situação", t: "select", opts: ST_ENT.map(a => [a, a]) },
       { k: "link", l: "Link", full: true, ph: "Onde está o arquivo ou a prévia" },
-      { k: "notas", l: "Anotações", t: "textarea", full: true }
+      { k: "notas", l: "Anotações", t: "textarea", full: true },
+      V.espCampo("entrega", x)
     ],
     onSave: o => Store.put("entrega", o, x.id).then(() => V.toast("Entrega salva.")),
     onDelete: x.id ? () => V.remove(x.id, "Entrega") : null
@@ -223,14 +225,14 @@
   /** tudo que tem data: entregas, vídeos com publicação marcada e retornos de clientes */
   V.agenda = () => {
     const ev = [];
-    for (const e of Store.list("entrega")) if (e.prazo) ev.push({ d: e.prazo, t: e.titulo, k: "Entrega", done: e.status === "Entregue", open: () => V.editEntrega(e), feito: () => Store.put("entrega", { status: "Entregue" }, e.id), c: "var(--acc)" });
-    for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), feito: () => Store.put("video", { etapa: "Publicado" }, v.id), c: "var(--warn)" });
-    for (const c of Store.list("cliente")) if (c.proximo && !ENCERRADO.includes(c.estagio)) ev.push({ d: c.proximo, t: "Falar com " + c.nome, k: "Cliente", done: false, open: () => V.abrirCliente(c.id), c: "var(--teal)" });
+    for (const e of Store.list("entrega")) if (e.prazo) ev.push({ d: e.prazo, t: e.titulo, k: "Entrega", done: e.status === "Entregue", open: () => V.editEntrega(e), feito: () => Store.put("entrega", { status: "Entregue" }, e.id), c: "var(--acc)", esp: V.espDe(e) });
+    for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), feito: () => Store.put("video", { etapa: "Publicado" }, v.id), c: "var(--warn)", esp: V.espDe(v) });
+    for (const c of Store.list("cliente")) if (c.proximo && !ENCERRADO.includes(c.estagio)) ev.push({ d: c.proximo, t: "Falar com " + c.nome, k: "Cliente", done: false, open: () => V.abrirCliente(c.id), c: "var(--teal)", esp: V.espDe(c) });
     return ev.sort((a, b) => a.d.localeCompare(b.d));
   };
 
   V.views.entregas = root => {
-    const all = Store.list("entrega"), t0 = today(), ev = V.agenda(), st = V.state;
+    const all = V.noEsp(Store.list("entrega")), t0 = today(), st = V.state, ev = V.agenda().filter(x => V.esp() === "tudo" || x.esp === V.esp());
     st.calStart = st.calStart || V.monday(t0);
     const days = Array.from({ length: 14 }, (_, i) => V.addDays(st.calStart, i));
     const late = all.filter(e => e.status !== "Entregue" && e.prazo && e.prazo < t0);
@@ -269,14 +271,15 @@
       { k: "data", l: "Publicar em", t: "date" },
       { k: "cliente", l: "Cliente (se for trabalho pago)", t: "select", opts: cliOpts() },
       { k: "link", l: "Link (roteiro, pasta, vídeo publicado)", full: true },
-      { k: "notas", l: "Roteiro / anotações", t: "textarea", full: true }
+      { k: "notas", l: "Roteiro / anotações", t: "textarea", full: true },
+      V.espCampo("video", x)
     ],
     onSave: o => Store.put("video", o, x.id).then(() => V.toast("Vídeo salvo.")),
     onDelete: x.id ? () => V.remove(x.id, "Vídeo") : null
   });
 
   V.views.videos = root => {
-    const st = V.state, all = Store.list("video");
+    const st = V.state, all = V.noEsp(Store.list("video"));
     const canais = [...new Set(all.map(v => v.canal).filter(Boolean))];
     const its = all.filter(v => !st.canal || v.canal === st.canal);
     const pubMes = all.filter(v => v.etapa === "Publicado" && (v.data || "").slice(0, 7) === today().slice(0, 7)).length;

@@ -140,6 +140,29 @@ window.V = (() => {
   /* rotas */
   const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
+
+  /* espaços: cada registro pertence a um (campo "conta"). Hoje e Rotina mostram tudo junto;
+     as outras abas mostram só o espaço escolhido no topo (guardado neste aparelho). */
+  V.ESP = [["pessoal", "Pessoal"], ["trabalho", "Trabalho"], ["estudio", "Estúdio · Sites"], ["ia", "Projetos de IA"]];
+  V.ESP_NOME = Object.fromEntries(V.ESP);
+  V.ESP_ROTAS = ["clientes", "cliente", "entregas", "videos", "metas", "financas", "metricas"];
+  V.esp = () => { try { const e = localStorage.getItem("vida-esp"); return V.ESP_NOME[e] ? e : "tudo"; } catch (e) { return "tudo"; } };
+  V.setEsp = e => { try { localStorage.setItem("vida-esp", e); } catch (er) {} V.refresh(); };
+  /** de qual espaço é: o campo "conta"; sem ele, um padrão pelo tipo (nada fica escondido) */
+  const META_IA = /v[ií]deo|seguidor|shorts|\bcana(l|is)\b|dark|youtube|tiktok|cortes/i;
+  V.espDe = x => {
+    if (!x) return "pessoal";
+    if (x.conta && V.ESP_NOME[x.conta]) return x.conta;
+    switch (x._tipo) {
+      case "cliente": case "entrega": case "site": return "estudio";
+      case "video": return x.cliente ? "estudio" : "ia";
+      case "meta": return ["publicados", "curtos", "longos"].includes(x.auto) || META_IA.test(x.titulo || "") ? "ia" : "estudio";
+      default: return "pessoal";
+    }
+  };
+  V.noEsp = arr => { const e = V.esp(); return e === "tudo" ? arr : arr.filter(x => V.espDe(x) === e); };
+  /** campo "Espaço" dos formulários: registro novo nasce no espaço aberto */
+  V.espCampo = (tipo, x = {}) => ({ k: "conta", l: "Espaço", t: "select", opts: V.ESP, def: x.id ? V.espDe(x) : V.esp() !== "tudo" ? V.esp() : V.espDe({ ...x, _tipo: tipo }) });
   V.route = () => (location.hash.replace("#", "") || "hoje").split("?")[0];
   V.go = r => { location.hash = r; };
   V.refresh = () => {
@@ -148,6 +171,8 @@ window.V = (() => {
     const r = V.route(), view = V.views[r] || V.views.hoje;
     const rn = r === "cliente" ? "clientes" : r;
     document.querySelectorAll("[data-nav]").forEach(x => { if (x.dataset.nav === rn) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+    document.body.classList.toggle("com-esp", V.ESP_ROTAS.includes(r));
+    const es = $("#esp"); if (es && es.value !== V.esp()) es.value = V.esp();
     /* mesma aba: redesenha quieto (sem animação de entrada) e guarda as rolagens internas, pra não piscar */
     const mesma = V._ultima === r; V._ultima = r;
     const rol = mesma ? [...root.querySelectorAll("[id]")].filter(e => e.scrollTop || e.scrollLeft).map(e => [e.id, e.scrollTop, e.scrollLeft]) : [];

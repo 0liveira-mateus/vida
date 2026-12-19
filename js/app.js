@@ -9,6 +9,7 @@
     <div class="app entra">
       <header class="top"><a class="brand" href="#hoje">vida<i>.</i></a>
         <nav class="nav" aria-label="Seções">${V.nav.map(([k, l, ic], i) => `<a href="#${k}" data-nav="${k}" style="--i:${i}" title="${esc(l)}">${icon(ic)}<span class="nl">${esc(SHORT[k] || l)}</span></a>`).join("")}</nav>
+        <label class="esp" title="Espaço: Hoje e Rotina mostram tudo junto"><span class="sr">Espaço</span><select id="esp">${[["tudo", "Tudo"], ...V.ESP].map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
         <details class="conta"><summary aria-label="Conta e backup">M</summary><div class="conta-m"><span id="mode"></span>
           <button class="sm ghost" id="bak">Baixar backup</button><label class="btn sm ghost" style="display:inline-flex;font-weight:500;color:var(--ink)">Importar<input type="file" id="imp" accept=".json,application/json" class="sr" multiple></label>
           <button class="sm ghost hide" id="pushLocal">Enviar dados locais para a nuvem</button>
@@ -19,7 +20,9 @@
     <nav class="tabbar" aria-label="Seções">${V.nav.map(([k, , ic]) => `<a href="#${k}" data-nav="${k}">${icon(ic)}${esc(SHORT[k])}</a>`).join("")}</nav>
     <button class="fab" id="fab" aria-label="Adicionar">${icon("plus")}</button>`;
     V.$("#mode").textContent = Store.cloud ? `Nuvem · ${Store.email}` : "Modo local: só neste navegador";
-    V.$("#fab").onclick = () => (QUICK[V.route()] || QUICK.hoje)();
+    V.$("#esp").value = V.esp();
+    V.$("#esp").onchange = e => V.setEsp(e.target.value);
+    V.$("#fab").onclick =() => (QUICK[V.route()] || QUICK.hoje)();
     V.$("#bak").onclick = () => {
       const a = document.createElement("a");
       a.href = URL.createObjectURL(new Blob([Store.exportJSON()], { type: "application/json" }));
