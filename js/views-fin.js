@@ -133,7 +133,7 @@
     const ordOf = c => { const o = Store.get(c.id); return o && o.ordConta != null ? +o.ordConta : 1e6; };
     const ct = e.contas(M).map((c, i) => ({ ...c, _i: i })).sort((a, b) => ordOf(a) - ordOf(b) || a._i - b._i);
     const totC = ct.reduce((a, c) => a + c.valor, 0), faltaC = ct.reduce((a, c) => a + c.falta, 0), pagoC = totC - faltaC;
-    const ms = Array.from({ length: 6 }, (_, i) => M - 5 + i), dt = ms.map(e.sum), mx = Math.max(1, ...dt.map(d => Math.max(d.ent, d.gas)));
+    const ms = Array.from({ length: 6 }, (_, i) => M - 5 + i), dt = ms.map(e.sum), mx = Math.max(100, ...dt.map(d => Math.max(d.ent, d.gas)));
     /* gráfico de colunas: eixo com valores redondos, barras finas com ponta arredondada e base reta, dica ao passar o dedo */
     const niceStep = v => { const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
     const step = niceStep(mx / 3), top = step * Math.ceil(mx / step);
