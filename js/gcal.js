@@ -82,7 +82,13 @@
       }
       salvar();
       const antes = JSON.stringify(cache[d]?.ev || null);
-      cache[d] = { t: Date.now(), ev: ev.sort((a, b) => a.m0 - b.m0) };
+      /* a mesma coisa em duas agendas (feriados nas duas contas): fica uma só */
+      const norm = s => s.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\s+/g, " ").trim();
+      const visto = new Set(), unicos = ev.filter(e => { const k = (e.dia ? "d" : e.m0 + "-" + e.m1) + "|" + norm(e.titulo); if (visto.has(k)) return false; visto.add(k); return true; });
+      /* feriados com o mesmo dia em inglês e português: fica o do Brasil */
+      const fer = unicos.filter(e => e.dia && /holidays in|feriados/i.test(e.cal));
+      const semFer = fer.length > 1 ? unicos.filter(e => !(e.dia && /holidays in/i.test(e.cal) && fer.some(f => f !== e && /feriados/i.test(f.cal)))) : unicos;
+      cache[d] = { t: Date.now(), ev: semFer.sort((a, b) => a.m0 - b.m0) };
       const ds = Object.keys(cache).sort(); while (ds.length > 21) delete cache[ds.shift()];
       grava(CACHE, cache);
       return antes !== JSON.stringify(cache[d].ev);
