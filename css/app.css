@@ -707,3 +707,16 @@ dialog{background:#0d0e12;box-shadow:0 0 0 1px #ffffff14,0 40px 100px -20px #000
 @media(hover:hover) and (pointer:fine){.day .ev:hover{background:#24262f}}
 .day .ev.done{opacity:.5;text-decoration:line-through}
 .day.on{outline:1px solid var(--ink);outline-offset:-1px}
+/* Google Agenda na agenda do dia */
+.ev.gc{background:transparent;border:1px solid #f4f2ee40;color:var(--ink);text-decoration:none;padding-left:30px}
+.ev-g{position:absolute;left:9px;top:7px;width:14px;height:14px;border-radius:4px;background:var(--ink);color:var(--bg);font-size:9px;line-height:14px;text-align:center}
+.ev.gc.curto .ev-g{top:50%;margin-top:-7px}
+@media(hover:hover) and (pointer:fine){.ev.gc:hover{background:#ffffff0d}}
+a.tr{color:inherit;text-decoration:none}
+.gc-bar{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin-top:16px;padding-top:16px;border-top:1px solid #ffffff12}
+.gc-l{font-size:11px;text-transform:uppercase;letter-spacing:.06em;color:var(--mute);margin-right:4px}
+.gc-c{display:inline-flex;align-items:center;gap:2px;padding:0 2px 0 12px;min-height:36px;border:1px solid #ffffff1f;border-radius:9999px;font-size:13px}
+.gc-c.off{border-style:dashed;color:var(--mute)}
+.gc-x{all:unset;cursor:pointer;width:32px;height:32px;display:grid;place-items:center;border-radius:50%;color:var(--mute)}.gc-x svg{width:14px;height:14px}
+.gc-x:focus-visible{outline:2px solid var(--acc)}
+@media(hover:hover) and (pointer:fine){.gc-x:hover{background:#ffffff14;color:var(--ink)}}

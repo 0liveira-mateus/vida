@@ -1,0 +1,102 @@
+/* Google Agenda (só leitura) — várias contas, direto do navegador.
+   Só o ID do cliente fica no código (é público). O token de acesso dura 1 hora e fica só neste aparelho. */
+(() => {
+  const CLIENT_ID = "270161066992-bjc7mbo63lv30a0kv4pjjrs11tv3l2n6.apps.googleusercontent.com";
+  const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
+  const KEY = "vida-gcal", CACHE = "vida-gcal-cache";
+  const ler = (k, d) => { try { return JSON.parse(localStorage.getItem(k)) || d; } catch (e) { return d; } };
+  const grava = (k, v) => localStorage.setItem(k, JSON.stringify(v));
+  let contas = ler(KEY, []);            /* [{email, token, exp}] */
+  let cache = ler(CACHE, {});           /* { "2026-12-19": { t: carimbo, ev: [...] } } */
+  const buscando = {};
+
+  const gis = () => window.google?.accounts?.oauth2 ? Promise.resolve() : new Promise((ok, erro) => {
+    const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
+    s.onload = ok; s.onerror = () => erro(new Error("Não deu pra carregar o login do Google.")); document.head.appendChild(s);
+  });
+
+  /* pede um token (abre a janelinha do Google). email = renovar essa conta */
+  const pedirToken = email => gis().then(() => new Promise((ok, erro) => {
+    const tc = google.accounts.oauth2.initTokenClient({
+      client_id: CLIENT_ID, scope: SCOPE, hint: email || undefined, prompt: email ? "" : "select_account",
+      callback: r => r.error ? erro(new Error(r.error_description || r.error)) : ok(r),
+      error_callback: e => erro(new Error(e.type === "popup_closed" ? "Janela do Google fechada." : "O navegador bloqueou a janela do Google."))
+    });
+    tc.requestAccessToken();
+  }));
+
+  const api = (tok, path) => fetch("https://www.googleapis.com/calendar/v3/" + path, { headers: { Authorization: "Bearer " + tok } })
+    .then(r => { if (r.status === 401) throw Object.assign(new Error("expirou"), { exp: true }); if (!r.ok) throw new Error("Google respondeu " + r.status); return r.json(); });
+
+  const salvar = () => grava(KEY, contas);
+  const valida = c => c.token && c.exp > Date.now() + 60e3;
+
+  async function conectar(email) {
+    const r = await pedirToken(email);
+    const lista = await api(r.access_token, "users/me/calendarList?minAccessRole=reader");
+    const prim = (lista.items || []).find(x => x.primary);
+    const em = prim ? prim.id : (email || "conta " + (contas.length + 1));
+    contas = contas.filter(c => c.email !== em);
+    contas.push({ email: em, token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 });
+    salvar(); cache = {}; grava(CACHE, cache);
+    return em;
+  }
+  function desconectar(email) {
+    const c = contas.find(x => x.email === email);
+    if (c && c.token && window.google?.accounts?.oauth2) try { google.accounts.oauth2.revoke(c.token); } catch (e) {}
+    contas = contas.filter(x => x.email !== email); salvar(); cache = {}; grava(CACHE, cache);
+  }
+
+  const mins = iso => { const d = new Date(iso); return d.getHours() * 60 + d.getMinutes(); };
+  async function eventosDaConta(c, d) {
+    const ini = new Date(d + "T00:00:00"), fim = new Date(d + "T23:59:59");
+    const lista = await api(c.token, "users/me/calendarList?minAccessRole=reader");
+    const cals = (lista.items || []).filter(x => x.selected || x.primary);
+    const out = [];
+    await Promise.all(cals.map(async cal => {
+      const q = `calendars/${encodeURIComponent(cal.id)}/events?singleEvents=true&orderBy=startTime&maxResults=50&timeMin=${encodeURIComponent(ini.toISOString())}&timeMax=${encodeURIComponent(fim.toISOString())}`;
+      const r = await api(c.token, q);
+      for (const e of r.items || []) {
+        if (e.status === "cancelled") continue;
+        if ((e.attendees || []).some(a => a.self && a.responseStatus === "declined")) continue;
+        const dia = !!e.start.date;
+        let m0 = dia ? 0 : mins(e.start.dateTime), m1 = dia ? 1440 : mins(e.end.dateTime);
+        if (!dia && e.start.dateTime.slice(0, 10) < d) m0 = 0;
+        if (!dia && e.end.dateTime.slice(0, 10) > d) m1 = 1440;
+        out.push({ id: "g" + e.id, titulo: e.summary || "(sem título)", dia, m0, m1: Math.max(m1, m0 + 15),
+          cal: cal.primary ? c.email : (cal.summaryOverride || cal.summary), link: e.htmlLink || "" });
+      }
+    }));
+    return out;
+  }
+
+  /* busca o dia em todas as contas; devolve true se mudou algo */
+  async function carregar(d) {
+    if (buscando[d]) return buscando[d];
+    buscando[d] = (async () => {
+      const ev = [], falhas = [];
+      for (const c of contas) {
+        if (!valida(c)) { c.precisa = true; continue; }
+        try { ev.push(...await eventosDaConta(c, d)); c.precisa = false; }
+        catch (e) { if (e.exp) { c.token = ""; c.precisa = true; } else falhas.push(c.email); }
+      }
+      salvar();
+      const antes = JSON.stringify(cache[d]?.ev || null);
+      cache[d] = { t: Date.now(), ev: ev.sort((a, b) => a.m0 - b.m0) };
+      const ds = Object.keys(cache).sort(); while (ds.length > 21) delete cache[ds.shift()];
+      grava(CACHE, cache);
+      return antes !== JSON.stringify(cache[d].ev);
+    })().finally(() => setTimeout(() => delete buscando[d], 0));
+    return buscando[d];
+  }
+
+  V.gcal = {
+    contas: () => contas.map(c => ({ email: c.email, ok: valida(c) })),
+    ligado: () => contas.length > 0,
+    precisaRenovar: () => contas.some(c => !valida(c)),
+    eventos: d => cache[d]?.ev || [],
+    velho: d => !cache[d] || Date.now() - cache[d].t > 5 * 60e3,
+    carregar, conectar, desconectar,
+    renovar: async () => { for (const c of contas.filter(x => !valida(x))) await conectar(c.email); }
+  };
+})();
