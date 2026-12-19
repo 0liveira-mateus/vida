@@ -59,6 +59,7 @@ var FinEngine = (function () {
     function sum(m) {
       var r = rows(m), s = { r: r, ent: 0, gas: 0, sav: 0, card: 0, cats: {}, juros: 0, dif: 0 };
       r.forEach(function (x) {
+        if (x.l.jurosFat) { s.dif -= x.valor; if (x.valor > 0) s.juros += x.valor; } /* juros/desconto lançados na fatura pelo "ajustar valor da fatura" */
         if (x.juros) { var ent = x.l.tipo === "entrada"; s.dif += ent ? x.juros : -x.juros; if (!ent && x.l.tipo !== "guardar") s.juros += x.juros; }
         if (x.l.tipo === "entrada") s.ent += x.valor;
         else if (x.l.tipo === "guardar") s.sav += x.valor;

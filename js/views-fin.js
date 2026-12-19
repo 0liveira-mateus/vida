@@ -1,9 +1,9 @@
 /* Finanças: tela. As contas ficam no js/fin-engine.js (o mesmo motor roda no n8n). */
 (() => {
   const { esc, brl, today, fdate, icon, mIdx, mYm, mName, mTiny } = V;
-  const CATS = ["Moradia", "Mercado", "Restaurantes e delivery", "Transporte", "Saúde", "Educação", "Lazer", "Compras", "Contas da casa", "Assinaturas", "Trabalho e ferramentas", "Outros"];
+  const CATS = ["Moradia", "Mercado", "Restaurantes e delivery", "Transporte", "Saúde", "Educação", "Lazer", "Compras", "Contas da casa", "Assinaturas", "Trabalho e ferramentas", "Juros e tarifas", "Outros"];
   /* uma cor por categoria, sem repetir (a cor segue a categoria, não a posição) */
-  const COR = { Moradia: "#257de0", Mercado: "#00b894", "Restaurantes e delivery": "#f47230", Transporte: "#f2a600", "Saúde": "#008a17", "Educação": "#ee7fac", Lazer: "#ec4647", Compras: "#936d62", "Contas da casa": "#84b9f3", Assinaturas: "#9887ef", "Trabalho e ferramentas": "#494fdf", Outros: "#8d969e" };
+  const COR = { Moradia: "#257de0", Mercado: "#00b894", "Restaurantes e delivery": "#f47230", Transporte: "#f2a600", "Saúde": "#008a17", "Educação": "#ee7fac", Lazer: "#ec4647", Compras: "#936d62", "Contas da casa": "#84b9f3", Assinaturas: "#9887ef", "Trabalho e ferramentas": "#494fdf", "Juros e tarifas": "#b5179e", Outros: "#8d969e" };
   const PAGS = [["pix", "Pix"], ["debito", "Débito"], ["dinheiro", "Dinheiro"], ["boleto", "Boleto"]];
   const tIdx = () => mIdx(today());
   /* visual dos cartões: cores do banco pelo nome (ou escolhida no formulário). Só CSS, sem logos baixados. */
@@ -48,6 +48,24 @@
     onSave: o => Store.put("cartao", { ...o, vence: Math.min(31, Math.max(1, +o.vence || 10)), fecha: o.fecha ? Math.min(31, Math.max(1, +o.fecha)) : "" }, c.id).then(() => V.toast("Cartão salvo.")),
     onDelete: c.id ? () => V.remove(c.id, "Cartão") : null
   });
+  /* ajustar o valor da fatura do mês: a diferença vira uma linha "Juros da fatura" (ou "Desconto na fatura") dentro dela.
+     Fica marcada com jurosFat = "YYYY-MM", então ajustar de novo troca essa mesma linha. */
+  V.ajFatura = (c, m) => {
+    const ym = mYm(m), pag = "card:" + c.id, jur = Store.list("lanc").find(l => l.jurosFat === ym && l.pag === pag);
+    const atual = Math.round(eng("tudo").fatura(c, m) * 100) / 100, jv = jur ? (jur.tipo === "credito" ? -jur.valor : +jur.valor) : 0, semJ = Math.round((atual - jv) * 100) / 100;
+    V.form({
+      title: `Valor da fatura ${c.nome} · ${mTiny(m)}`, values: { valor: atual },
+      fields: [{ k: "valor", l: "Valor que veio na fatura", t: "money", req: true, full: true, hint: `Sem juros: ${brl(semJ)}. A diferença entra nesta fatura como "Juros da fatura". Coloque ${brl(semJ)} para tirar os juros.` }],
+      saveLabel: "Salvar valor da fatura",
+      onSave: o => {
+        const d = Math.round((+o.valor - semJ) * 100) / 100, dia = String(Math.min(+c.vence || 10, 28)).padStart(2, "0");
+        if (Math.abs(d) < .005) return jur ? Store.del(jur.id).then(() => V.toast("Juros tirados da fatura.")) : Promise.resolve();
+        const reg = d > 0 ? { tipo: "gasto", desc: "Juros da fatura", cat: "Juros e tarifas", valor: d } : { tipo: "credito", desc: "Desconto na fatura", cat: null, valor: -d };
+        return Store.put("lanc", { ...reg, pag, fat: ym, data: ym + "-" + dia, parcelas: 1, fixo: false, jurosFat: ym, ordFat: null }, jur ? jur.id : undefined)
+          .then(() => V.toast(d > 0 ? `Juros de ${brl(d)} lançados na fatura.` : `Desconto de ${brl(-d)} lançado na fatura.`));
+      }
+    });
+  };
   V.pagarFatura = (c, m, falta) => V.form({
     title: `Pagar fatura ${c.nome} · ${mName(m).toLowerCase()}`, values: { valor: falta },
     fields: [{ k: "valor", l: "Quanto você pagou", t: "money", req: true, full: true, hint: "Pagou a mais? A diferença abate a próxima fatura." }],
@@ -143,8 +161,12 @@
     /* valor só deste mês: mostra o de antes riscado e a diferença (juros ou desconto) */
     const ajTag = (id, juros, orig) => juros ? `<span class="aj"><s class="num">${esc(brl(Math.abs(orig)))}</s><span class="chip ${juros > 0 ? "warn" : "ok"} num">${juros > 0 ? "+" : "−"} ${esc(brl(Math.abs(juros)))} ${juros > 0 ? "de juros" : "de desconto"}</span><button type="button" class="linkb" data-aj="${id}">ajustar</button><button type="button" class="linkb ajx" data-ajx="${id}">voltar ao normal</button></span>`
       : `<button type="button" class="linkb aj-l" data-aj="${id}">ajustar valor deste mês</button>`;
+    /* juros lançados na fatura deste mês, por cartão */
+    const jurFat = {}; s.r.forEach(x => { if (x.l.jurosFat === mYm(M) && x.c) jurFat[x.c.id] = (jurFat[x.c.id] || 0) + x.valor; });
+    const ajFatTag = id => jurFat[id] ? `<span class="aj"><span class="chip ${jurFat[id] > 0 ? "warn" : "ok"} num">${jurFat[id] > 0 ? "+" : "−"} ${esc(brl(Math.abs(jurFat[id])))} ${jurFat[id] > 0 ? "de juros" : "de desconto"}</span><button type="button" class="linkb" data-ajf="${id}">ajustar</button></span>`
+      : `<button type="button" class="linkb aj-l" data-ajf="${id}">ajustar valor da fatura</button>`;
     const rowC = (c, i, mov) => `<div class="row conta" data-k="${c.kind}:${c.id}" style="cursor:default;${c.pago ? "opacity:.6" : ""}">${mov ? `<button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(c.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button>` : `<span class="grip" aria-hidden="true"></span>`}<span class="dot" style="--c:${c.kind === "fat" ? "var(--acc)" : c.sav ? "var(--teal)" : "var(--warn)"}">${icon(c.kind === "fat" ? "wallet" : c.sav ? "up" : "cal")}</span>
-            <span class="cinfo"><button type="button" class="t" data-open="${c.kind}:${c.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(c.desc)}</button><small>${esc(c.sub)}${c.parcial ? " · falta " + esc(brl(c.falta)) : ""}</small>${c.kind === "lanc" ? ajTag(c.id, c.juros, c.orig) : ""}</span>
+            <span class="cinfo"><button type="button" class="t" data-open="${c.kind}:${c.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(c.desc)}</button><small>${esc(c.sub)}${c.parcial ? " · falta " + esc(brl(c.falta)) : ""}</small>${c.kind === "lanc" ? ajTag(c.id, c.juros, c.orig) : ajFatTag(c.id)}</span>
             <span class="r"><span class="cval"><span class="num">${esc(brl(c.valor))}</span>${c.pago ? `<span class="chip ok">${c.sav ? "Guardado" : "Pago"}</span>` : V.dueChip(c.due)}</span><span class="cact">${c.fixo && !c.pago ? `<button type="button" class="sm ghost" data-skip="${c.id}" aria-label="${esc(c.desc)} não tem este mês" title="Tira esta conta só deste mês; nos outros continua">Não tem<span class="lg">&nbsp;este mês</span></button>` : ""}<button type="button" class="sm ${c.pago ? "" : "pri"}" data-pay="${c.kind}:${c.id}">${c.pago ? "Desfazer" : c.sav ? "Guardei" : "Paguei"}</button></span></span></div>`;
     const totC = ct.reduce((a, c) => a + c.valor, 0), faltaC = ct.reduce((a, c) => a + c.falta, 0), pagoC = totC - faltaC;
     const ms = Array.from({ length: 6 }, (_, i) => M - 5 + i), dt = ms.map(e.sum), mx = Math.max(100, ...dt.map(d => Math.max(d.ent, d.gas)));
@@ -231,11 +253,11 @@
             <div class="grid g3 keep" style="margin:12px 0"><div class="kpi"><small>Usado do limite</small><b class="num" style="font-size:17px">${esc(brl(u))}</b></div><div class="kpi"><small>Limite</small><b class="num" style="font-size:17px">${c.lim ? esc(brl(c.lim)) : "—"}</b></div><div class="kpi"><small>${c.fecha ? `Fecha dia ${esc(c.fecha)}` : "Vencimento"}</small><b class="num" style="font-size:17px">Dia ${esc(c.vence)}</b></div></div>
             ${c.lim ? `<div style="margin:-4px 0 14px"><div class="bar ${u / c.lim > .85 ? "" : "ok"}"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></div><small class="mute num">Livre ${esc(brl(Math.max(0, c.lim - u)))} · ${Math.round(u / c.lim * 100)}% do limite usado</small></div>` : ""}
             <h3 class="ccd-t">Próximas faturas</h3><div class="nextf">${[1, 2, 3, 4].map(i => `<button type="button" class="kpi" data-fm="${M + i}"><small>${esc(mTiny(M + i))}</small><b class="num">${esc(brl(e.fatura(c, M + i)))}</b></button>`).join("")}</div>
-            <div class="sect fath"><h3 class="ccd-t" style="margin:0">Compras na fatura de ${esc(mTiny(M))} <span class="mute num" style="font-weight:500">· ${esc(brl(f))}</span></h3><button type="button" class="pri sm" id="ccLanc" aria-label="Lançar nesta fatura">${icon("plus")}Lançar<span class="lg"> nesta fatura</span></button></div>
+            <div class="sect fath"><h3 class="ccd-t" style="margin:0">Compras na fatura de ${esc(mTiny(M))} <span class="mute num" style="font-weight:500">· ${esc(brl(f))}</span></h3><button type="button" class="sm" data-ajf="${c.id}" style="gap:0">Ajustar<span class="lg">&nbsp;valor</span></button><button type="button" class="pri sm" id="ccLanc" aria-label="Lançar nesta fatura">${icon("plus")}Lançar<span class="lg"> nesta fatura</span></button></div>
             ${todas.length > 2 ? `<div class="fatf"><label class="search"><span class="sr">Buscar nesta fatura</span><input id="q-fat" type="search" placeholder="Buscar na fatura…" value="${esc(st.fatQ || "")}"></label>
               <div class="chips scrollx" role="group" aria-label="Filtrar por categoria"><button type="button" data-fcat="" aria-pressed="${!st.fatCat}">Todas <span class="mute">${todas.length}</span></button>${fcats.map(k => `<button type="button" data-fcat="${esc(k)}" aria-pressed="${st.fatCat === k}"><span class="fsw" style="--c:${k === "Crédito" ? "var(--teal)" : COR[k] || "#8d969e"}"></span>${esc(k)} <span class="mute">${todas.filter(x => catDe(x) === k).length}</span></button>`).join("")}</div>
               ${filtrando ? `<p class="mute num" style="font-size:13px;margin:0">${compras.length} de ${todas.length} · ${esc(brl(somaF))} <button type="button" class="linkb" id="fatClr">Limpar filtro</button></p>` : ""}</div>` : ""}
-            <div class="list ${filtrando ? "nogrip" : ""}" id="fatList">${compras.map((x, i) => `<div class="row conta" data-k="lanc:${x.l.id}" style="cursor:default">${filtrando ? `<span class="grip" aria-hidden="true"></span>` : `<button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(x.l.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button>`}<span class="dot" style="--c:${x.l.tipo === "credito" ? "var(--teal)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "credito" ? "down" : "wallet")}</span><span><button type="button" class="t" data-l="${x.l.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(x.l.desc)}</button><small>${esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · "))}</small>${ajTag(x.l.id, x.juros, x.orig)}</span><span class="r"><span class="num v ${x.l.tipo === "credito" ? "in" : ""}">${x.l.tipo === "credito" ? "+ " : "− "}${esc(brl(Math.abs(x.valor)))}</span></span></div>`).join("") || `<p class="empty">${filtrando ? "Nada com esse filtro." : "Nenhuma compra nesta fatura."}</p>`}</div>
+            <div class="list ${filtrando ? "nogrip" : ""}" id="fatList">${compras.map((x, i) => `<div class="row conta" data-k="lanc:${x.l.id}" style="cursor:default">${filtrando ? `<span class="grip" aria-hidden="true"></span>` : `<button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(x.l.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button>`}<span class="dot" style="--c:${x.l.tipo === "credito" ? "var(--teal)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "credito" ? "down" : "wallet")}</span><span><button type="button" class="t" data-l="${x.l.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(x.l.desc)}</button><small>${esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · "))}</small>${x.l.jurosFat ? `<button type="button" class="linkb aj-l" data-ajf="${c.id}">mudar juros da fatura</button>` : ajTag(x.l.id, x.juros, x.orig)}</span><span class="r"><span class="num v ${x.l.tipo === "credito" ? "in" : ""}">${x.l.tipo === "credito" ? "+ " : "− "}${esc(brl(Math.abs(x.valor)))}</span></span></div>`).join("") || `<p class="empty">${filtrando ? "Nada com esse filtro." : "Nenhuma compra nesta fatura."}</p>`}</div>
             ${compras.length > 1 ? `<p class="mute" style="font-size:13px;margin:10px 0 0">${filtrando ? "Para reordenar, limpe o filtro." : "O que você lança entra no topo. Arraste pela alça ⋮⋮ para pôr na ordem que quiser. Toque no nome para editar."}</p>` : ""}</div>`; })()}
       </div>
 
@@ -334,6 +356,7 @@
           return Store.put("lanc", { ajuste: aj }, l.id).then(() => V.toast(Math.abs(d) < .005 ? "Voltou ao valor normal." : d > 0 ? `Juros de ${brl(d)} neste mês.` : `Desconto de ${brl(-d)} neste mês.`)); }
       });
     });
+    root.querySelectorAll("[data-ajf]").forEach(b => b.onclick = ev => { ev.stopPropagation(); const c = allCards().find(k => k.id === b.dataset.ajf); if (c) V.ajFatura(c, M); });
     root.querySelectorAll("[data-ajx]").forEach(b => b.onclick = ev => { ev.stopPropagation();
       const l = Store.get(b.dataset.ajx), ym = mYm(M), old = { ...(l.ajuste || {}) }, aj = { ...old }; delete aj[ym];
       Store.put("lanc", { ajuste: aj }, l.id).then(() => V.toast("Voltou ao valor normal.", () => Store.put("lanc", { ajuste: old }, l.id))).catch(V.fail); });    /* "Quanto falta pagar": confirmar a parcela. No cartão, paga a fatura daquele mês; fora dele, marca o mês como pago e guarda como pagou. */
