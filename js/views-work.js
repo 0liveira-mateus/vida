@@ -223,8 +223,8 @@
   /** tudo que tem data: entregas, vídeos com publicação marcada e retornos de clientes */
   V.agenda = () => {
     const ev = [];
-    for (const e of Store.list("entrega")) if (e.prazo) ev.push({ d: e.prazo, t: e.titulo, k: "Entrega", done: e.status === "Entregue", open: () => V.editEntrega(e), c: "var(--acc)" });
-    for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), c: "var(--warn)" });
+    for (const e of Store.list("entrega")) if (e.prazo) ev.push({ d: e.prazo, t: e.titulo, k: "Entrega", done: e.status === "Entregue", open: () => V.editEntrega(e), feito: () => Store.put("entrega", { status: "Entregue" }, e.id), c: "var(--acc)" });
+    for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), feito: () => Store.put("video", { etapa: "Publicado" }, v.id), c: "var(--warn)" });
     for (const c of Store.list("cliente")) if (c.proximo && !ENCERRADO.includes(c.estagio)) ev.push({ d: c.proximo, t: "Falar com " + c.nome, k: "Cliente", done: false, open: () => V.abrirCliente(c.id), c: "var(--teal)" });
     return ev.sort((a, b) => a.d.localeCompare(b.d));
   };
