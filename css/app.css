@@ -690,3 +690,13 @@ dialog{background:#0d0e12;box-shadow:0 0 0 1px #ffffff14,0 40px 100px -20px #000
 .rot-hero .xpbar i{background:var(--ink)}
 .wk-c{background:repeating-linear-gradient(to bottom,transparent 0 59px,#ffffff0d 59px 60px)}
 .wb{display:flex;align-items:flex-start;justify-content:flex-start;gap:4px;overflow:hidden}.wb>*{flex:none}
+/* redesenho quieto e hábitos com contador (água) */
+#view.quieto,#view.quieto *{animation:none!important}
+.tr.multi{grid-template-columns:28px minmax(0,1fr) auto;padding:8px 2px;min-height:60px}
+.tr.multi .tt{white-space:normal;display:grid;gap:8px}
+.cups{display:flex;gap:6px;flex-wrap:wrap}
+.cup{width:26px;height:26px;min-height:26px;padding:0;border-radius:8px;border:1.5px solid #f4f2ee4d;background:transparent;position:relative}
+.cup::after{content:"";position:absolute;inset:-9px -3px}
+.cup.on{background:var(--ink);border-color:var(--ink)}
+@media(hover:hover) and (pointer:fine){.cup:not(.on):hover{background:#ffffff1f}}
+.tr.multi.ok .ck{background:var(--ink);border-color:var(--ink)}.tr.multi.ok .ck svg{opacity:1;color:var(--bg)}

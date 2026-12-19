@@ -228,7 +228,9 @@
           <p class="mono mute">${agoraB ? `${esc(agoraB.ini)}–${esc(agoraB.fim)} · faltam ${falta(agoraB.m1 - nowM)}` : `às ${esc(proxB.ini)} · em ${falta(proxB.m0 - nowM)}`}</p>
           ${agoraB ? `<button type="button" class="${agoraB.ok ? "" : "pri"}" data-tb="${agoraB.id}" aria-pressed="${agoraB.ok}">${icon("check")}${agoraB.ok ? "Feito" : "Marcar feito"}</button>` : ""}</section>` : ""}
         <section class="card"><div class="sect"><h2>Hábitos</h2><span class="mono mute">${habOk}/${R.habitos.length}</span></div>
-          ${R.habitos.length ? `<div class="tbl">${R.habitos.map(x => `<button type="button" class="tr hb ${x.ok ? "ok" : ""}" data-hb="${x.id}" aria-pressed="${x.ok}" aria-label="${esc(x.titulo)}: ${x.m > 1 ? x.v + " de " + x.m : x.ok ? "feito" : "não feito"}"><span class="ck" aria-hidden="true">${icon("check")}</span><span class="tt">${esc(x.titulo)}</span><span class="ts mono">${x.m > 1 ? `${x.v}/${x.m}` : x.ok ? "feito" : ""}</span></button>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum hábito. <a href="#rotina">Criar</a></p>`}</section>
+          ${R.habitos.length ? `<div class="tbl">${R.habitos.map(x => x.m > 1
+            ? `<div class="tr hb multi ${x.ok ? "ok" : ""}" role="group" aria-label="${esc(x.titulo)}: ${x.v} de ${x.m}"><span class="ck" aria-hidden="true">${icon("check")}</span><span class="tt">${esc(x.titulo)}<span class="cups">${Array.from({ length: x.m }, (_, k) => `<button type="button" class="cup ${k < x.v ? "on" : ""}" data-hv="${x.id}" data-n="${k + 1}" aria-label="${k + 1} de ${x.m}"></button>`).join("")}</span></span><span class="ts mono">${x.v}/${x.m}</span></div>`
+            : `<button type="button" class="tr hb ${x.ok ? "ok" : ""}" data-hb="${x.id}" aria-pressed="${x.ok}" aria-label="${esc(x.titulo)}: ${x.ok ? "feito" : "não feito"}"><span class="ck" aria-hidden="true">${icon("check")}</span><span class="tt">${esc(x.titulo)}</span><span class="ts mono">${x.ok ? "feito" : ""}</span></button>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum hábito. <a href="#rotina">Criar</a></p>`}</section>
       <section class="card"><div class="sect"><h2>Próximos 7 dias</h2><a class="btn sm" href="#entregas">Cronograma</a></div>
         <div class="chips scrollx" role="group" aria-label="Filtrar agenda" style="margin-bottom:8px">${FILTROS.map(([k, l]) => `<button type="button" data-agf="${k}" aria-pressed="${st.agF === k}">${l} <span class="mono">${cont(k)}</span></button>`).join("")}</div>
         <div class="tbl agscroll" tabindex="0" aria-label="Agenda dos próximos 7 dias">${linhas.map((x, i) => {
@@ -252,6 +254,7 @@
     if (sc) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - 90 : (R.blocos[0].m0 - H0 * 60) / 60 * PX - 20; sc.scrollTop = Math.max(0, alvo); }
     root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.rotinaMarcar(b.dataset.tb, dSel).catch(V.fail));
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });
+    root.querySelectorAll("[data-hv]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hv), n = +b.dataset.n, alvo = n === x.v ? n - 1 : n; if (alvo !== x.v) V.rotinaMarcar(x.id, dSel, alvo - x.v).catch(V.fail); });
     root.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { st.hojeD = b.dataset.hd; V.refresh(); });
     root.querySelector("#hwP").onclick = () => { st.hojeD = V.addDays(dSel, -7); V.refresh(); };
     root.querySelector("#hwN").onclick = () => { st.hojeD = V.addDays(dSel, 7); V.refresh(); };

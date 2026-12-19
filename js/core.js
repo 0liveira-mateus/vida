@@ -147,7 +147,14 @@ window.V = (() => {
     const r = V.route(), view = V.views[r] || V.views.hoje;
     const rn = r === "cliente" ? "clientes" : r;
     document.querySelectorAll("[data-nav]").forEach(x => { if (x.dataset.nav === rn) x.setAttribute("aria-current", "page"); else x.removeAttribute("aria-current"); });
+    /* mesma aba: redesenha quieto (sem animação de entrada) e guarda as rolagens internas, pra não piscar */
+    const mesma = V._ultima === r; V._ultima = r;
+    const rol = mesma ? [...root.querySelectorAll("[id]")].filter(e => e.scrollTop || e.scrollLeft).map(e => [e.id, e.scrollTop, e.scrollLeft]) : [];
+    const foco = mesma && a && a.dataset ? Object.entries(a.dataset)[0] : null;
+    root.classList.toggle("quieto", mesma);
     view(root);
+    for (const [i, t, l] of rol) { const e = document.getElementById(i); if (e) { e.style.scrollBehavior = "auto"; e.scrollTop = t; e.scrollLeft = l; e.style.scrollBehavior = ""; } }
+    if (foco && !id) { const e = root.querySelector(`[data-${foco[0].replace(/[A-Z]/g, m => "-" + m.toLowerCase())}="${CSS.escape(foco[1])}"]`); if (e) e.focus({ preventScroll: true }); }
     if (id) { const e = document.getElementById(id); if (e && e !== document.activeElement) { e.focus({ preventScroll: true }); try { e.setSelectionRange(s0, s1); } catch (x) {} } }
   };
   return V;
