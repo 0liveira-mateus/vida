@@ -71,19 +71,36 @@
   }
 
   function login() {
-    document.body.innerHTML = `<main class="login"><form class="card" id="lf" autocomplete="on">
-      <div class="brand" style="padding:0">vida<i>.</i></div><h2>Entrar</h2>
-      <p class="mute" style="margin:0">Use o e-mail e a senha da sua conta deste painel. Na primeira vez, toque em “Criar conta”.</p>
-      <label>E-mail<input type="email" id="le" name="email" autocomplete="username" required></label>
-      <label>Senha<input type="password" id="lp" name="password" autocomplete="current-password" minlength="6" required></label>
-      <p id="lmsg" class="mute" role="alert" style="margin:0;min-height:1.5em"></p>
-      <button class="pri" type="submit">Entrar</button><button type="button" id="lsu">Criar conta</button></form></main>`;
+    const h = new Date().getHours();
+    document.body.innerHTML = `<main class="l3">
+      <canvas class="l3-bg" id="l3c" aria-hidden="true"></canvas><div class="l3-lbs" id="l3l" aria-hidden="true"></div>
+      <div class="l3-in">
+        <section class="l3-hero"><div class="brand l3-brand">vida<i>.</i></div>
+          <p class="l3-k">2027 · tudo num lugar só</p>
+          <h1 class="l3-h">${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, Mateus.<br><span>Sua vida inteira gira aqui.</span></h1>
+          <p class="l3-p">Clientes, entregas, vídeos, metas, finanças e rotina. Arraste o espaço para girar.</p></section>
+        <form class="l3-card" id="lf" autocomplete="on">
+          <h2>Entrar</h2>
+          <p class="mute" style="margin:0">Na primeira vez, toque em “Criar conta”.</p>
+          <label>E-mail<input type="email" id="le" name="email" autocomplete="username" required></label>
+          <label>Senha<input type="password" id="lp" name="password" autocomplete="current-password" minlength="6" required></label>
+          <p id="lmsg" class="l3-msg" role="alert"></p>
+          <button class="pri" type="submit">Entrar</button><button type="button" id="lsu" class="ghost">Criar conta</button>
+        </form>
+      </div></main>`;
+    let fx = null;
+    V.login3d && V.login3d(V.$("#l3c"), V.$("#l3l")).then(a => { fx = a; }).catch(e => { console.warn("3D indisponível", e); document.querySelector(".l3")?.classList.add("no3d"); });
     const msg = t => { V.$("#lmsg").textContent = t; };
     const run = async fn => {
       const e = V.$("#le").value.trim(), p = V.$("#lp").value;
       if (!e || p.length < 6) { msg("Preencha o e-mail e uma senha com 6 ou mais caracteres."); return; }
-      msg("Um momento…");
-      try { await fn(e, p); shell(); } catch (er) { msg(er.message === "Invalid login credentials" ? "E-mail ou senha não conferem." : er.message); }
+      msg("Um momento…"); fx && fx.pulse();
+      try {
+        const r = await fn(e, p);
+        if (fn === Store.signUp.bind(Store) && r === "confirm") { msg("Conta criada. Confirme pelo e-mail que chegou e depois toque em Entrar."); return; }
+        if (fx) { document.querySelector(".l3").classList.add("saindo"); await fx.enter(); fx.stop(); }
+        shell();
+      } catch (er) { msg(er.message === "Invalid login credentials" ? "E-mail ou senha não conferem." : er.message === "Email not confirmed" ? "Confirme o e-mail primeiro: o link chegou na sua caixa de entrada." : er.message); }
     };
     V.$("#lf").onsubmit = ev => { ev.preventDefault(); run(Store.signIn.bind(Store)); };
     V.$("#lsu").onclick = () => run(Store.signUp.bind(Store));
