@@ -6,3 +6,9 @@
 !/config.js
 !/css/
 !/js/
+!/img/
+/img/*
+!/img/clientes/
+/img/clientes/*
+!/img/clientes/dora-pizzaria.jpg
+!/img/clientes/vida-saudavel.jpg
