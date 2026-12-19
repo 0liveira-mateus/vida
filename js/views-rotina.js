@@ -81,7 +81,8 @@
         B("Banho e café", "pessoal", "06:45", "07:15", U, 5),
         B("Emprego da manhã", "emprego", "07:15", "11:00", U, 15),
         B("CLT: puxar tarefas e pôr o Claude pra rodar", "clt", "11:00", "12:00"),
-        B("Almoço (marmita)", "casa", "12:00", "13:00", U, 5),
+        B("Almoço (marmita)", "casa", "12:00", "12:40", U, 5),
+        B("Canais dark: revisar e aprovar os vídeos do dia", "dark", "12:40", "13:00", U, 10),
         B("Estúdio: sites dos clientes (Claude rodando no CLT)", "estudio", "13:00", "14:00", U, 15),
         B("CLT: revisar o que rodou e mandar a próxima leva", "clt", "14:00", "15:00"),
         B("Estúdio: prospecção e conversa com clientes", "estudio", "15:00", "16:00", U, 15),
@@ -95,7 +96,7 @@
         B("Telas desligadas e dormir", "saude", "22:15", "22:45", [0, 1, 2, 3, 4, 5, 6], 15),
         B("Jiu-jitsu (defina os dias)", "saude", "19:30", "20:30", [], 25),
         B("Treino leve ou corrida", "saude", "08:00", "09:00", [6], 20),
-        B("Canais dark: aprovar os vídeos da semana e olhar as métricas", "dark", "09:30", "10:00", [6], 15),
+        B("Canais dark: planejar a semana (temas e roteiros)", "dark", "09:30", "10:30", [6], 15),
         B("Estúdio: adiantar sites", "estudio", "14:00", "16:00", [6], 20),
         B("Marmitas da semana", "casa", "10:00", "12:00", [0], 25),
         B("Faxina rápida e roupa da semana", "casa", "16:00", "17:00", [0], 15),
@@ -147,7 +148,7 @@
 
     if (!temAlgo) {
       root.innerHTML = hero + `<div class="card"><h2 style="margin-top:0">Monte sua rotina</h2>
-        <p>Tenho uma sugestão pronta pro seu dia: academia cedo, emprego de manhã, tarde CLT intercalada de hora em hora com o estúdio (o Claude roda enquanto isso), jantar, descanso e dormir 22h45. Os canais dark rodam no automático: no sábado você só aprova os vídeos e olha as métricas. No fim de semana ainda tem marmitas e planejamento. E hábitos como beber 8 copos d'água.</p>
+        <p>Tenho uma sugestão pronta pro seu dia: academia cedo, emprego de manhã, tarde CLT intercalada de hora em hora com o estúdio (o Claude roda enquanto isso), jantar, descanso e dormir 22h45. Canais dark: no sábado você planeja a semana e, no fim do almoço, revisa e aprova os vídeos do dia em 20 minutos. No fim de semana ainda tem marmitas e planejamento. E hábitos como beber 8 copos d'água.</p>
         <p class="mute">Tudo editável depois. O jiu-jitsu entra sem dia até você definir.</p>
         <div class="tools"><button class="pri" id="rotSug">${icon("check")}Montar rotina sugerida</button><button id="rotNovo">${icon("plus")}Começar do zero</button></div></div>`;
       root.querySelector("#rotSug").onclick = () => montarSugestao().catch(V.fail);
@@ -183,7 +184,7 @@
           <div class="card"><div class="sect"><h2>Hábitos</h2><span class="mute num">${hs.filter(h => hFeito(h, d)).length}/${hs.length}</span></div><div class="list">${hs.map(rowH).join("") || `<p class="empty">Nenhum hábito. Ex.: beber água, alongar.</p>`}</div></div>
         </div></div>`;
     } else {
-      const seg = monday(d), dias = Array.from({ length: 7 }, (_, i) => addDays(seg, i)), H0 = 5, H1 = 23, PX = 44;
+      const seg = monday(d), dias = Array.from({ length: 7 }, (_, i) => addDays(seg, i)), H0 = 5, H1 = 23, PX = 60;
       const col = dd => blocosDo(dd).map(b => { const a = Math.max(min(b.ini), H0 * 60), z = Math.min(min(b.fim), H1 * 60); if (z <= a) return ""; const ok = b.feitos && b.feitos[dd];
         return `<button type="button" class="wb ${ok ? "ok" : ""}" data-eb="${b.id}" style="--c:${(AREAS[b.area] || AREAS.pessoal)[1]};top:${(a - H0 * 60) / 60 * PX}px;height:${Math.max(18, (z - a) / 60 * PX - 2)}px" title="${esc(b.ini + "–" + b.fim + " · " + b.titulo)}"><b class="num">${esc(b.ini)}</b> ${esc(b.titulo)}</button>`; }).join("");
       corpo = `<div class="card"><div class="wkw"><div class="wk" style="--h:${(H1 - H0) * PX}px">
