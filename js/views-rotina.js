@@ -215,5 +215,12 @@
     root.querySelectorAll("[data-hp1]").forEach(b => b.onclick = () => { const h = Store.get(b.dataset.hp1); marcar(h, "habito", d, hFeito(h, d) ? -1 : 1).catch(V.fail); });
     if (st.rotV === "semana") { const w = root.querySelector(".wkw"); if (w && !st._wkScroll) { w.scrollTop = 0; } }
   };
+  /* para a aba Hoje: blocos e hábitos de um dia, já com cor e estado, e o marcar com XP */
+  V.rotinaDia = d => ({
+    blocos: blocosDo(d).map(b => ({ ...b, cor: (AREAS[b.area] || AREAS.pessoal)[1], areaNome: (AREAS[b.area] || AREAS.pessoal)[0], ok: !!(b.feitos && b.feitos[d]), m0: min(b.ini), m1: min(b.fim), xpv: xpB(b) })),
+    habitos: habitosDo(d).map(h => ({ ...h, v: +(h.feitos && h.feitos[d]) || 0, m: +h.meta || 1, ok: hFeito(h, d), xpv: xpH(h) })),
+    temRotina: !!(Store.list("bloco").length || Store.list("habito").length), placar: placar(), AREAS
+  });
+  V.rotinaMarcar = (id, d, delta) => { const r = Store.get(id); return marcar(r, r._tipo, d, delta || 1); };
   V.rotinaAgora = () => { const t = today(), n = new Date().getHours() * 60 + new Date().getMinutes(), bs = blocosDo(t); return { agora: bs.find(b => min(b.ini) <= n && n < min(b.fim)), prox: bs.find(b => min(b.ini) > n), placar: placar() }; };
 })();

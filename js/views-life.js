@@ -169,33 +169,71 @@
       else linhas.push(x);
     }
     const cont = k => k === "atrasado" ? atras : k === "tudo" ? ag.length : ag.filter(x => x.k === k).length;
-    root.innerHTML = `<section class="hero" style="margin-bottom:16px">
-      <p class="mute" style="margin:0">${esc(label("dia", t))}</p>
-      <h1>${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, Mateus.</h1>
-      <p class="mute" style="margin:0 0 18px">${plano.length ? `${feitos} de ${plano.length} coisas de hoje feitas.` : "Crie metas do mês e o app monta o seu dia."}${atras ? ` ${atras} ${atras > 1 ? "itens atrasados" : "item atrasado"} na agenda.` : ""}</p>
-      <div class="figs num"><div><small>Para hoje</small><span>${feitos}/${plano.length}</span></div><div><small>Agenda (7 dias)</small><span>${ag.length}</span></div><div><small>Em negociação</small><span>${cli.filter(c => V.FUNIL.NEGOC.includes(c.estagio)).length}</span></div>${fin ? `<div><small>Sobrou no mês</small><span class="${fin.saldo < 0 ? "neg" : "pos"}">${esc(brl(fin.saldo))}</span></div>` : ""}</div>
-    </section>
-    <div class="grid g21">
-      <div class="grid" style="align-content:start">
-        <div class="card"><div class="sect"><h2>Para hoje</h2><a class="btn sm ghost" href="#metas">Metas</a></div>
-          <p class="mute" style="font-size:13px;margin:-4px 0 6px">Sai das metas do mês e da semana, dividido pelos dias que faltam.</p>
-          <div class="stagger">${plano.map(V.planoRow).join("") || `<p class="empty" style="padding:12px 0">Nenhuma meta do mês ainda. <button class="pri" id="hAdd" style="margin-top:10px">${icon("plus")}Meta do mês</button></p>`}</div></div>
-        <div class="card"><div class="sect"><h2>Próximos 7 dias</h2><a class="btn sm ghost" href="#entregas">Cronograma</a></div>
-          <div class="chips scrollx" role="group" aria-label="Filtrar agenda" style="margin-bottom:8px">${FILTROS.map(([k, l]) => `<button type="button" data-agf="${k}" aria-pressed="${st.agF === k}">${l} <span class="num mute">${cont(k)}</span></button>`).join("")}</div>
-          <div class="list agscroll" tabindex="0" aria-label="Agenda dos próximos 7 dias">${linhas.map((x, i) => x.grupo
-            ? `<button type="button" class="row" data-grp="${i}"><span class="dot" style="--c:${x.c}">${icon("users")}</span><span><span class="t">${x.itens.length > 1 ? `Falar com ${x.itens.length} clientes` : esc(x.itens[0].t)}</span><small>${x.itens.length > 1 ? esc(x.itens.slice(0, 3).map(y => y.t.replace(/^Falar com /, "")).join(", ") + (x.itens.length > 3 ? "…" : "")) : "Cliente"}</small></span><span class="r">${V.dueChip(x.d)}</span></button>`
-            : `<button type="button" class="row" data-ag="${i}"><span class="dot" style="--c:${x.c}">${icon(x.k === "Vídeo" ? "video" : "cal")}</span><span><span class="t">${esc(x.t)}</span><small>${esc(x.k)}</small></span><span class="r">${V.dueChip(x.d)}</span></button>`).join("")
-            || `<p class="empty" style="padding:12px 0">${st.agF === "tudo" ? "Nada marcado. Semana livre para prospectar." : "Nada com esse filtro."}</p>`}</div></div>
+    /* ----- seu dia: semana em cima, linha do tempo da rotina, prazos do dia ----- */
+    st.hojeD = st.hojeD || t;
+    const dSel = st.hojeD, R = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], habitos: [], temRotina: false };
+    const nowM = h * 60 + new Date().getMinutes(), ehHoje = dSel === t;
+    const agoraB = ehHoje ? R.blocos.find(b => b.m0 <= nowM && nowM < b.m1) : null, proxB = ehHoje ? R.blocos.find(b => b.m0 > nowM) : null;
+    const prazosDia = V.agenda().filter(x => !x.done && (x.d === dSel || (ehHoje && x.d < t)) && x.k !== "Cliente");
+    const fd = d => { const s = V.parse(d).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }); return s[0].toUpperCase() + s.slice(1); };
+    const seg = V.monday(dSel), semana = Array.from({ length: 7 }, (_, i) => V.addDays(seg, i));
+    const DS = ["Dom", "Seg", "Ter", "Qua", "Qui", "Sex", "Sáb"];
+    const H0 = Math.min(6, ...R.blocos.map(b => Math.floor(b.m0 / 60))), H1 = Math.max(23, ...R.blocos.map(b => Math.ceil(b.m1 / 60)));
+    const PX = innerWidth < 700 ? 120 : 150; /* px por hora */
+    const blocosOk = R.blocos.filter(b => b.ok).length, habOk = R.habitos.filter(x => x.ok).length;
+    const pct = R.blocos.length + R.habitos.length ? Math.round((blocosOk + habOk) / (R.blocos.length + R.habitos.length) * 100) : 0;
+    const foco = agoraB || proxB;
+    const linha = R.blocos.length ? `<div class="tl" id="tl" tabindex="0" aria-label="Linha do tempo do dia"><div class="tl-in" style="width:${(H1 - H0) * PX}px">
+        ${Array.from({ length: H1 - H0 + 1 }, (_, i) => `<span class="tl-h num" style="left:${i * PX}px">${String(H0 + i).padStart(2, "0")}h</span>`).join("")}
+        ${(() => { const lanes = []; return R.blocos.map(b => { const x0 = (b.m0 - H0 * 60) / 60 * PX, w = Math.max(116, (b.m1 - b.m0) / 60 * PX - 4); let ln = lanes.findIndex(e => e <= x0); if (ln < 0) { ln = lanes.length; lanes.push(0); } lanes[ln] = x0 + w + 4;
+          const now = agoraB && agoraB.id === b.id, late = !b.ok && (dSel < t || (ehHoje && b.m1 <= nowM));
+          return `<button type="button" class="tb ${b.ok ? "ok" : ""} ${now ? "now" : ""} ${late ? "late" : ""}" data-tb="${b.id}" style="--c:${b.cor};left:${x0}px;width:${w}px;top:${30 + ln * 62}px" aria-pressed="${b.ok}" aria-label="${esc(b.ini + " às " + b.fim + ": " + b.titulo + (b.ok ? ", feito" : ""))}"><b>${esc(b.titulo)}</b><small class="num">${esc(b.ini)}–${esc(b.fim)}</small><i class="tb-ck" aria-hidden="true">${icon("check")}</i></button>`; }).join("") + `<i class="tl-sz" style="height:${30 + lanes.length * 62}px"></i>`; })()}
+        ${ehHoje && nowM >= H0 * 60 && nowM <= H1 * 60 ? `<i class="tl-now" style="left:${(nowM - H0 * 60) / 60 * PX}px"><span class="num">${String(h).padStart(2, "0")}:${String(new Date().getMinutes()).padStart(2, "0")}</span></i>` : ""}
+      </div></div>` : `<div class="tl-vazio"><p>${R.temRotina ? "Nada na rotina deste dia." : "Sua rotina ainda não está montada."}</p><a class="btn sm pri" href="#rotina">${icon("clock")}${R.temRotina ? "Abrir rotina" : "Montar minha rotina"}</a></div>`;
+
+    root.innerHTML = `<section class="dia">
+      <div class="dia-top">
+        <div><p class="dia-k">${esc(fd(dSel))}${ehHoje ? "" : ` · <button type="button" class="linkb" id="hjVolta">voltar pra hoje</button>`}</p>
+          <h1>${ehHoje ? (h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite") + ", Mateus." : "Planejando o dia."}</h1></div>
+        ${R.placar ? `<a class="dia-lv" href="#rotina" aria-label="Nível ${R.placar.n}, ${esc(R.placar.titulo)}"><span class="dia-ring" style="--p:${pct}"><b class="num">${pct}%</b></span><span><small>Nível ${R.placar.n} · ${R.placar.seq} ${R.placar.seq === 1 ? "dia" : "dias"} seguidos</small><strong>${esc(R.placar.titulo)}</strong></span></a>` : ""}
       </div>
+      <div class="wkst" role="group" aria-label="Escolher dia">${semana.map(dd => { const r = V.rotinaDia ? V.rotinaDia(dd) : { blocos: [] }, pz = V.agenda().filter(x => !x.done && x.d === dd && x.k !== "Cliente").length;
+        return `<button type="button" class="wd ${dd === dSel ? "sel" : ""} ${dd === t ? "hj" : ""}" data-hd="${dd}" aria-pressed="${dd === dSel}"><small>${DS[V.parse(dd).getDay()]}</small><b class="num">${V.parse(dd).getDate()}</b><span class="wd-dots">${r.blocos.slice(0, 5).map(b => `<i style="--c:${b.cor}" class="${b.ok ? "on" : ""}"></i>`).join("")}${pz ? `<i class="pz"></i>` : ""}</span></button>`; }).join("")}
+        <span class="wk-arr"><button type="button" class="ico sm" id="hwP" aria-label="Semana anterior">${icon("left")}</button><button type="button" class="ico sm" id="hwN" aria-label="Próxima semana">${icon("right")}</button></span></div>
+      ${foco ? `<div class="foco" style="--c:${foco.cor}"><span class="foco-dot"></span><div><small>${agoraB ? "Agora" : "Próximo"}</small><b>${esc(foco.titulo)}</b><span class="num">${agoraB ? `até ${esc(agoraB.fim)} · faltam ${agoraB.m1 - nowM} min` : `às ${esc(proxB.ini)} · em ${proxB.m0 - nowM >= 60 ? Math.floor((proxB.m0 - nowM) / 60) + "h" + String((proxB.m0 - nowM) % 60).padStart(2, "0") : proxB.m0 - nowM + " min"}`}</span></div>${agoraB ? `<button type="button" class="foco-ck ${agoraB.ok ? "ok" : ""}" data-tb="${agoraB.id}" aria-pressed="${agoraB.ok}">${icon("check")}${agoraB.ok ? "Feito" : "Marcar feito"}</button>` : ""}</div>` : ""}
+      ${linha}
+      ${prazosDia.length ? `<div class="pzd"><span class="pzd-l">${icon("cal")}Prazos ${ehHoje ? "de hoje" : "do dia"}</span>${prazosDia.map((x, i) => `<button type="button" class="pzc ${x.d < t ? "late" : ""}" data-pzd="${i}" style="--c:${x.c}">${esc(x.t)}<small>${esc(x.k)}${x.d < t ? " · atrasado" : ""}</small></button>`).join("")}</div>` : ""}
+    </section>
+    <div class="grid g3 hoje-g">
+      <div class="card"><div class="sect"><h2>Hábitos</h2><span class="mute num">${habOk}/${R.habitos.length}</span></div>
+        <div class="habs">${R.habitos.map(x => `<button type="button" class="hab ${x.ok ? "ok" : ""}" data-hb="${x.id}" aria-pressed="${x.ok}" aria-label="${esc(x.titulo)}: ${x.m > 1 ? x.v + " de " + x.m : x.ok ? "feito" : "não feito"}"><span class="hab-r" style="--p:${Math.round(x.v / x.m * 100)}">${x.ok ? icon("check") : x.m > 1 ? `<b class="num">${x.v}</b>` : ""}</span><span>${esc(x.titulo)}<small class="num">${x.m > 1 ? `${x.v}/${x.m}` : x.ok ? "feito" : "toque pra marcar"} · ${x.xpv} XP</small></span></button>`).join("") || `<p class="empty">Nenhum hábito. <a href="#rotina">Criar</a></p>`}</div></div>
+      <div class="card"><div class="sect"><h2>Próximos 7 dias</h2><a class="btn sm ghost" href="#entregas">Cronograma</a></div>
+        <div class="chips scrollx" role="group" aria-label="Filtrar agenda" style="margin-bottom:8px">${FILTROS.map(([k, l]) => `<button type="button" data-agf="${k}" aria-pressed="${st.agF === k}">${l} <span class="num mute">${cont(k)}</span></button>`).join("")}</div>
+        <div class="list agscroll" tabindex="0" aria-label="Agenda dos próximos 7 dias">${linhas.map((x, i) => x.grupo
+          ? `<button type="button" class="row" data-grp="${i}"><span class="dot" style="--c:${x.c}">${icon("users")}</span><span><span class="t">${x.itens.length > 1 ? `Falar com ${x.itens.length} clientes` : esc(x.itens[0].t)}</span><small>${x.itens.length > 1 ? esc(x.itens.slice(0, 3).map(y => y.t.replace(/^Falar com /, "")).join(", ") + (x.itens.length > 3 ? "…" : "")) : "Cliente"}</small></span><span class="r">${V.dueChip(x.d)}</span></button>`
+          : `<button type="button" class="row" data-ag="${i}"><span class="dot" style="--c:${x.c}">${icon(x.k === "Vídeo" ? "video" : "cal")}</span><span><span class="t">${esc(x.t)}</span><small>${esc(x.k)}</small></span><span class="r">${V.dueChip(x.d)}</span></button>`).join("")
+          || `<p class="empty" style="padding:12px 0">${st.agF === "tudo" ? "Nada marcado. Semana livre para prospectar." : "Nada com esse filtro."}</p>`}</div></div>
       <div class="grid" style="align-content:start">
-        ${metasSem.length || metasMes.length ? `<div class="card"><div class="sect"><h2>Semana e mês</h2><a class="btn sm ghost" href="#metas">Metas</a></div><div>${[...metasSem, ...metasMes].map(V.metaRow).join("")}</div></div>` : ""}
+        ${fin ? `<div class="card"><div class="sect"><h2>Contas a vencer</h2><a class="btn sm ghost" href="#financas">Finanças</a></div><div class="list">${fin.contas.filter(c => !c.pago && c.due <= V.addDays(t, 10)).map(c => `<div class="row" style="cursor:default"><span class="dot" style="--c:var(--danger)">${icon("wallet")}</span><span><span class="t">${esc(c.desc)}</span><small>${esc(c.sub)}</small></span><span class="r"><span class="num">${esc(brl(c.valor))}</span>${V.dueChip(c.due)}</span></div>`).join("") || `<p class="empty" style="padding:12px 0">Nenhuma conta nos próximos 10 dias.</p>`}</div></div>` : ""}
         <div class="card"><div class="sect"><h2>Funil de clientes</h2><a class="btn sm ghost" href="#clientes">Abrir</a></div>
           <div class="fun">${(() => { const cnt = e => cli.filter(c => (c.estagio || "Lead") === e).length, mx = Math.max(1, ...V.ETAPAS_CLI.map(cnt));
-            return V.ETAPAS_CLI.map((e, i) => { const n = cnt(e), k = V.FUNIL.GANHO.includes(e) ? "ok" : e === "Perdido" ? "off" : ""; return `<a class="fr ${k} ${n ? "" : "zero"}" href="#clientes" aria-label="${esc(e)}: ${n} ${n === 1 ? "cliente" : "clientes"}"><span class="fl">${esc(e)}</span><span class="ft"><i style="width:${n ? Math.max(4, n / mx * 100) : 0}%;animation-delay:${i * 40}ms"></i></span><span class="fn num">${n}</span></a>`; }).join(""); })()}</div>
-          <div class="legend"><span><i style="background:var(--acc)"></i>Em andamento</span><span><i style="background:var(--teal)"></i>Fechados</span><span><i style="background:#8d969e"></i>Perdidos</span></div></div>
-        ${fin ? `<div class="card"><div class="sect"><h2>Contas a vencer</h2><a class="btn sm ghost" href="#financas">Finanças</a></div><div class="list">${fin.contas.filter(c => !c.pago && c.due <= V.addDays(t, 10)).map(c => `<div class="row" style="cursor:default"><span class="dot" style="--c:var(--danger)">${icon("wallet")}</span><span><span class="t">${esc(c.desc)}</span><small>${esc(c.sub)}</small></span><span class="r"><span class="num">${esc(brl(c.valor))}</span>${V.dueChip(c.due)}</span></div>`).join("") || `<p class="empty" style="padding:12px 0">Nenhuma conta nos próximos 10 dias.</p>`}</div></div>` : ""}
+            return V.ETAPAS_CLI.map((e, i) => { const n = cnt(e), k = V.FUNIL.GANHO.includes(e) ? "ok" : e === "Perdido" ? "off" : ""; return `<a class="fr ${k} ${n ? "" : "zero"}" href="#clientes" aria-label="${esc(e)}: ${n} ${n === 1 ? "cliente" : "clientes"}"><span class="fl">${esc(e)}</span><span class="ft"><i style="width:${n ? Math.max(4, n / mx * 100) : 0}%;animation-delay:${i * 40}ms"></i></span><span class="fn num">${n}</span></a>`; }).join(""); })()}</div></div>
       </div>
-    </div>`;
+    </div>
+    ${plano.length || metasSem.length || metasMes.length ? `<div class="grid g2" style="margin-top:16px">
+      ${plano.length ? `<div class="card"><div class="sect"><h2>Metas de hoje</h2><span class="mute num">${feitos}/${plano.length}</span></div><div class="stagger">${plano.map(V.planoRow).join("")}</div></div>` : ""}
+      ${metasSem.length || metasMes.length ? `<div class="card"><div class="sect"><h2>Semana e mês</h2><a class="btn sm ghost" href="#metas">Metas</a></div><div>${[...metasSem, ...metasMes].map(V.metaRow).join("")}</div></div>` : ""}
+    </div>` : ""}`;
+    /* rola a linha do tempo até agora (ou até o primeiro bloco) */
+    const tl = root.querySelector("#tl");
+    if (tl) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - tl.clientWidth * .35 : (R.blocos[0].m0 - H0 * 60) / 60 * PX - 20; tl.scrollLeft = Math.max(0, alvo); }
+    root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.rotinaMarcar(b.dataset.tb, dSel).catch(V.fail));
+    root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });
+    root.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { st.hojeD = b.dataset.hd; V.refresh(); });
+    root.querySelector("#hwP").onclick = () => { st.hojeD = V.addDays(dSel, -7); V.refresh(); };
+    root.querySelector("#hwN").onclick = () => { st.hojeD = V.addDays(dSel, 7); V.refresh(); };
+    root.querySelector("#hjVolta")?.addEventListener("click", () => { st.hojeD = t; V.refresh(); });
+    root.querySelectorAll("[data-pzd]").forEach(b => b.onclick = () => prazosDia[+b.dataset.pzd].open());
     V.bindMetas(root);
     root.querySelector("#hAdd")?.addEventListener("click", () => V.editMeta({ periodo: "mes", ref: t.slice(0, 7) }));
     root.querySelectorAll("[data-ag]").forEach(b => b.onclick = () => linhas[+b.dataset.ag].open());

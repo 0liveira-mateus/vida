@@ -6,9 +6,9 @@
 
   function shell() {
     document.body.innerHTML = `<a class="sr" href="#view">Pular para o conteúdo</a>
-    <div class="app">
+    <div class="app entra">
       <aside class="side"><div class="brand">vida<i>.</i></div>
-        <nav class="nav" aria-label="Seções">${V.nav.map(([k, l, ic]) => `<a href="#${k}" data-nav="${k}">${icon(ic)}${esc(l)}</a>`).join("")}</nav>
+        <nav class="nav" aria-label="Seções">${V.nav.map(([k, l, ic], i) => `<a href="#${k}" data-nav="${k}" style="--i:${i}">${icon(ic)}${esc(l)}</a>`).join("")}</nav>
         <div class="foot"><span id="mode"></span>
           <span style="display:flex;gap:6px;flex-wrap:wrap"><button class="sm ghost" id="bak">Baixar backup</button><label class="btn sm ghost" style="display:inline-flex;font-weight:600;color:var(--ink)">Importar<input type="file" id="imp" accept=".json,application/json" class="sr" multiple></label></span>
           <button class="sm ghost hide" id="pushLocal">Enviar dados locais para a nuvem</button>
@@ -38,7 +38,8 @@
         b.onclick = async () => { try { const n = await Store.importJSON(lb); Store.clearLocal(); b.remove(); V.toast(`${n} registros enviados para a nuvem.`); } catch (er) { V.fail(er); } };
       }
     }
-    addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); V.$("#view").focus({ preventScroll: true }); });
+    setTimeout(() => document.querySelector(".app")?.classList.remove("entra"), 1400);
+    addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
     V.refresh();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
