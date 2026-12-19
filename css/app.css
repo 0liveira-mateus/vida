@@ -771,3 +771,14 @@ body.com-esp .esp{display:block}
  .pf-seta{height:36px}
 }
 @media(prefers-reduced-motion:reduce){.pf-bar i{transition:none}}
+/* plano dos vídeos e canais (Metas › Ano) */
+.pf-alvo input#pvCur,.pf-alvo input#pvLon{width:96px}
+.yt-k{display:grid;grid-template-columns:repeat(4,1fr);gap:12px}
+.yt-k>div{display:grid;gap:2px}.yt-k b{font-size:26px;line-height:1.1}.yt-k small{font-size:12px;color:var(--mute)}
+.yt-h{margin:8px 0 0;font-size:17px;font-weight:500}
+.yt-l{list-style:none;margin:0;padding:0;display:grid}
+.yt-c{display:grid;grid-template-columns:1.1fr 1fr 1fr;gap:8px 20px;align-items:end;padding:12px 0;border-top:1px solid var(--line)}
+.yt-n{display:grid;gap:2px;align-self:center}.yt-n a{font-size:12px;min-height:24px}
+.yt-m{display:grid;gap:4px;font-size:12px}.yt-m b{font-size:16px}.yt-m .bar{margin:0}
+.yt-q{grid-column:1/-1;margin:0;font-size:12px}
+@media(max-width:700px){.yt-k{grid-template-columns:repeat(2,1fr)}.yt-c{grid-template-columns:1fr 1fr}.yt-n{grid-column:1/-1}}

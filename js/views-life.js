@@ -4,7 +4,7 @@
   /* metas vivem no ano, semestre, mês e semana. O dia não tem meta própria: "Para hoje" sai das metas do mês (e da semana). */
   const PER = [["ano", "Ano"], ["semestre", "Semestre"], ["mes", "Mês"], ["semana", "Semana"]];
   const AREAS = ["Agência", "Vídeos", "Finanças", "Saúde", "Pessoal", "Estudos"];
-  const AUTO = [["", "Eu marco na mão"], ["novos", "Clientes novos cadastrados"], ["contatados", "Clientes contatados (saíram de Lead)"], ["fechados", "Clientes fechados"], ["entregues", "Entregas concluídas"], ["publicados", "Vídeos publicados"], ["curtos", "Vídeos curtos publicados"], ["longos", "Vídeos longos publicados"]];
+  const AUTO = [["", "Eu marco na mão"], ["novos", "Clientes novos cadastrados"], ["contatados", "Clientes contatados (saíram de Lead)"], ["fechados", "Clientes fechados"], ["entregues", "Entregas concluídas"], ["publicados", "Vídeos publicados"], ["curtos", "Vídeos curtos publicados"], ["longos", "Vídeos longos publicados"], ["postados", "Vídeos postados nos canais (YouTube)"]];
 
   const refOf = (p, d = today()) => p === "ano" ? d.slice(0, 4) : p === "semestre" ? `${d.slice(0, 4)}-S${+d.slice(5, 7) <= 6 ? 1 : 2}` : p === "mes" ? d.slice(0, 7) : p === "semana" ? V.monday(d) : d;
   const semI = ref => +ref.slice(0, 4) * 2 + (+ref.slice(6) - 1);
@@ -32,6 +32,7 @@
       case "entregues": return Store.list("entrega").filter(e => e.status === "Entregue" && inR(e.entregue || e.prazo)).length;
       case "publicados": return Store.list("video").filter(v => v.etapa === "Publicado" && inR(v.data)).length;
       case "curtos": case "longos": return Store.list("video").filter(v => v.etapa === "Publicado" && inR(v.data) && (v.formato || "Curto") === (m.auto === "curtos" ? "Curto" : "Longo")).length;
+      case "postados": return V.canalDelta(a, b, 2);
       default: return +m.atual || 0;
     }
   };
@@ -154,6 +155,59 @@
   };
   /** leva o plano para as metas de cada mês que falta no ano (pesquisados, contatados, fechados).
       Atualiza a meta do mês que já conta a mesma coisa; se não houver, cria. O Hoje divide o mês pelos dias. */
+  /* ---------- CANAIS DO YOUTUBE (registros "canal", gravados todo dia pelo n8n) ---------- */
+  /** quanto um número do histórico dos canais cresceu entre a e b (i: 0 inscritos, 1 views, 2 vídeos) */
+  const valEm = (h, d) => { const ds = Object.keys(h || {}).filter(x => x <= d).sort(); return ds.length ? h[ds[ds.length - 1]] : null; };
+  V.canalDelta = (a, b, i, canais = Store.list("canal")) => canais.reduce((s, c) => {
+    const h = c.hist || {}, fim = valEm(h, b), ini = valEm(h, V.addDays(a, -1)) || h[Object.keys(h).sort()[0]];
+    return s + (fim && ini ? Math.max(0, fim[i] - ini[i]) : 0);
+  }, 0);
+  const ritmoCanal = (c, i, dias = 30) => {
+    const ds = Object.keys(c.hist || {}).sort(); if (ds.length < 2) return null;
+    const fim = ds[ds.length - 1], ini = ds.find(d => d >= V.addDays(fim, -dias)) || ds[0], n = V.diff(ini, fim);
+    return n > 0 ? (c.hist[fim][i] - c.hist[ini][i]) / n : null;
+  };
+  const MON = { insc: 1000, views: 10e6, dias: 90 };
+  const planoVidDe = ano => Store.list("planovid").find(x => x.ano === ano);
+  const planoVidHtml = ano => {
+    const pv = planoVidDe(ano) || {}, cur = +pv.curtos || 365, lon = +pv.longos || 0, canais = Store.list("canal").sort((a, b) => (b.inscritos || 0) - (a.inscritos || 0));
+    const t = today(), ini = t > ano + "-01-01" ? t : ano + "-01-01", fim = ano + "-12-31", meses = 12 - (+ini.slice(5, 7)) + 1, sem = Math.max(1, Math.ceil((V.diff(ini, fim) + 1) / 7)), dias = V.diff(ini, fim) + 1;
+    const feito = V.canalDelta(ano + "-01-01", fim, 2, canais), total = cur + lon, falta = Math.max(0, total - feito), n = x => Math.round(x).toLocaleString("pt-BR");
+    const nCanais = Math.max(1, canais.length), atual = canais.length ? canais.reduce((m, c) => c.atualizado > m ? c.atualizado : m, "") : "";
+    const linha = c => {
+      const ri = ritmoCanal(c, 0), rv = ritmoCanal(c, 1), h = c.hist || {}, ds = Object.keys(h).sort(), ult = ds[ds.length - 1];
+      const base = valEm(h, V.addDays(ult || t, -MON.dias)) || (ds[0] && h[ds[0]]), v90 = ult && base ? h[ult][1] - base[1] : 0, desde = ds[0] && ds[0] > V.addDays(ult, -MON.dias) ? ds[0] : null;
+      const faltaI = Math.max(0, MON.insc - (c.inscritos || 0)), quando = faltaI === 0 ? "meta de inscritos batida" : ri > 0 ? `no ritmo atual, 1.000 inscritos em ${V.mName(V.mIdx(V.addDays(t, Math.ceil(faltaI / ri)).slice(0, 7))).toLowerCase()}` : ri === 0 ? "sem crescer de inscritos nos últimos dias" : "previsão depois de 2 dias de dados";
+      return `<li class="yt-c"><div class="yt-n"><b>${esc(c.nome || c.handle)}</b><a class="mute" href="https://www.youtube.com/@${esc(c.handle)}" target="_blank" rel="noopener">@${esc(c.handle)}</a></div>
+        <div class="yt-m"><span class="mute">Inscritos</span><b class="num">${n(c.inscritos || 0)} <small class="mute">de 1.000</small></b><div class="bar"><i style="width:${Math.min(100, (c.inscritos || 0) / MON.insc * 100)}%"></i></div></div>
+        <div class="yt-m"><span class="mute">Views em 90 dias${desde ? ` (desde ${fdate(desde)})` : ""}</span><b class="num">${n(v90)} <small class="mute">de 10 mi</small></b><div class="bar"><i style="width:${Math.max(v90 ? 1 : 0, Math.min(100, v90 / MON.views * 100))}%"></i></div></div>
+        <p class="mute yt-q">${quando}${rv != null ? ` · ${n(rv)} views/dia (precisa de ~111 mil/dia)` : ""}</p></li>`;
+    };
+    return `<section class="card pf-card"><div class="sect"><h2>Plano dos vídeos · ${esc(ano)}</h2>${pv.id ? `<button type="button" class="sm" id="pvAplica">Aplicar nas metas de cada mês</button>` : ""}</div>
+      <div class="pf-alvo"><span>Quero postar</span><input type="number" min="0" inputmode="numeric" id="pvCur" value="${cur}" aria-label="Vídeos curtos em ${esc(ano)}"><span>curtos e</span><input type="number" min="0" inputmode="numeric" id="pvLon" value="${lon}" aria-label="Vídeos longos em ${esc(ano)}"><span>longos em ${esc(ano)}, somando os ${nCanais} canais.</span></div>
+      <div class="yt-k"><div><b class="num">${n(falta / meses)}</b><small>por mês</small></div><div><b class="num">${n(falta / sem)}</b><small>por semana</small></div><div><b class="num">${(Math.round(falta / dias * 10) / 10).toLocaleString("pt-BR")}</b><small>por dia</small></div><div><b class="num">${n(feito)}</b><small>já postados no ano</small></div></div>
+      <h3 class="yt-h">Caminho até monetizar</h3>
+      <p class="mute pf-sub">O YouTube paga anúncio no canal com 1.000 inscritos e 10 milhões de views de Shorts em 90 dias (ou 4.000 horas de vídeo longo em 12 meses). Cada canal conta sozinho.</p>
+      ${canais.length ? `<ul class="yt-l">${canais.map(linha).join("")}</ul>` : `<p class="mute">Os canais aparecem aqui depois da primeira atualização do n8n.</p>`}
+      <p class="mute pf-sub">${atual ? `Números do YouTube atualizados em ${fdate(atual)}, todo dia às 7h pelo n8n (se o PC estiver ligado).` : ""} "Já postados" e a previsão usam o histórico diário dos canais, então ficam mais certos com o passar dos dias.</p></section>`;
+  };
+  const bindPlanoVid = (root, ano) => {
+    const c = root.querySelector("#pvCur"), l = root.querySelector("#pvLon"); if (!c) return;
+    const salvar = () => { const pv = planoVidDe(ano); Store.put("planovid", { ano, conta: "ia", curtos: Math.max(0, Math.round(+c.value || 0)), longos: Math.max(0, Math.round(+l.value || 0)) }, pv?.id).catch(V.fail); };
+    c.onchange = salvar; l.onchange = salvar;
+    root.querySelector("#pvAplica")?.addEventListener("click", async () => {
+      try {
+        const pv = planoVidDe(ano), t = today() < ano + "-01-01" ? ano + "-01-01" : today(), feito = V.canalDelta(ano + "-01-01", ano + "-12-31", 2);
+        const ini = +t.slice(5, 7), meses = 12 - ini + 1, alvo = Math.max(1, Math.ceil(Math.max(0, (+pv.curtos || 0) + (+pv.longos || 0) - feito) / meses));
+        for (let m = ini; m <= 12; m++) {
+          const ref = `${ano}-${V.pad(m)}`, ex = Store.list("meta").find(x => x.periodo === "mes" && x.ref === ref && x.auto === "postados");
+          const d = { titulo: "Vídeos postados nos canais", alvo, unidade: "vídeos", auto: "postados", area: "Vídeos", conta: "ia", plano: ano };
+          if (ex) await Store.put("meta", d, ex.id); else await Store.put("meta", { ...d, periodo: "mes", ref, atual: 0 });
+        }
+        V.toast(`Meta de ${alvo} vídeos por mês aplicada até dezembro.`);
+      } catch (e) { V.fail(e); }
+    });
+  };
   V.aplicarPlano = async ano => {
     const rows = calcPlano(ano, planoDe(ano)).filter(x => x.auto), t = today() < ano + "-01-01" ? ano + "-01-01" : today();
     const TIT = { novos: "Negócios pesquisados", contatados: "Contatos feitos", fechados: "Clientes fechados" };
@@ -190,6 +244,7 @@
     const prev = all.filter(m => m.periodo === p && m.ref === shift(p, ref, -1));
     const done = ms.filter(m => autoVal(m) >= Math.max(1, +m.alvo || 1)).length;
     const areas = [...new Set(ms.map(m => m.area || "Pessoal"))];
+    const pvMostra = p === "ano" && ["tudo", "ia"].includes(V.esp()) && +ref >= +today().slice(0, 4) && !(ref === today().slice(0, 4) && today().slice(5, 7) === "12");
     const pfMostra = p === "ano" && ["tudo", "estudio"].includes(V.esp()) && +ref >= +today().slice(0, 4), fimAno = ref === today().slice(0, 4) && today().slice(5, 7) === "12";
     root.innerHTML = `<div class="head"><div><h1>Metas</h1><p class="sub">Do ano até o dia: o grande objetivo vira o que fazer hoje.</p></div>
       <div class="tools"><button class="pri" id="addMeta">${icon("plus")}Nova meta</button></div></div>
@@ -198,10 +253,12 @@
         <div class="tools"><button class="ico sm" id="mPrev" aria-label="Anterior">${icon("left")}</button><strong style="min-width:11em;text-align:center">${esc(label(p, ref))}</strong><button class="ico sm" id="mNext" aria-label="Próximo">${icon("right")}</button>${isNow(p, ref) ? "" : `<button class="sm" id="mNow">Atual</button>`}</div>
       </div>
       ${pfMostra ? (fimAno ? `<section class="card pf-card"><div class="sect"><h2>Plano do funil</h2><button type="button" class="pri sm" id="pfProx">Planejar ${+ref + 1}</button></div><p class="mute pf-sub">O ano está acabando: monte o plano do ano que vem.</p></section>` : planoHtml(ref)) : ""}
+      ${pvMostra ? planoVidHtml(ref) : ""}
       ${ms.length ? `<div class="kpi" style="margin-bottom:16px"><small>Concluídas</small><b class="num">${done} de ${ms.length}</b><div class="bar ok" style="margin-top:6px"><i style="width:${done / ms.length * 100}%"></i></div></div>` : ""}
       <div class="grid g2">${areas.map(a => `<div class="card"><div class="sect"><h2>${esc(a)}</h2></div><div class="stagger">${ms.filter(m => (m.area || "Pessoal") === a).map(V.metaRow).join("")}</div></div>`).join("")}</div>
       ${!ms.length ? `<div class="card empty"><b>Nenhuma meta para ${esc(label(p, ref).toLowerCase())}.</b>${prev.length ? `<button class="pri" id="copyPrev" style="margin-top:12px">Repetir as ${prev.length} metas do período anterior</button>` : "Crie a primeira com “Nova meta”."}</div>` : ""}`;
     V.bindMetas(root);
+    if (pvMostra) bindPlanoVid(root, ref);
     if (pfMostra) { bindPlano(root, ref); root.querySelector("#pfProx")?.addEventListener("click", () => { st.metaRef.ano = String(+ref + 1); V.refresh(); }); }
     root.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { st.metaP = b.dataset.p; V.refresh(); });
     root.querySelector("#mPrev").onclick = () => { st.metaRef[p] = shift(p, ref, -1); V.refresh(); };
