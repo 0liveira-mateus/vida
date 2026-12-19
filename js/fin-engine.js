@@ -17,8 +17,11 @@ var FinEngine = (function () {
   var dim = function (i) { return new Date(Date.UTC(Math.floor((i - 1) / 12), (i - 1) % 12 + 1, 0)).getUTCDate(); };
   var dayIn = function (d, m) { return mYm(m) + "-" + pad(Math.min(+String(d).slice(8, 10) || 1, dim(m))); };
   var r2 = function (v) { return Math.round(v * 100) / 100; };
+  /* começo do controle: o que é de antes deste mês não conta como conta a pagar nem como parcela em aberto */
+  var INICIO = "2027-01";
 
   function create(lancs, cards) {
+    var ini = mIdx(INICIO);
     var byId = {}; cards.forEach(function (c) { byId[c.id] = c; });
     var cardOf = function (l) { return String(l.pag || "").indexOf("card:") === 0 ? byId[l.pag.slice(5)] || null : null; };
     var fecha = function (c) { return +c.fecha || (c.vence - 7 <= 0 ? +c.vence + 23 : c.vence - 7); };
@@ -69,18 +72,19 @@ var FinEngine = (function () {
       });
       Object.keys(c.pg || {}).forEach(function (k) { var i = mIdx(k); lo = Math.min(lo, i); hi = Math.max(hi, i); });
       var L = {}, carry = 0;
+      lo = Math.max(lo, ini);
       for (var m = lo; m <= hi; m++) {
         var due = r2(fatura(c, m)), got = +(c.pg || {})[mYm(m)] || 0, avail = carry + got, open = Math.max(0, r2(due - avail));
         L[m] = { due: due, got: got, carryIn: carry, open: open }; carry = Math.max(0, r2(avail - due));
       }
       return { L: L, extra: carry };
     }
-    function aberto(c, m) { var e = ledger(c).L[m]; return e ? e.open : Math.max(0, r2(fatura(c, m))); }
+    function aberto(c, m) { if (m < ini) return 0; var e = ledger(c).L[m]; return e ? e.open : Math.max(0, r2(fatura(c, m))); }
     function usado(c) { var lg = ledger(c), t = 0; Object.keys(lg.L).forEach(function (k) { t += lg.L[k].open; }); return Math.max(0, r2(t - lg.extra)); }
 
     /** contas a pagar no mês: faturas, fixos, parcelas fora do cartão, contas com vencimento e o que guardar */
     function contas(m) {
-      var ym = mYm(m), out = [];
+      var ym = mYm(m), out = []; if (m < ini) return out;
       cards.forEach(function (c) {
         var v = r2(fatura(c, m)); if (v <= 0) return;
         var falta = aberto(c, m);
@@ -106,13 +110,13 @@ var FinEngine = (function () {
       return lancs.filter(function (l) { return l.tipo === "gasto" && !l.fixo && Math.max(1, +l.parcelas || 1) > 1; }).map(function (l) {
         var n = +l.parcelas, b = base(l), c = cardOf(l), p0 = +l.pg0 || 0, pagas = 0;
         var prox = null;
-        for (var k = 0; k < n; k++) { if (k < p0 || pagoEm(l, c, b + k)) pagas++; else if (prox === null) prox = b + k; }
+        for (var k = 0; k < n; k++) { if (k < p0 || b + k < ini || pagoEm(l, c, b + k)) pagas++; else if (prox === null) prox = b + k; }
         return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: (n - pagas) * l.valor / n, parcela: l.valor / n, ultima: b + n - 1, prox: prox, parc: prox === null ? null : prox - b + 1 };
       }).filter(function (d) { return d.pagas < d.n; }).sort(function (a, b) { return a.ultima - b.ultima; });
     }
     var nowIdx = function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth() + 1; };
     return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, cardOf: cardOf, base: base, autoFat: autoFat };
   }
-  return { create: create, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
