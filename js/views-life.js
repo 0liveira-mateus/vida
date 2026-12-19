@@ -109,6 +109,62 @@
     root.querySelectorAll("[data-edit]").forEach(b => b.onclick = () => V.editMeta(Store.get(b.dataset.edit)));
   };
 
+  /* ---------- PLANO DO FUNIL: meta do ano → quanto fazer de cada passo por mês, semana e dia útil ---------- */
+  const PASSOS = [
+    { k: "pesq", l: "Pesquisar negócios", un: "negócios", auto: "novos", tx: null },
+    { k: "cont", l: "Mandar mensagem", un: "contatos", auto: "contatados", tx: "cont", txl: "dos pesquisados recebem mensagem", def: 80 },
+    { k: "resp", l: "Respostas", un: "respostas", auto: "", tx: "resp", txl: "dos contatados respondem", def: 25 },
+    { k: "prev", l: "Mostrar a prévia", un: "prévias", auto: "", tx: "prev", txl: "de quem responde vê a prévia", def: 50 },
+    { k: "fech", l: "Fechar", un: "clientes", auto: "fechados", tx: "fech", txl: "de quem vê a prévia fecha", def: 30 }
+  ];
+  const planoDe = ano => Store.list("plano").find(x => x.ano === ano);
+  const uteis = (a, b) => { let n = 0; for (let d = a; d <= b; d = V.addDays(d, 1)) { const w = V.parse(d).getDay(); if (w && w < 6) n++; } return Math.max(1, n); };
+  const calcPlano = (ano, pl = {}) => {
+    const tx = k => Math.min(100, Math.max(1, +((pl.tx || {})[k] ?? PASSOS.find(p => p.tx === k).def))) / 100;
+    const alvo = Math.max(1, +pl.alvo || 20), tot = {};
+    tot.fech = alvo; tot.prev = Math.ceil(alvo / tx("fech")); tot.resp = Math.ceil(tot.prev / tx("prev")); tot.cont = Math.ceil(tot.resp / tx("resp")); tot.pesq = Math.ceil(tot.cont / tx("cont"));
+    const t = today(), ini = t > ano + "-01-01" ? t : ano + "-01-01", fim = ano + "-12-31";
+    const mesesR = 12 - (+ini.slice(5, 7)) + 1, semR = Math.max(1, Math.ceil((V.diff(ini, fim) + 1) / 7)), duR = uteis(ini, fim);
+    return PASSOS.map(p => {
+      const feito = p.auto ? autoVal({ auto: p.auto, periodo: "ano", ref: ano }) : null, falta = Math.max(0, tot[p.k] - (feito || 0));
+      return { ...p, total: tot[p.k], feito, falta, mes: Math.ceil(falta / mesesR), sem: Math.ceil(falta / semR), dia: Math.round(falta / duR * 10) / 10, pct: p.tx ? Math.round(tx(p.tx) * 100) : null };
+    });
+  };
+  const planoHtml = ano => {
+    const pl = planoDe(ano) || {}, rows = calcPlano(ano, pl), n = x => x.toLocaleString("pt-BR");
+    return `<section class="card pf-card"><div class="sect"><h2>Plano do funil · ${esc(ano)}</h2>${pl.id ? `<button type="button" class="sm" id="pfAplica">${today() < ano + "-01-01" ? "Criar as metas de janeiro" : "Usar nas metas do mês e da semana"}</button>` : ""}</div>
+      <p class="mute pf-sub">Coloque quantos clientes quer fechar no ano. O plano calcula de trás pra frente quanto pesquisar e contatar, e divide pelo tempo que falta.</p>
+      <label class="pf-alvo"><span>Clientes fechados em ${esc(ano)}</span><input type="number" min="1" inputmode="numeric" id="pfAlvo" value="${esc(pl.alvo || 20)}"></label>
+      <div class="pf-t" role="table" aria-label="Plano do funil">
+        <div class="pf-r pf-h" role="row"><span role="columnheader">Passo</span><span role="columnheader">Taxa</span><span role="columnheader">No ano</span><span role="columnheader">Feito</span><span role="columnheader">Por mês</span><span role="columnheader">Por semana</span><span role="columnheader">Por dia útil</span></div>
+        ${rows.map(r => `<div class="pf-r" role="row"><span role="cell" class="pf-n">${esc(r.l)}</span>
+          <span role="cell">${r.tx ? `<label class="pf-tx"><input type="number" min="1" max="100" inputmode="numeric" data-tx="${r.tx}" value="${r.pct}" aria-label="% ${esc(r.txl)}">%</label><small class="mute">${esc(r.txl)}</small>` : `<small class="mute">ponto de partida</small>`}</span>
+          <span role="cell" class="num">${n(r.total)}</span><span role="cell" class="num ${r.feito == null ? "mute" : ""}">${r.feito == null ? "—" : n(r.feito)}</span>
+          <span role="cell" class="num">${n(r.mes)}</span><span role="cell" class="num">${n(r.sem)}</span><span role="cell" class="num pf-dia">${r.dia.toLocaleString("pt-BR")}</span></div>`).join("")}
+      </div>
+      <p class="mute pf-sub">"Feito" conta sozinho pelos clientes: cadastrados (pesquisa), contatados e fechados. As taxas são um chute inicial: ajuste quando tiver os seus números.${pl.id ? "" : " Mude o alvo ou uma taxa para salvar o plano."}</p></section>`;
+  };
+  const bindPlano = (root, ano) => {
+    const salvar = d => { const pl = planoDe(ano); return Store.put("plano", { ano, conta: "estudio", ...d, tx: { ...(pl?.tx || {}), ...(d.tx || {}) } }, pl?.id).catch(V.fail); };
+    const a = root.querySelector("#pfAlvo"); if (!a) return;
+    a.onchange = () => salvar({ alvo: Math.max(1, Math.round(+a.value || 1)) });
+    root.querySelectorAll("[data-tx]").forEach(i => i.onchange = () => salvar({ alvo: +a.value || 20, tx: { [i.dataset.tx]: Math.min(100, Math.max(1, Math.round(+i.value || 1))) } }));
+    root.querySelector("#pfAplica")?.addEventListener("click", async () => {
+      const rows = calcPlano(ano, planoDe(ano)), t = today() < ano + "-01-01" ? ano + "-01-01" : today();
+      const alvos = [["mes", refOf("mes", t), "mes"], ["semana", refOf("semana", t), "sem"]];
+      const TIT = { novos: "Negócios pesquisados", contatados: "Contatos feitos", fechados: "Clientes fechados" };
+      try {
+        for (const [per, ref, campo] of alvos) for (const r of rows.filter(x => x.auto)) {
+          const ex = Store.list("meta").find(m => m.periodo === per && m.ref === ref && (m.auto === r.auto || (r.auto === "novos" && /analisad|pesquisad/i.test(m.titulo || ""))));
+          const alvo = Math.max(1, r[campo]);
+          if (ex) await Store.put("meta", { alvo }, ex.id);
+          else await Store.put("meta", { titulo: TIT[r.auto], periodo: per, ref, area: "Agência", alvo, unidade: r.un, auto: r.auto, atual: 0, conta: "estudio" });
+        }
+        V.toast(`Metas de ${V.mName(V.mIdx(t.slice(0, 7))).toLowerCase()} e da semana de ${fdate(V.monday(t))} prontas pelo plano.`);
+      } catch (e) { V.fail(e); }
+    });
+  };
+
   V.views.metas = root => {
     const st = V.state; st.metaP = st.metaP && st.metaP !== "dia" ? st.metaP : "mes"; st.metaRef = st.metaRef || {};
     const p = st.metaP;
@@ -131,16 +187,19 @@
     const prev = all.filter(m => m.periodo === p && m.ref === shift(p, ref, -1));
     const done = ms.filter(m => autoVal(m) >= Math.max(1, +m.alvo || 1)).length;
     const areas = [...new Set(ms.map(m => m.area || "Pessoal"))];
+    const pfMostra = p === "ano" && ["tudo", "estudio"].includes(V.esp()) && +ref >= +today().slice(0, 4), fimAno = ref === today().slice(0, 4) && today().slice(5, 7) === "12";
     root.innerHTML = `<div class="head"><div><h1>Metas</h1><p class="sub">Do ano até o dia: o grande objetivo vira o que fazer hoje.</p></div>
       <div class="tools"><button class="pri" id="addMeta">${icon("plus")}Nova meta</button></div></div>
       <div class="tools" style="justify-content:space-between;margin-bottom:16px">
         ${chipsP}
         <div class="tools"><button class="ico sm" id="mPrev" aria-label="Anterior">${icon("left")}</button><strong style="min-width:11em;text-align:center">${esc(label(p, ref))}</strong><button class="ico sm" id="mNext" aria-label="Próximo">${icon("right")}</button>${isNow(p, ref) ? "" : `<button class="sm" id="mNow">Atual</button>`}</div>
       </div>
+      ${pfMostra ? (fimAno ? `<section class="card pf-card"><div class="sect"><h2>Plano do funil</h2><button type="button" class="pri sm" id="pfProx">Planejar ${+ref + 1}</button></div><p class="mute pf-sub">O ano está acabando: monte o plano do ano que vem.</p></section>` : planoHtml(ref)) : ""}
       ${ms.length ? `<div class="kpi" style="margin-bottom:16px"><small>Concluídas</small><b class="num">${done} de ${ms.length}</b><div class="bar ok" style="margin-top:6px"><i style="width:${done / ms.length * 100}%"></i></div></div>` : ""}
       <div class="grid g2">${areas.map(a => `<div class="card"><div class="sect"><h2>${esc(a)}</h2></div><div class="stagger">${ms.filter(m => (m.area || "Pessoal") === a).map(V.metaRow).join("")}</div></div>`).join("")}</div>
       ${!ms.length ? `<div class="card empty"><b>Nenhuma meta para ${esc(label(p, ref).toLowerCase())}.</b>${prev.length ? `<button class="pri" id="copyPrev" style="margin-top:12px">Repetir as ${prev.length} metas do período anterior</button>` : "Crie a primeira com “Nova meta”."}</div>` : ""}`;
     V.bindMetas(root);
+    if (pfMostra) { bindPlano(root, ref); root.querySelector("#pfProx")?.addEventListener("click", () => { st.metaRef.ano = String(+ref + 1); V.refresh(); }); }
     root.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { st.metaP = b.dataset.p; V.refresh(); });
     root.querySelector("#mPrev").onclick = () => { st.metaRef[p] = shift(p, ref, -1); V.refresh(); };
     root.querySelector("#mNext").onclick = () => { st.metaRef[p] = shift(p, ref, 1); V.refresh(); };

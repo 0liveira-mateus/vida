@@ -743,3 +743,25 @@ body.com-esp .esp{display:block}
 .esp select:focus-visible{outline:2px solid var(--acc2,#494fdf);outline-offset:3px}
 .esp select option{background:#0d0e12;color:var(--ink)}
 @media(hover:hover) and (pointer:fine){.esp select:hover{border-color:#ffffff3d}}
+
+/* plano do funil (Metas › Ano) */
+.pf-card{margin-bottom:16px;display:grid;gap:14px}
+.pf-sub{margin:0;font-size:13px}
+.pf-alvo{display:flex;align-items:center;gap:12px;flex-wrap:wrap;font-size:14px}
+.pf-alvo input{width:110px;min-height:44px;font:500 22px var(--mono,monospace);text-align:center}
+.pf-t{display:grid;gap:0}
+.pf-r{display:grid;grid-template-columns:1.3fr 1.6fr repeat(5,.7fr);gap:12px;align-items:center;padding:10px 0;border-top:1px solid var(--line)}
+.pf-h{border-top:0;padding-top:0;font:500 11px var(--mono,monospace);text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+.pf-r .num{font-family:var(--mono,monospace);font-size:15px}
+.pf-n{font-weight:500}
+.pf-dia{color:var(--ink);font-weight:600}
+.pf-tx{display:inline-flex;align-items:center;gap:4px;font-family:var(--mono,monospace);font-size:13px}
+.pf-tx input{width:64px;min-height:44px;text-align:center;font-family:var(--mono,monospace)}
+.pf-r small{display:block;font-size:12px;line-height:1.3}
+@media(max-width:900px){
+ .pf-h{display:none}
+ .pf-r{grid-template-columns:repeat(3,1fr);gap:6px 12px}
+ .pf-r>span:nth-child(1),.pf-r>span:nth-child(2){grid-column:1/-1}
+ .pf-r>span.num::before{display:block;font:500 10px var(--mono,monospace);text-transform:uppercase;letter-spacing:.06em;color:var(--mute)}
+ .pf-r>span:nth-child(3)::before{content:"No ano"}.pf-r>span:nth-child(4)::before{content:"Feito"}.pf-r>span:nth-child(5)::before{content:"Por mês"}.pf-r>span:nth-child(6)::before{content:"Por semana"}.pf-r>span:nth-child(7)::before{content:"Por dia útil"}
+}
