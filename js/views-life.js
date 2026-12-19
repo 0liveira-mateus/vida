@@ -168,6 +168,60 @@
     return n > 0 ? (c.hist[fim][i] - c.hist[ini][i]) / n : null;
   };
   const MON = { insc: 1000, views: 10e6, dias: 90 };
+  /** views em 90 dias: pelo histórico quando ele já cobre 90 dias; antes disso, estimativa pela soma das views
+      dos vídeos postados nos últimos 90 dias (o YouTube conta views de Shorts antigos também, então é um piso). */
+  const views90 = c => {
+    const h = c.hist || {}, ds = Object.keys(h).sort(), ult = ds[ds.length - 1];
+    if (ult && ds[0] <= V.addDays(ult, -MON.dias)) return { v90: h[ult][1] - valEm(h, V.addDays(ult, -MON.dias))[1], est: false };
+    const corte = V.addDays(ult || today(), -MON.dias), pel = (c.lista || []).filter(v => v.d >= corte).reduce((t, v) => t + v.v, 0);
+    const pelHist = ult && ds[0] ? h[ult][1] - h[ds[0]][1] : 0;
+    return { v90: Math.max(pel, pelHist), est: true };
+  };
+  /** views que um vídeo ganhou nos últimos n dias (pelo histórico h do vídeo) */
+  const ganhoVid = (v, n) => { const ds = Object.keys(v.h || {}).sort(); if (ds.length < 2) return null; const fim = ds[ds.length - 1], ini = ds.find(d => d >= V.addDays(fim, -n)) || ds[0]; return ini === fim ? null : v.h[fim] - v.h[ini]; };
+  const dur = s => s >= 3600 ? `${Math.floor(s / 3600)}h${V.pad(Math.floor(s % 3600 / 60))}` : `${Math.floor(s / 60)}:${V.pad(s % 60)}`;
+  V.canalModal = c => {
+    const n = x => Math.round(x).toLocaleString("pt-BR"), pct = x => (Math.round(x * 10) / 10).toLocaleString("pt-BR") + "%";
+    const L = c.lista || [], t = today(), h = c.hist || {}, ds = Object.keys(h).sort();
+    const curt = c.curtidas ?? L.reduce((a, v) => a + v.l, 0), com = c.comentarios ?? L.reduce((a, v) => a + v.c, 0), vl = L.reduce((a, v) => a + v.v, 0);
+    const media = L.length ? vl / L.length : 0, med = L.length ? [...L].map(v => v.v).sort((a, b) => a - b)[Math.floor(L.length / 2)] : 0;
+    const eng = vl ? (curt + com) / vl * 100 : 0, ult = L[0], semPostar = ult ? V.diff(ult.d, t) : null;
+    const p30 = L.filter(v => v.d > V.addDays(t, -30)).length, durM = L.length ? L.reduce((a, v) => a + v.s, 0) / L.length : 0;
+    const { v90, est } = views90(c), rv7 = ritmoCanal(c, 1, 7), ri7 = ritmoCanal(c, 0, 7);
+    // views ganhas por dia (últimos 30 dias do histórico)
+    const dias = []; for (let i = 1; i < ds.length; i++) if (ds[i] > V.addDays(t, -31)) dias.push([ds[i], Math.max(0, (h[ds[i]][1] - h[ds[i - 1]][1]) / Math.max(1, V.diff(ds[i - 1], ds[i])))]);
+    const mx = Math.max(1, ...dias.map(d => d[1]));
+    const graf = dias.length ? `<div class="yc-g" role="img" aria-label="Views ganhas por dia nos últimos ${dias.length} dias">${dias.map(([d, v]) => `<i style="--h:${Math.max(2, v / mx * 100)}%" title="${fdate(d)}: ${n(v)} views"></i>`).join("")}</div><div class="yc-gx mute"><span>${fdate(dias[0][0])}</span><span>maior dia: ${n(mx)}</span><span>${fdate(dias[dias.length - 1][0])}</span></div>`
+      : `<p class="mute">O gráfico de views por dia começa amanhã, depois da segunda atualização das 7h.</p>`;
+    const kpi = (v, l) => `<div><b class="num">${v}</b><small>${l}</small></div>`;
+    const yt = v => `https://www.youtube.com/shorts/${encodeURIComponent(v.id)}`;
+    const linha = v => { const g = ganhoVid(v, 7); return `<tr><td><a href="${yt(v)}" target="_blank" rel="noopener">${esc(v.t)}</a></td><td class="num">${fdate(v.d)}</td><td class="num">${n(v.v)}</td><td class="num">${g == null ? "–" : "+" + n(g)}</td><td class="num">${n(v.l)}</td><td class="num">${n(v.c)}</td><td class="num">${dur(v.s)}</td></tr>`; };
+    const top = [...L].sort((a, b) => b.v - a.v).slice(0, 5);
+    let dlg = document.querySelector("#dlg"); if (dlg) dlg.remove();
+    dlg = document.createElement("dialog"); dlg.id = "dlg"; dlg.className = "yc"; dlg.setAttribute("aria-labelledby", "dlgT");
+    dlg.innerHTML = `<div class="dh"><strong id="dlgT">${esc(c.nome || c.handle)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" id="dx">${V.icon("x")}</button></div>
+      <div class="yc-b">
+        <p class="mute yc-s"><a href="https://www.youtube.com/@${esc(c.handle)}" target="_blank" rel="noopener">@${esc(c.handle)}</a>${c.criado ? ` · canal criado em ${fdate(c.criado)} de ${c.criado.slice(0, 4)}` : ""} · atualizado em ${fdate(c.atualizado)}</p>
+        <div class="yt-k">${kpi(n(c.inscritos || 0), "inscritos")}${kpi(n(c.views || 0), "views no total")}${kpi(n(c.videos || 0), "vídeos")}${kpi(n(media), "views por vídeo (média)")}
+          ${kpi(n(med), "views por vídeo (mediana)")}${kpi(n(curt), "curtidas")}${kpi(n(com), "comentários")}${kpi(pct(eng), "engajamento")}</div>
+        <h3 class="yt-h">Ritmo</h3>
+        <div class="yt-k">${kpi(rv7 == null ? "–" : n(rv7), "views por dia (7 dias)")}${kpi(ri7 == null ? "–" : (Math.round(ri7 * 10) / 10).toLocaleString("pt-BR"), "inscritos por dia (7 dias)")}${kpi(p30, "vídeos nos últimos 30 dias")}${kpi(semPostar == null ? "–" : semPostar === 0 ? "hoje" : semPostar + (semPostar === 1 ? " dia" : " dias"), "desde o último vídeo")}</div>
+        <h3 class="yt-h">Views ganhas por dia</h3>${graf}
+        <h3 class="yt-h">Monetização</h3>
+        <div class="yc-m"><div class="yt-m"><span class="mute">Inscritos</span><b class="num">${n(c.inscritos || 0)} <small class="mute">de 1.000</small></b><div class="bar"><i style="width:${Math.min(100, (c.inscritos || 0) / MON.insc * 100)}%"></i></div></div>
+          <div class="yt-m"><span class="mute">Views em 90 dias${est ? " (estimativa)" : ""}</span><b class="num">${n(v90)} <small class="mute">de 10 mi</small></b><div class="bar"><i style="width:${Math.max(v90 ? 1 : 0, Math.min(100, v90 / MON.views * 100))}%"></i></div></div></div>
+        ${top.length ? `<h3 class="yt-h">Os 5 mais vistos</h3><ol class="yc-top">${top.map(v => `<li><a href="${yt(v)}" target="_blank" rel="noopener">${esc(v.t)}</a><b class="num">${n(v.v)}</b></li>`).join("")}</ol>` : ""}
+        ${L.length ? `<h3 class="yt-h">Todos os vídeos <small class="mute num">${L.length} · duração média ${dur(Math.round(durM))}</small></h3>
+        <div class="yc-t"><table><thead><tr><th>Vídeo</th><th>Postado</th><th>Views</th><th title="Views ganhas nos últimos 7 dias">7 dias</th><th>Curtidas</th><th>Coment.</th><th>Duração</th></tr></thead><tbody>${L.map(linha).join("")}</tbody></table></div>` : `<p class="mute">Nenhum vídeo postado ainda.</p>`}
+        <p class="mute yc-s">Dados públicos do YouTube, lidos todo dia às 7h. Retenção, tempo assistido, de onde vêm as views e quanto o canal rende só saem pelo YouTube Studio (ou pela API de Analytics, que pede login em cada canal).</p>
+      </div>`;
+    document.body.append(dlg);
+    const close = () => { dlg.close(); dlg.remove(); };
+    dlg.querySelector("#dx").onclick = close;
+    dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
+    dlg.addEventListener("click", e => { if (e.target === dlg) close(); });
+    dlg.showModal();
+  };
   const planoVidDe = ano => Store.list("planovid").find(x => x.ano === ano);
   const planoVidHtml = ano => {
     const pv = planoVidDe(ano) || {}, cur = +pv.curtos || 365, lon = +pv.longos || 0, canais = Store.list("canal").sort((a, b) => (b.inscritos || 0) - (a.inscritos || 0));
@@ -176,11 +230,11 @@
     const nCanais = Math.max(1, canais.length), atual = canais.length ? canais.reduce((m, c) => c.atualizado > m ? c.atualizado : m, "") : "";
     const linha = c => {
       const ri = ritmoCanal(c, 0), rv = ritmoCanal(c, 1), h = c.hist || {}, ds = Object.keys(h).sort(), ult = ds[ds.length - 1];
-      const base = valEm(h, V.addDays(ult || t, -MON.dias)) || (ds[0] && h[ds[0]]), v90 = ult && base ? h[ult][1] - base[1] : 0, desde = ds[0] && ds[0] > V.addDays(ult, -MON.dias) ? ds[0] : null;
-      const faltaI = Math.max(0, MON.insc - (c.inscritos || 0)), quando = faltaI === 0 ? "meta de inscritos batida" : ri > 0 ? `no ritmo atual, 1.000 inscritos em ${V.mName(V.mIdx(V.addDays(t, Math.ceil(faltaI / ri)).slice(0, 7))).toLowerCase()}` : ri === 0 ? "sem crescer de inscritos nos últimos dias" : "previsão depois de 2 dias de dados";
-      return `<li class="yt-c"><div class="yt-n"><b>${esc(c.nome || c.handle)}</b><a class="mute" href="https://www.youtube.com/@${esc(c.handle)}" target="_blank" rel="noopener">@${esc(c.handle)}</a></div>
+      const { v90, est } = views90(c);
+      const faltaI = Math.max(0, MON.insc - (c.inscritos || 0)), quando = faltaI === 0 ? "meta de inscritos batida" : ri > 0 ? `no ritmo atual, 1.000 inscritos em ${V.mName(V.mIdx(V.addDays(t, Math.ceil(faltaI / ri)).slice(0, 7))).toLowerCase()}` : ri === 0 ? "sem crescer de inscritos nos últimos dias" : "previsão a partir de amanhã, quando houver 2 dias de dados";
+      return `<li class="yt-c"><div class="yt-n"><button type="button" class="yt-ab" data-canal="${c.id}" aria-label="Ver métricas de ${esc(c.nome || c.handle)}"><b>${esc(c.nome || c.handle)}</b><span class="mute">${n(c.views || 0)} views no total · ${n(c.videos || 0)} vídeos</span><span class="yt-ver">Ver métricas ›</span></button></div>
         <div class="yt-m"><span class="mute">Inscritos</span><b class="num">${n(c.inscritos || 0)} <small class="mute">de 1.000</small></b><div class="bar"><i style="width:${Math.min(100, (c.inscritos || 0) / MON.insc * 100)}%"></i></div></div>
-        <div class="yt-m"><span class="mute">Views em 90 dias${desde ? ` (desde ${fdate(desde)})` : ""}</span><b class="num">${n(v90)} <small class="mute">de 10 mi</small></b><div class="bar"><i style="width:${Math.max(v90 ? 1 : 0, Math.min(100, v90 / MON.views * 100))}%"></i></div></div>
+        <div class="yt-m"><span class="mute">Views em 90 dias${est ? " (estimativa)" : ""}</span><b class="num">${n(v90)} <small class="mute">de 10 mi</small></b><div class="bar"><i style="width:${Math.max(v90 ? 1 : 0, Math.min(100, v90 / MON.views * 100))}%"></i></div></div>
         <p class="mute yt-q">${quando}${rv != null ? ` · ${n(rv)} views/dia (precisa de ~111 mil/dia)` : ""}</p></li>`;
     };
     return `<section class="card pf-card"><div class="sect"><h2>Plano dos vídeos · ${esc(ano)}</h2>${pv.id ? `<button type="button" class="sm" id="pvAplica">Aplicar nas metas de cada mês</button>` : ""}</div>
@@ -189,9 +243,10 @@
       <h3 class="yt-h">Caminho até monetizar</h3>
       <p class="mute pf-sub">O YouTube paga anúncio no canal com 1.000 inscritos e 10 milhões de views de Shorts em 90 dias (ou 4.000 horas de vídeo longo em 12 meses). Cada canal conta sozinho.</p>
       ${canais.length ? `<ul class="yt-l">${canais.map(linha).join("")}</ul>` : `<p class="mute">Os canais aparecem aqui depois da primeira atualização do n8n.</p>`}
-      <p class="mute pf-sub">${atual ? `Números do YouTube atualizados em ${fdate(atual)}, todo dia às 7h pelo n8n (se o PC estiver ligado).` : ""} "Já postados" e a previsão usam o histórico diário dos canais, então ficam mais certos com o passar dos dias.</p></section>`;
+      <p class="mute pf-sub">${atual ? `Números do YouTube atualizados em ${fdate(atual)}, todo dia às 7h pelo n8n (se o PC estiver ligado).` : ""} "Já postados" e a previsão usam o histórico diário dos canais, então ficam mais certos com o passar dos dias. Toque no nome do canal pra ver todas as métricas.</p></section>`;
   };
   const bindPlanoVid = (root, ano) => {
+    root.querySelectorAll("[data-canal]").forEach(b => b.onclick = () => { const c = Store.list("canal").find(x => x.id === b.dataset.canal); if (c) V.canalModal(c); });
     const c = root.querySelector("#pvCur"), l = root.querySelector("#pvLon"); if (!c) return;
     const salvar = () => { const pv = planoVidDe(ano); Store.put("planovid", { ano, conta: "ia", curtos: Math.max(0, Math.round(+c.value || 0)), longos: Math.max(0, Math.round(+l.value || 0)) }, pv?.id).catch(V.fail); };
     c.onchange = salvar; l.onchange = salvar;
