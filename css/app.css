@@ -187,6 +187,22 @@ button.cat{grid-template-columns:minmax(0,1fr);justify-content:stretch}
 .seg i{border-radius:4px;min-width:3px;transform-origin:left;animation:segin .6s var(--ease) both}
 .seg i:first-child{border-radius:9999px 4px 4px 9999px}.seg i:last-child{border-radius:4px 9999px 9999px 4px}.seg i:only-child{border-radius:9999px}
 @keyframes segin{from{transform:scaleX(0);opacity:0}}
+/* contas do mês, versão enxuta */
+.compacta .row.conta{min-height:52px;padding:6px 6px;gap:2px 10px;grid-template-columns:auto auto minmax(0,1fr) auto}
+.compacta .dot{width:30px;height:30px;border-radius:9px}.compacta .dot svg{width:16px;height:16px}
+.compacta .cinfo{min-width:0}
+.compacta .cinfo .t{display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-width:100%}
+.compacta .cinfo small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:12px}
+.compacta .r{display:flex;align-items:center;gap:10px}
+.compacta .cval{display:grid;justify-items:end;gap:2px}.compacta .cval .chip{font-size:11px;padding:1px 7px}
+.compacta .cact{display:flex;gap:6px;align-items:center}
+.cmore{width:100%;margin-top:8px;display:flex;justify-content:space-between;align-items:center;background:var(--bg);border:0;border-radius:12px;min-height:44px;padding:0 14px;font-weight:600;color:var(--ink);cursor:pointer}
+.cmore span{display:inline-flex;align-items:center;gap:4px;color:var(--mute);font-weight:500}.cmore svg{width:16px;height:16px}
+@media (max-width:700px){
+ .compacta .row.conta{grid-template-columns:auto auto minmax(0,1fr)}
+ .compacta .row.conta>.r{grid-column:2/-1;display:flex;justify-content:space-between;flex-wrap:nowrap}
+ .compacta .cval{display:flex;align-items:center;gap:8px}
+}
 /* filtro da fatura */
 .fatf{display:grid;gap:8px;margin:0 0 10px}
 .fatf .search,.fatf .search input{width:100%;max-width:none}
@@ -359,3 +375,4 @@ button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate
 .linkb{background:none;border:0;padding:0;min-height:0;color:var(--acc);font-weight:600;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
 @media(max-width:700px){.fhead{grid-template-columns:auto minmax(0,1fr)}.fhead .tools{grid-column:1/-1}.fthumb{width:52px;height:52px}}
 @media(prefers-reduced-motion:reduce){.fpane{animation:none}}
+.chev{display:inline-flex;transition:transform .2s var(--ease);transform:rotate(90deg)}.chev.up{transform:rotate(-90deg)}

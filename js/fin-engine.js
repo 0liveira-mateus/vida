@@ -95,10 +95,17 @@ var FinEngine = (function () {
       });
       return out.sort(function (a, b) { return (a.pago - b.pago) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0); });
     }
-    /** parcelamentos e dívidas em aberto, a partir do mês atual */
+    /** parcelamentos e dívidas em aberto. Parcela paga = já paga antes de controlar (pg0) ou fatura/conta daquele mês
+        marcada como paga. O mês passar não quita nada. (hojeIdx fica só por compatibilidade.) */
     function dividas(hojeIdx) {
+      var cache = {};
+      var pagoEm = function (l, c, m) {
+        if (!c) return (l.pagos || []).indexOf(mYm(m)) >= 0;
+        var k = c.id + ":" + m; if (!(k in cache)) cache[k] = r2(fatura(c, m)) > 0 && aberto(c, m) <= 0.004; return cache[k];
+      };
       return lancs.filter(function (l) { return l.tipo === "gasto" && !l.fixo && Math.max(1, +l.parcelas || 1) > 1; }).map(function (l) {
-        var n = +l.parcelas, b = base(l), pagas = Math.max(+l.pg0 || 0, Math.min(n, hojeIdx - b));
+        var n = +l.parcelas, b = base(l), c = cardOf(l), p0 = +l.pg0 || 0, pagas = 0;
+        for (var k = 0; k < n; k++) if (k < p0 || pagoEm(l, c, b + k)) pagas++;
         return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: (n - pagas) * l.valor / n, parcela: l.valor / n, ultima: b + n - 1 };
       }).filter(function (d) { return d.pagas < d.n; }).sort(function (a, b) { return a.ultima - b.ultima; });
     }
