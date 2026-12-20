@@ -91,6 +91,17 @@ window.Store = (() => {
       } else saveLocal();
       return old;
     },
+    /** Fábrica: link temporário (1 h) pra assistir um vídeo da pasta privada "fabrica". No modo local, o próprio caminho. */
+    async arquivoUrl(caminho) {
+      if (!cloud) return caminho;
+      const { data, error } = await sb.storage.from("fabrica").createSignedUrl(caminho, 3600);
+      if (error) throw error; return data.signedUrl;
+    },
+    async arquivoApagar(caminho) {
+      if (!cloud) return;
+      const { error } = await sb.storage.from("fabrica").remove([caminho]);
+      if (error) throw error;
+    },
     exportJSON() {
       return JSON.stringify([...recs.values()].map(r => ({ id: r.id, tipo: r.tipo, dados: r.dados, criado: r.criado })), null, 1);
     },

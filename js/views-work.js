@@ -278,6 +278,49 @@
     onDelete: x.id ? () => V.remove(x.id, "Vídeo") : null
   });
 
+  /* Fábrica: o vídeo (ou o roteiro) chega com revisao "pendente". O Mateus assiste aqui, aprova ou pede ajuste.
+     "aprovado" quer dizer pronto, não publicado: publicar continua sendo confirmado por lote, à parte.
+     A fábrica lê "refazer" + pedido pelo n8n e manda a versão nova, que volta como "pendente". */
+  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Aprovado", "ok"], refazer: ["Ajustando", "warn"] };
+  const revChip = v => v.revisao && REV[v.revisao] ? `<div><span class="chip ${REV[v.revisao][1]}">${REV[v.revisao][0]}</span></div>` : "";
+  V.revisaoHTML = all => {
+    const fila = all.filter(v => v.revisao === "pendente").sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
+    if (!fila.length) return "";
+    return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Para revisar <small class="mute num">${fila.length}</small></h2>
+      <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovar não publica: só marca como pronto.</p>
+      <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
+        ${v.arquivo ? `<div class="rev-player"><button type="button" class="rev-play" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${icon("video")}<span>Assistir</span></button></div>` : ""}
+        <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
+        ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
+        <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button></div>
+        <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
+      </article>`).join("")}</div></section>`;
+  };
+  V.revisaoBind = root => {
+    const hist = (v, a, txt) => [...(v.hist || []), { d: new Date().toISOString(), a, ...(txt ? { txt } : {}) }];
+    root.querySelectorAll("[data-play]").forEach(b => b.onclick = async () => {
+      const v = Store.get(b.dataset.play), box = b.parentElement;
+      b.disabled = true;
+      try {
+        const url = await Store.arquivoUrl(v.arquivo);
+        box.innerHTML = `<video src="${esc(url)}" controls playsinline preload="metadata" autoplay></video>`;
+      } catch (e) { b.disabled = false; V.fail(e); }
+    });
+    root.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => {
+      const v = Store.get(b.dataset.ok);
+      Store.put("video", { revisao: "aprovado", pedido: "", hist: hist(v, "aprovado"), ...(v.etapa === "Roteiro" ? { etapa: "Material" } : {}) }, v.id)
+        .then(() => V.toast(`“${v.titulo}” aprovado.`)).catch(V.fail);
+    });
+    root.querySelectorAll("[data-aj]").forEach(b => b.onclick = () => { const f = root.querySelector(`[data-form="${b.dataset.aj}"]`); f.classList.remove("hide"); f.querySelector("textarea").focus(); });
+    root.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => root.querySelector(`[data-form="${b.dataset.cancel}"]`).classList.add("hide"));
+    root.querySelectorAll("[data-form]").forEach(f => f.onsubmit = e => {
+      e.preventDefault();
+      const v = Store.get(f.dataset.form), txt = f.pedido.value.trim(); if (!txt) return;
+      Store.put("video", { revisao: "refazer", pedido: txt, hist: hist(v, "refazer", txt) }, v.id)
+        .then(() => V.toast("Pedido enviado. A fábrica refaz e manda de novo.")).catch(V.fail);
+    });
+  };
+
   V.views.videos = root => {
     const st = V.state, all = V.noEsp(Store.list("video"));
     const canais = [...new Set(all.map(v => v.canal).filter(Boolean))];
@@ -290,9 +333,9 @@
     if (!all.length) body.innerHTML = `<div class="card empty"><b>Nenhum vídeo ainda.</b>Anote as ideias aqui e mova pelas etapas até publicar.</div>`;
     else {
       const k = V.kanban({ stages: ETAPAS_VID, items: its, key: "etapa", onOpen: V.editVideo,
-        card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
+        card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${revChip(v)}${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
         onMove: (v, e) => Store.put("video", { etapa: e }, v.id).then(() => V.toast(`“${v.titulo}” → ${e}`)).catch(V.fail) });
-      body.innerHTML = k.html; k.bind(body);
+      body.innerHTML = V.revisaoHTML(all) + k.html; k.bind(body); V.revisaoBind(body);
     }
     root.querySelector("#addVid").onclick = () => V.editVideo({ canal: st.canal || "" });
     root.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.canal = b.dataset.c; V.refresh(); });

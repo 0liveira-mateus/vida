@@ -803,3 +803,23 @@ dialog.yc{width:min(860px,calc(100% - 24px))}
 .yc-t td{text-align:right;padding:8px 6px;border-bottom:1px solid var(--line);white-space:nowrap}
 .yc-t th:first-child,.yc-t td:first-child{text-align:left;white-space:normal;min-width:200px}
 @media(max-width:600px){.yc-m{grid-template-columns:1fr}dialog.yc{width:100%}}
+/* Fábrica: fila de revisão na tela de Vídeos */
+.rev{margin-bottom:24px}
+.rev h2 small{font:500 13px "Geist Mono",monospace;margin-left:6px}
+.rev-sub{margin:0 0 16px;font-size:14px}
+.rev-lista{display:grid;gap:16px;grid-template-columns:repeat(auto-fill,minmax(min(100%,520px),1fr))}
+.rev-it{display:grid;grid-template-columns:minmax(0,200px) minmax(0,1fr);gap:16px;border-top:1px solid var(--line);padding-top:16px;align-items:start}
+.rev-it:not(:has(.rev-player)){grid-template-columns:1fr}
+.rev-player{aspect-ratio:9/16;border-radius:16px;overflow:hidden;background:#000;display:grid}
+.rev-player video{width:100%;height:100%;object-fit:contain;background:#000}
+.rev-play{display:grid;place-content:center;justify-items:center;gap:8px;border:0;border-radius:0;background:color-mix(in srgb,var(--acc) 14%,#000);color:#fff;font-weight:600;min-height:44px}
+.rev-play svg{width:40px;height:40px}
+.rev-info{display:grid;gap:10px;min-width:0}
+.rev-info .t{font-weight:600;font-size:17px;overflow-wrap:anywhere}
+.rev-info details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center}
+.rev-rot{white-space:pre-wrap;font-size:15px;line-height:1.55;margin:0;color:var(--mute)}
+.rev-acoes{display:flex;gap:8px;flex-wrap:wrap}
+.rev-acoes button{min-height:44px}
+.rev-form{display:grid;gap:10px}
+.rev-form textarea{min-height:96px;padding:12px 14px}
+@media(max-width:600px){.rev-it{grid-template-columns:1fr}.rev-player{max-width:240px;width:100%;justify-self:center}}
