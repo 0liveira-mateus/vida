@@ -130,7 +130,7 @@
   }
 
   V.views.rotina = root => {
-    const t = today(); st.rotD = st.rotD || t; st.rotV = st.rotV || "semana";
+    const t = today(); st.rotD = st.rotD || t; st.rotV = st.rotV || (matchMedia("(max-width:700px)").matches ? "dia" : "semana");
     const d = st.rotD, bs = blocosDo(d), hs = habitosDo(d), p = placar(), nowM = new Date().getHours() * 60 + new Date().getMinutes();
     const temAlgo = Store.list("bloco").length || Store.list("habito").length;
     const feitos = bs.filter(b => b.feitos && b.feitos[d]).length + hs.filter(h => hFeito(h, d)).length, tot = bs.length + hs.length;

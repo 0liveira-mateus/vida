@@ -246,7 +246,7 @@
     root.innerHTML = `<div class="head"><div><h1>Entregas e cronograma</h1><p class="sub">Entrega é um trabalho com prazo que você faz para um cliente (site, vídeo, automação). Aqui aparecem os prazos delas, os vídeos agendados e os dias de falar com cada cliente.</p></div>
       <div class="tools"><button class="pri" id="addEnt">${icon("plus")}Nova entrega</button></div></div>
       <div class="card" style="margin-bottom:16px"><div class="sect"><h2>Próximas duas semanas</h2><span class="tools"><button class="ico sm" id="cPrev" aria-label="Semana anterior">${icon("left")}</button><button class="sm" id="cHoje">Hoje</button><button class="ico sm" id="cNext" aria-label="Próxima semana">${icon("right")}</button></span></div>
-      <div class="cal">${days.map(d => { const es = ev.filter(x => x.d === d); return `<div class="day ${d === t0 ? "on" : ""} ${d < t0 ? "past" : ""}"><small>${esc(V.parse(d).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""))} <b>${V.parse(d).getDate()}</b></small>${es.slice(0, 3).map((x, j) => `<button type="button" class="ev ${x.done ? "done" : ""}" style="--c:${x.c}" data-ev="${ev.indexOf(x)}" title="${esc(x.k + ": " + x.t)}">${esc(x.t)}</button>`).join("")}${es.length > 3 ? `<small class="mute">+${es.length - 3}</small>` : ""}</div>`; }).join("")}</div>
+      <div class="cal">${days.map(d => { const es = ev.filter(x => x.d === d); return `<div class="day ${d === t0 ? "on" : ""} ${d < t0 ? "past" : ""}"><small>${esc(V.parse(d).toLocaleDateString("pt-BR", { weekday: "short" }).replace(".", ""))} <b>${V.parse(d).getDate()}</b></small>${es.slice(0, 3).map((x, j) => `<button type="button" class="ev ${x.done ? "done" : ""}" style="--c:${x.c}" data-ev="${ev.indexOf(x)}" title="${esc(x.k + ": " + x.t)}">${esc(x.t)}</button>`).join("")}${es.length > 3 ? `<button type="button" class="ev mais" data-dia="${d}">+${es.length - 3} no dia</button>` : ""}</div>`; }).join("")}</div>
       <div class="legend"><span><i style="background:var(--acc)"></i>Entrega</span><span><i style="background:var(--warn)"></i>Vídeo</span><span><i style="background:var(--teal)"></i>Retorno de cliente</span></div></div>
       <div class="grid">${group("Atrasadas", late)}${group("Nos próximos 7 dias", week)}${group("Mais pra frente", later)}
       ${done.length ? `<details class="card"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Entregues (${done.length})</summary><div class="list">${done.map(row).join("")}</div></details>` : ""}
@@ -256,6 +256,10 @@
     root.querySelector("#cNext").onclick = () => { st.calStart = V.addDays(st.calStart, 7); V.refresh(); };
     root.querySelector("#cHoje").onclick = () => { st.calStart = V.monday(t0); V.refresh(); };
     root.querySelectorAll("[data-ev]").forEach(b => b.onclick = () => ev[+b.dataset.ev].open());
+    root.querySelectorAll("[data-dia]").forEach(b => b.onclick = () => {
+      const d = b.dataset.dia, es = ev.filter(x => x.d === d);
+      V.acoes({ titulo: V.parse(d).toLocaleDateString("pt-BR", { weekday: "long", day: "numeric", month: "long" }), sub: `${es.length} no dia`, itens: es.map(x => ({ l: x.t, sub: x.k, fn: () => x.open() })) });
+    });
     root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => V.editEntrega(Store.get(b.dataset.open)));
     root.querySelectorAll("[data-tick]").forEach(b => b.onclick = () => { const e = Store.get(b.dataset.tick); const s = e.status === "Entregue" ? "Em andamento" : "Entregue"; Store.put("entrega", { status: s, ...(s === "Entregue" ? { entregue: today() } : {}) }, e.id).then(() => V.toast(s === "Entregue" ? "Entregue. Boa!" : "Voltou para em andamento.")).catch(V.fail); });
   };
@@ -405,10 +409,29 @@
       box.replaceChildren(el);
       if (tocar) el.play().catch(() => {});
     };
+    /* celular: o vídeo abre numa tela própria (modal), com Aprovar e Pedir ajuste embaixo */
+    const celular = () => matchMedia("(max-width:600px)").matches;
+    const telaVideo = (v, url) => {
+      let d = document.getElementById("dlgVid"); if (d) d.remove();
+      d = document.createElement("dialog"); d.id = "dlgVid"; d.className = "vidm"; d.setAttribute("aria-labelledby", "vidT");
+      d.innerHTML = `<div class="dh"><strong id="vidT">${esc(v.titulo)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${icon("x")}</button></div>
+        <video controls playsinline preload="auto"></video>
+        <div class="rev-acoes vidm-a"><button type="button" class="pri" data-mok>${icon("check")}Aprovar</button><button type="button" class="ghost" data-maj>Pedir ajuste</button></div>`;
+      const el = d.querySelector("video"); el.src = url; const pv = capaDe(v); if (pv) el.poster = pv;
+      el.onerror = () => V.fail(new Error("Não consegui carregar o vídeo. Tente de novo."));
+      document.body.append(d);
+      const fechar = () => { el.pause(); d.close(); d.remove(); };
+      d.querySelector("[data-x]").onclick = fechar;
+      d.addEventListener("cancel", e => { e.preventDefault(); fechar(); });
+      d.querySelector("[data-mok]").onclick = () => { fechar(); root.querySelector(`[data-ok="${v.id}"]`)?.click(); };
+      d.querySelector("[data-maj]").onclick = () => { fechar(); root.querySelector(`[data-aj="${v.id}"]`)?.click(); };
+      d.showModal(); el.play().catch(() => {});
+    };
     root.querySelectorAll("[data-play]").forEach(b => {
       const v = Store.get(b.dataset.play); if (!v || !v.arquivo) return;
       if (!fresca(v)) buscar(v).catch(() => {});
       b.onclick = async () => {
+        if (celular()) { b.disabled = true; try { telaVideo(v, fresca(v) || await buscar(v)); } catch (e) { V.fail(e); } b.disabled = false; return; }
         const box = b.parentElement, pronta = fresca(v);
         if (pronta) return abrir(box, v.id, pronta, true);
         b.disabled = true;
@@ -420,7 +443,13 @@
       Store.put("video", { revisao: "aprovado", pedido: "", hist: hist(v, "aprovado"), ...(v.etapa === "Roteiro" ? { etapa: "Material" } : {}) }, v.id)
         .then(() => V.toast(`“${v.titulo}” aprovado.`)).catch(V.fail);
     });
-    root.querySelectorAll("[data-aj]").forEach(b => b.onclick = () => { const f = root.querySelector(`[data-form="${b.dataset.aj}"]`); f.classList.remove("hide"); f.querySelector("textarea").focus(); });
+    root.querySelectorAll("[data-aj]").forEach(b => b.onclick = () => {
+      const f = root.querySelector(`[data-form="${b.dataset.aj}"]`);
+      if (celular()) return V.form({ title: "O que mudar", saveLabel: "Mandar pra refazer",
+        fields: [{ k: "pedido", l: Store.get(b.dataset.aj)?.titulo || "Vídeo", t: "textarea", req: true, full: true, ph: "Ex.: música mais baixa, trocar a cena do começo…" }],
+        onSave: o => { f.pedido.value = o.pedido; f.requestSubmit(); } });
+      f.classList.remove("hide"); f.querySelector("textarea").focus();
+    });
     root.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => root.querySelector(`[data-form="${b.dataset.cancel}"]`).classList.add("hide"));
     root.querySelectorAll("[data-form]").forEach(f => f.onsubmit = e => {
       e.preventDefault();

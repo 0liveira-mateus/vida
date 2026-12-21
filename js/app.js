@@ -4,6 +4,21 @@
   const SHORT = { hoje: "Hoje", rotina: "Rotina", clientes: "Clientes", entregas: "Entregas", videos: "Vídeos", metas: "Metas", financas: "Grana", notas: "Notas", metricas: "Métricas" };
   const QUICK = { rotina: () => V.editBloco(), hoje: () => V.editMeta({ periodo: "mes", ref: V.today().slice(0, 7) }), clientes: () => V.editCliente(), cliente: () => V.editCliente(), entregas: () => V.editEntrega(), videos: () => V.editVideo(), metas: () => V.editMeta(), financas: () => V.editLanc(), notas: () => V.editNota(), metricas: () => V.editSite() };
 
+  /* Celular: 4 abas fixas + "Mais" (folha de baixo com o resto). Com 9 abas a barra passava da tela e o iPhone afastava o zoom. */
+  const TAB = ["hoje", "rotina", "videos", "financas"];
+  const MAIS_IC = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>`;
+  function abrirMais() {
+    let d = document.getElementById("dlgMais");
+    if (!d) { d = document.createElement("dialog"); d.id = "dlgMais"; d.className = "mais"; d.setAttribute("aria-labelledby", "maisT"); document.body.append(d); }
+    const atual = V.route();
+    d.innerHTML = `<div class="dh"><strong id="maisT">Seções</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-fechar>${icon("x")}</button></div>
+      <nav class="mais-g" aria-label="Todas as seções">${V.nav.map(([k, l, ic]) => `<a href="#${k}" ${k === atual ? `aria-current="page"` : ""}>${icon(ic)}<span>${esc(SHORT[k] || l)}</span></a>`).join("")}</nav>`;
+    d.querySelector("[data-fechar]").onclick = () => d.close();
+    d.querySelectorAll("a").forEach(a => a.onclick = () => d.close());
+    d.onclick = e => { if (e.target === d) d.close(); };
+    d.showModal();
+  }
+
   function shell() {
     document.body.innerHTML = `<a class="sr" href="#view">Pular para o conteúdo</a>
     <div class="app entra">
@@ -17,8 +32,11 @@
       </header>
       <main class="main" id="view" tabindex="-1"></main>
     </div>
-    <nav class="tabbar" aria-label="Seções">${V.nav.map(([k, , ic]) => `<a href="#${k}" data-nav="${k}">${icon(ic)}${esc(SHORT[k])}</a>`).join("")}</nav>
+    <nav class="tabbar" aria-label="Seções">${V.nav.filter(([k]) => TAB.includes(k)).map(([k, , ic]) => `<a href="#${k}" data-nav="${k}">${icon(ic)}${esc(SHORT[k])}</a>`).join("")}<button type="button" class="tab-mais" id="tabMais" aria-haspopup="dialog">${MAIS_IC}Mais</button></nav>
     <button class="fab" id="fab" aria-label="Adicionar">${icon("plus")}</button>`;
+    V.$("#tabMais").onclick = abrirMais;
+    const marcaMais = () => V.$("#tabMais")?.classList.toggle("on", !TAB.includes(V.route()));
+    addEventListener("hashchange", marcaMais); marcaMais();
     V.$("#mode").textContent = Store.cloud ? `Nuvem · ${Store.email}` : "Modo local: só neste navegador";
     V.$("#esp").value = V.esp();
     V.$("#esp").onchange = e => V.setEsp(e.target.value);

@@ -58,6 +58,21 @@ window.V = (() => {
     try { const old = await Store.del(id); if (old) V.toast(`${label || "Registro"} excluído.`, () => Store.put(old.tipo, old.dados, old.id).catch(V.fail)); } catch (e) { V.fail(e); }
   };
 
+  /** Folha de opções: lista de ações num modal (no celular sobe de baixo). itens: [{l, sub, ic, fn, perigo}] */
+  V.acoes = ({ titulo, sub, itens }) => {
+    let d = $("#dlgAc"); if (d) d.remove();
+    d = document.createElement("dialog"); d.id = "dlgAc"; d.className = "acoes"; d.setAttribute("aria-labelledby", "acT");
+    d.innerHTML = `<div class="dh"><div style="min-width:0"><strong id="acT">${esc(titulo)}</strong>${sub ? `<small class="mute" style="display:block;font-size:13px">${esc(sub)}</small>` : ""}</div><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${V.icon("x")}</button></div>
+      <div class="ac-l">${itens.map((it, i) => `<button type="button" class="ac-i ${it.perigo ? "perigo" : ""}" data-i="${i}">${it.ic ? V.icon(it.ic) : ""}<span><b>${esc(it.l)}</b>${it.sub ? `<small>${esc(it.sub)}</small>` : ""}</span></button>`).join("")}</div>`;
+    document.body.append(d);
+    const fechar = () => { d.close(); d.remove(); };
+    d.querySelector("[data-x]").onclick = fechar;
+    d.onclick = e => { if (e.target === d) fechar(); };
+    d.addEventListener("cancel", e => { e.preventDefault(); fechar(); });
+    d.querySelectorAll("[data-i]").forEach(b => b.onclick = () => { fechar(); itens[+b.dataset.i].fn?.(); });
+    d.showModal();
+  };
+
   /* formulário genérico em diálogo */
   const moneyMask = el => el.addEventListener("input", () => {
     const n = (parseInt(el.value.replace(/\D/g, "").slice(0, 11)) || 0) / 100;
