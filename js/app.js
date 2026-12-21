@@ -150,6 +150,7 @@
           <div class="l3-or"><span>primeira vez?</span></div>
           <button type="button" id="lsu" class="l3-alt">Criar minha conta</button>
           <p class="l3-safe"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v5c0 4.5-3 8.2-7 10-4-1.8-7-5.5-7-10V6z"/><path d="M9 12l2 2 4-4"/></svg>Protegido: só você vê os seus dados.</p>
+          <p class="l3-legal"><a href="privacidade.html">Política de privacidade</a> · <a href="termos.html">Termos de uso</a></p>
         </form></div>
       </div></main>`;
     let fx = null;
