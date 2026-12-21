@@ -1005,3 +1005,18 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 @media(max-width:600px){dialog[open]{animation:dlgF .2s ease-out}}
 @keyframes dlgF{from{opacity:0}}
 #dlgPP .ac-i small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+/* postagem no YouTube: etapas de cada vídeo */
+.pp-passos{list-style:none;display:flex;flex-wrap:wrap;gap:6px 14px;margin:10px 0 6px;padding:0;font:500 11px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.pp-passos li{display:flex;align-items:center;gap:6px}
+.pp-passos li::before{content:"";width:8px;height:8px;border-radius:50%;border:1px solid currentColor}
+.pp-passos li.ok{color:var(--ink)}.pp-passos li.ok::before{background:var(--ink);border-color:var(--ink)}
+.pp-passos li.agora{color:var(--acc)}.pp-passos li.agora::before{background:var(--acc);border-color:var(--acc)}
+.pp-passos li.erro{color:var(--late)}.pp-passos li.erro::before{background:var(--late);border-color:var(--late)}
+.pp-it[data-est="postando"] .pp-passos li.agora::before{animation:ppPulso 1.2s ease-in-out infinite}
+@keyframes ppPulso{50%{opacity:.35;transform:scale(.8)}}
+@media(prefers-reduced-motion:reduce){.pp-it .pp-passos li::before{animation:none}}
+.pp-sub{margin:0;font-size:14px;color:var(--mute)}.pp-sub.late{color:var(--late)}
+.pp-h{margin:22px 0 4px;font:500 11px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.06em;text-transform:uppercase;color:var(--mute)}
+.pp-feitos li{display:flex;align-items:center;justify-content:space-between;gap:12px}
+.pp-feitos li>a{min-width:0;flex:1}
+.ppy .pp-it{grid-template-columns:1fr}

@@ -312,15 +312,36 @@
      Regra: 1º do dia no canal sai na hora; o 2º ele agenda pras 19h. */
   const postadosHoje = (all, canal) => all.filter(v => v.canal === canal && v.youtube && (v.youtube.publicaEm || v.youtube.em || "").slice(0, 10) === today()).length;
   const descYT = v => v.descricaoYT || [v.descricao || v.titulo, (String(v.notas || "").match(/(Fontes?:[\s\S]*)$/i) || [])[1]?.trim(), "#shorts"].filter(Boolean).join("\n\n");
+  /* Postagem no YouTube (21/12): o PC posta sozinho pelo YouTube Studio em até 10 min depois do Aprovar.
+     O andamento vem no registro "fabrica" (campo postagem: { id: { estado: postando|ok|falhou, quando, msg, em } }). */
+  const hm = d => new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+  const ymd = x => new Date(x.getTime() - x.getTimezoneOffset() * 60e3).toISOString().slice(0, 10);
+  const quandoTxt = d => { if (!d) return "agora"; const x = new Date(d), k = ymd(x); const dia = k === today() ? "hoje" : k === ymd(new Date(Date.now() + 864e5)) ? "amanhã" : fdate(k); return `${dia} às ${hm(x)}`; };
   V.postarHTML = all => {
-    const L = all.filter(v => v.revisao === "aprovado" && !v.youtube);
-    if (!L.length) return "";
-    return `<section class="card rev" aria-labelledby="ppT"><h2 id="ppT">Prontos pra postar <small class="mute num">${L.length}</small></h2>
-      <p class="mute rev-sub">Aprovados. Toque em Postar no YouTube pelo celular: o título e a descrição já vêm prontos pra colar.</p>
-      <div class="rev-lista">${L.map(v => { const n = postadosHoje(all, v.canal);
-        return `<article class="rev-it pp-it"><div class="rev-info"><div class="t">${esc(v.titulo)}</div>
-        <small class="mute">${esc([v.canal, v.final ? (n === 0 ? "1º de hoje: posta já" : n === 1 ? "2º de hoje: agende pras 19h" : "dia cheio: agende pra amanhã") : "o PC está preparando o vídeo (até 10 min)"].filter(Boolean).join(" · "))}</small>
-        <div class="rev-acoes"><button type="button" class="pri" data-pp="${v.id}" ${v.final ? "" : "disabled"}>${icon("video")}Postar no YouTube</button></div></div></article>`; }).join("")}</div></section>`;
+    const P = (Store.list("fabrica")[0] || {}).postagem || {};
+    const fila = all.filter(v => v.revisao === "aprovado" && !v.youtube);
+    const hoje = today(), agora = Date.now();
+    const recentes = all.filter(v => v.youtube && ((v.youtube.em || "").slice(0, 10) === hoje || (v.youtube.publicaEm && new Date(v.youtube.publicaEm).getTime() > agora)))
+      .sort((a, b) => String(a.youtube.publicaEm || a.youtube.em).localeCompare(String(b.youtube.publicaEm || b.youtube.em)));
+    if (!fila.length && !recentes.length) return "";
+    const usados = {};   // previsão igual à do PC: 1º do dia no canal sai na hora, 2º às 19h, depois amanhã 7h
+    const previsto = v => { const c = v.canal || ""; usados[c] = usados[c] ?? postadosHoje(all, c); const n = usados[c]++; return n === 0 ? "sai na hora" : n === 1 && new Date().getHours() < 18 ? "agenda pra hoje às 19:00" : "agenda pro próximo horário livre (7h ou 19h)"; };
+    const passo = (on, l) => `<li class="${on}">${l}</li>`;
+    const linha = v => {
+      const a = P[v.id] || {}, est = a.estado === "postando" ? "postando" : a.estado === "falhou" ? "falhou" : "fila";
+      const etapas = `<ol class="pp-passos" aria-label="Etapas">${passo("ok", "Aprovado")}${passo(est === "fila" ? "agora" : "ok", "Na fila")}${passo(est === "postando" ? "agora" : est === "falhou" ? "erro" : "", "Postando")}${passo("", "No ar")}</ol>`;
+      const sub = est === "postando" ? `Postando agora pelo Studio${a.quando ? " · agenda " + quandoTxt(a.quando) : ""}` : est === "falhou" ? `Falhou: ${a.msg || "erro no Studio"}` : `O PC posta em até 10 min · ${previsto(v)}`;
+      return `<article class="rev-it pp-it" data-est="${est}"><div class="rev-info"><div class="t">${esc(v.titulo)}</div>
+        <small class="mute">${esc(v.canal || "")}</small>${etapas}<p class="pp-sub${est === "falhou" ? " late" : ""}">${esc(sub)}</p>
+        ${est === "falhou" && v.final ? `<div class="rev-acoes"><button type="button" class="ghost" data-pp="${v.id}">${icon("video")}Postar pelo celular</button></div>` : ""}</div></article>`;
+    };
+    const feito = v => { const y = v.youtube, ag = y.publicaEm && new Date(y.publicaEm).getTime() > agora;
+      return `<li><a href="${esc(safeUrl(y.url) || "#")}" target="_blank" rel="noopener"><span class="t">${esc(v.titulo)}</span>
+        <small class="mute">${esc(v.canal || "")} · ${ag ? "agendado: " + quandoTxt(y.publicaEm) : "no ar desde " + hm(y.publicaEm || y.em)}</small></a><span class="chip">${ag ? "Agendado" : "No ar"}</span></li>`; };
+    return `<section class="card rev ppy" aria-labelledby="ppT"><h2 id="ppT">Postagem no YouTube <small class="mute num">${fila.length ? fila.length + " na fila" : "em dia"}</small></h2>
+      <p class="mute rev-sub">Aprovou, o PC posta sozinho pelo YouTube Studio em até 10 minutos. O agendado o próprio YouTube publica na hora marcada.</p>
+      ${fila.length ? `<div class="rev-lista">${fila.map(linha).join("")}</div>` : ""}
+      ${recentes.length ? `<h3 class="pp-h">Hoje e agendados</h3><ul class="pv-l pp-feitos">${recentes.map(feito).join("")}</ul>` : ""}</section>`;
   };
   V.postarBind = root => root.querySelectorAll("[data-pp]").forEach(b => b.onclick = () => {
     const v = Store.get(b.dataset.pp); if (!v || !v.final) return;
