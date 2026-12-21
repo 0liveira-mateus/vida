@@ -45,8 +45,32 @@
     document.addEventListener("click", e => { const d = document.querySelector(".conta"); if (d && d.open && !d.contains(e.target)) d.open = false; });
     addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
+    Store.subscribe(avisoIphone);
     V.refresh();
+    avisoIphone();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
+  }
+
+  /** Aviso (toast) quando chega lançamento do iPhone (origem "iphone", gravado pela função do Supabase).
+      Vale na hora, pelo realtime, e ao abrir o app: mostra o que chegou desde o último visto (vida-iphone-visto). */
+  const brl = v => (+v || 0).toLocaleString("pt-BR", { style: "currency", currency: "BRL" });
+  function frasePix(l) {
+    const c = String(l.pag || "").startsWith("card:") ? Store.get(l.pag.slice(5)) : null;
+    const pix = l.pag === "pix" && /\bpix\b/i.test((l.obs || "") + " " + (l.desc || ""));
+    const quem = String(l.desc || "").replace(/^pix( recebido| enviado)?\s*(·\s*)?/i, "").trim();
+    const tit = l.tipo === "entrada" ? (/pix/i.test(l.desc) ? "Pix recebido" : "Entrada") : l.tipo === "guardar" ? "Guardado" : l.tipo === "credito" ? "Estorno" : c ? "Compra no cartão" : pix ? "Pix enviado" : "Gasto";
+    return [tit, brl(l.valor), quem, c ? c.nome : ""].filter(Boolean).join(" · ");
+  }
+  function avisoIphone() {
+    const K = "vida-iphone-visto", ls = Store.list("lanc").filter(l => l.origem === "iphone" && l._criado);
+    if (!ls.length) return;
+    const ult = ls.reduce((m, l) => l._criado > m ? l._criado : m, "");
+    let visto; try { visto = localStorage.getItem(K); } catch (e) { return; }
+    if (!visto) { try { localStorage.setItem(K, ult); } catch (e) {} return; } // 1ª vez neste aparelho: não repete os antigos
+    const novos = ls.filter(l => l._criado > visto).sort((a, b) => a._criado < b._criado ? 1 : -1);
+    if (!novos.length) return;
+    try { localStorage.setItem(K, ult); } catch (e) {}
+    V.toast(novos.length === 1 ? frasePix(novos[0]) : `${novos.length} lançamentos do iPhone · último: ${frasePix(novos[0])}`, null, 6000);
   }
 
   /** ajustes de dados antigos, uma vez por registro:

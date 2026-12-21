@@ -43,13 +43,13 @@ window.V = (() => {
 
   /* aviso com desfazer */
   let tt;
-  V.toast = (msg, undo) => {
+  V.toast = (msg, undo, ms) => {
     let t = $("#toast"); if (t) t.remove();
     t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status");
     t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">Desfazer</button>` : ""}`;
     document.body.append(t);
     if (undo) t.querySelector("button").onclick = () => { undo(); t.remove(); };
-    clearTimeout(tt); tt = setTimeout(() => t.remove(), undo ? 7000 : 2800);
+    clearTimeout(tt); tt = setTimeout(() => t.remove(), ms || (undo ? 7000 : 2800));
   };
   V.fail = e => { console.error(e); V.toast("Não consegui salvar: " + (e.message || e)); };
 

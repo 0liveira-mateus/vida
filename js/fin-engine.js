@@ -54,7 +54,12 @@ var FinEngine = (function () {
         if (a == null || a === "" || isNaN(+a)) return;
         x.orig = x.valor; x.valor = x.l.tipo === "credito" ? -Math.abs(+a) : +a; x.juros = r2(x.valor - x.orig);
       });
-      return out.sort(function (a, b) { return a.data < b.data ? 1 : a.data > b.data ? -1 : 0; });
+      /* mais recente primeiro; no mesmo dia, o lançado por último fica em cima (_criado vem do banco) */
+      return out.sort(function (a, b) {
+        if (a.data !== b.data) return a.data < b.data ? 1 : -1;
+        var ca = a.l._criado || "", cb = b.l._criado || "";
+        return ca < cb ? 1 : ca > cb ? -1 : 0;
+      });
     }
     function sum(m) {
       var r = rows(m), s = { r: r, ent: 0, gas: 0, sav: 0, card: 0, cats: {}, juros: 0, dif: 0 };
