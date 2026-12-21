@@ -303,6 +303,52 @@
         <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
       </article>`).join("")}</div></section>`;
   };
+  /* Resumo da noite (21/12): a rodada das 3h grava fabrica/noite/status.json e o n8n guarda num registro tipo "fabrica".
+     Mostra o que ficou pronto, o que falhou (com Tentar agora), quanto ainda dá pra fazer com a voz, e avisa se a fábrica nem deu sinal. */
+  const hhmm = d => d ? new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
+  V.resumoFabHTML = all => {
+    const f = Store.list("fabrica")[0];
+    const agora = new Date(), hoje3 = new Date(); hoje3.setHours(3, 0, 0, 0);
+    const semSinal = agora.getHours() >= 6 && (!f || !f.sinal || new Date(f.sinal) < hoje3);
+    if (!f && !semSinal) return "";
+    const vs = (f && f.videos) || [];
+    const ok = vs.filter(v => v.estado === "pronto").length, falhas = vs.filter(v => v.estado === "falhou");
+    const ref = vs.filter(v => v.estado === "pronto" && (v.tentativas || 1) > 1).length;
+    const el = f && f.elevenlabs, porNoite = (f && f.por_noite) || 4;
+    let voz = "";
+    if (el && el.limite) {
+      const resta = Math.max(0, el.limite - el.usado), vids = Math.floor(resta / 800), dias = Math.floor(vids / porNoite);
+      const pouco = dias < 5;
+      voz = `<div class="rf-voz${pouco ? " late" : ""}"><div class="rf-l"><span>Voz (ElevenLabs)</span><b class="num">mais ${vids} vídeo${vids === 1 ? "" : "s"}</b></div>
+        <div class="bar" aria-hidden="true"><i style="width:${Math.min(100, Math.round(el.usado / el.limite * 100))}%"></i></div>
+        <small class="mute">${resta.toLocaleString("pt-BR")} de ${el.limite.toLocaleString("pt-BR")} caracteres · dá uns ${dias} dia${dias === 1 ? "" : "s"} no ritmo de ${porNoite} por noite${el.renova ? " · renova " + fdate(el.renova) : ""}</small>
+        ${pouco ? `<p class="rf-alerta">A voz acaba antes de renovar. <a href="https://elevenlabs.io/app/subscription" target="_blank" rel="noopener">Ver planos da ElevenLabs</a></p>` : ""}</div>`;
+    }
+    const falhaIt = v => {
+      const rec = v.id && Store.get(v.id), tentando = rec && rec.tentar;
+      const semJeito = v.tipo_erro === "saldo" || v.tipo_erro === "chave";
+      return `<li class="rf-falha${tentando ? " tentando" : ""}"><div><small class="num">${esc((v.canal || "").toUpperCase())} · ${tentando ? "REFAZENDO" : "NÃO FICOU PRONTO"}</small>
+        <b>${esc(v.titulo || "")}</b><span>${tentando ? "Pedido às " + hhmm(rec.tentar) + ". Leva uns 10 a 30 min; pode fechar o Vida." : esc(v.motivo || "")}</span>
+        <small class="mute num">${v.tentativas || 1} tentativa${(v.tentativas || 1) === 1 ? "" : "s"}</small></div>
+        ${tentando ? "" : semJeito ? (v.tipo_erro === "saldo" ? `<a class="pri" href="https://elevenlabs.io/app/subscription" target="_blank" rel="noopener">Ver planos</a>` : "")
+          : rec ? `<button type="button" class="pri" data-tentar="${v.id}">Tentar agora</button>` : ""}</li>`;
+    };
+    const head = semSinal
+      ? `<h2 id="rfT">A fábrica não deu sinal esta noite</h2><p class="rf-alerta">Nenhuma rodada desde ${f && f.sinal ? fdate(f.sinal.slice(0, 10)) + " às " + hhmm(f.sinal) : "o começo"}. Provável: o PC estava desligado ou sem você logado às 3h.</p>`
+      : `<h2 id="rfT">${ok} pronto${ok === 1 ? "" : "s"}${falhas.length ? `, <span class="late">${falhas.length} falhou</span>` : " pra revisar"}</h2>
+        <p class="mute rev-sub">Rodada ${f.rodada === "repescagem" ? "das 3h e repescagem das 4h30" : f.rodada === "ajuste" ? "de ajustes" : "das 3h"} · último sinal ${hhmm(f.sinal)}${f.fim ? "" : " · ainda rodando"}${ref ? ` · ${ref} refeito${ref === 1 ? "" : "s"} na repescagem` : ""}</p>`;
+    return `<section class="card rf${semSinal || falhas.length ? " rf-ruim" : ""}" aria-labelledby="rfT">
+      <small class="mute num rf-k">RESUMO DA NOITE</small>${head}
+      ${!semSinal && f.resumo ? `<p class="rf-txt">${esc(f.resumo)}</p>` : ""}
+      ${falhas.length && !semSinal ? `<ul class="rf-falhas">${falhas.map(falhaIt).join("")}</ul>` : ""}
+      ${voz}</section>`;
+  };
+  V.resumoFabBind = root => root.querySelectorAll("[data-tentar]").forEach(b => b.onclick = () => {
+    const v = Store.get(b.dataset.tentar); if (!v) return;
+    b.disabled = true;
+    Store.put("video", { tentar: new Date().toISOString(), hist: [...(v.hist || []), { d: new Date().toISOString(), a: "tentar agora" }] }, v.id)
+      .then(() => V.toast("Mandei refazer. Em até 10 min a fábrica começa.")).catch(e => { b.disabled = false; V.fail(e); });
+  });
   V.revisaoBind = root => {
     root.querySelectorAll("[data-rc]").forEach(b => b.onclick = () => { V.state.revCanal = b.dataset.rc; V.refresh(); });
     const hist = (v, a, txt) => [...(v.hist || []), { d: new Date().toISOString(), a, ...(txt ? { txt } : {}) }];
@@ -389,7 +435,7 @@
       const k = V.kanban({ stages: ETAPAS_VID, items: its, key: "etapa", onOpen: V.editVideo,
         card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${revChip(v)}${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
         onMove: (v, e) => Store.put("video", { etapa: e }, v.id).then(() => V.toast(`“${v.titulo}” → ${e}`)).catch(V.fail) });
-      body.innerHTML = V.revisaoHTML(all) + k.html + postadosHTML(all, st.canal); k.bind(body); V.revisaoBind(body);
+      body.innerHTML = V.resumoFabHTML(all) + V.revisaoHTML(all) + k.html + postadosHTML(all, st.canal); k.bind(body); V.revisaoBind(body); V.resumoFabBind(body);
     }
     root.querySelector("#addVid").onclick = () => V.editVideo({ canal: st.canal || "" });
     root.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.canal = b.dataset.c; V.refresh(); });

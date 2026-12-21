@@ -855,3 +855,23 @@ dialog.yc{width:min(860px,calc(100% - 24px))}
 .av-d{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .av-v{font:600 16px/1 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
 @media(prefers-reduced-motion:reduce){.aviso,.aviso.sai{transform:none!important;transition:opacity .2s!important}}
+
+/* Resumo da noite da fábrica (aba Vídeos) */
+.rf{margin-bottom:24px;display:flex;flex-direction:column;gap:12px}
+.rf-k{font:500 11px var(--mono,monospace);letter-spacing:.08em}
+.rf h2{margin:0;font-weight:300}
+.rf .late,.rf-voz.late .rf-l b{color:var(--late,#ff6b3d)}
+.rf-ruim{border-color:var(--late,#ff6b3d)}
+.rf-alerta{margin:0;color:var(--late,#ff6b3d);font-size:14px}
+.rf-alerta a{color:inherit;font-weight:600}
+.rf-txt{margin:0;font-size:14px}
+.rf-falhas{list-style:none;margin:0;padding:0;display:grid;gap:12px}
+.rf-falha{display:flex;gap:16px;align-items:center;justify-content:space-between;flex-wrap:wrap;border:1px solid var(--late,#ff6b3d);border-radius:14px;padding:12px 14px}
+.rf-falha>div{display:flex;flex-direction:column;gap:4px;min-width:0;flex:1 1 260px}
+.rf-falha small.num{color:var(--late,#ff6b3d);font:500 11px var(--mono,monospace)}
+.rf-falha span{font-size:14px}
+.rf-falha.tentando{border-color:var(--acc)}.rf-falha.tentando small.num{color:var(--acc2,#7d83ff)}
+.rf-falha .pri{min-height:44px;display:inline-flex;align-items:center}
+.rf-voz{display:flex;flex-direction:column;gap:6px;border-top:1px solid var(--line);padding-top:12px}
+.rf-l{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.rf-voz.late .bar i{background:var(--late,#ff6b3d)}
