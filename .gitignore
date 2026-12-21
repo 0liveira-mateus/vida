@@ -4,10 +4,13 @@
 !/.nojekyll
 !/index.html
 !/config.js
+!/sw.js
+!/manifest.webmanifest
 !/css/
 !/js/
 !/img/
 /img/*
+!/img/app-*.png
 !/img/clientes/
 /img/clientes/*
 !/img/clientes/dora-pizzaria.jpg

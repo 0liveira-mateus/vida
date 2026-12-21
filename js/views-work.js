@@ -343,9 +343,35 @@
       <small class="mute num rf-k">RESUMO DA NOITE</small>${head}
       ${!semSinal && f.rodada !== "teste" && f.resumo ? `<p class="rf-txt">${esc(f.resumo)}</p>` : ""}
       ${falhas.length && !semSinal ? `<ul class="rf-falhas">${falhas.map(falhaIt).join("")}</ul>` : ""}
-      ${voz}</section>`;
+      ${voz}${V.avisosHTML()}</section>`;
   };
-  V.resumoFabBind = root => root.querySelectorAll("[data-tentar]").forEach(b => b.onclick = () => {
+  /* Avisos no celular (push). No iPhone só funciona com o Vida aberto pela Tela de Início (iOS 16.4+). */
+  const pushOk = () => "serviceWorker" in navigator && "PushManager" in window && window.VIDA_CONFIG && VIDA_CONFIG.pushPublica;
+  const ehIOS = /iPhone|iPad|iPod/.test(navigator.userAgent);
+  const instalado = () => matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  V.avisosHTML = () => {
+    const ativo = pushOk() && Notification.permission === "granted" && localStorage.getItem("vida-push") === "1";
+    if (ativo) return `<p class="mute rf-push">Avisos ligados neste aparelho. <button type="button" class="linkb" data-push-teste>Mandar um teste</button></p>`;
+    if (ehIOS && !instalado()) return `<div class="rf-push"><b>Receber avisos no iPhone</b><ol><li>Abra o Vida no Safari.</li><li>Toque em Compartilhar (o quadrado com a seta) e depois em "Adicionar à Tela de Início".</li><li>Abra o Vida pelo ícone novo e toque em "Ligar avisos" aqui.</li></ol></div>`;
+    if (!pushOk()) return "";
+    if (Notification.permission === "denied") return `<p class="mute rf-push">Os avisos estão bloqueados neste aparelho. Libere nas configurações de notificação do navegador.</p>`;
+    return `<div class="rf-push"><button type="button" class="ghost" data-push>Ligar avisos neste aparelho</button><small class="mute">Avisa quando um vídeo falha, quando a voz está acabando e se a fábrica não rodar.</small></div>`;
+  };
+  const b64 = s => { const p = "=".repeat((4 - s.length % 4) % 4), r = atob((s + p).replace(/-/g, "+").replace(/_/g, "/")); return Uint8Array.from([...r].map(c => c.charCodeAt(0))); };
+  V.ligarAvisos = async () => {
+    const reg = await navigator.serviceWorker.register("sw.js");
+    if (await Notification.requestPermission() !== "granted") throw new Error("Sem permissão para avisos.");
+    const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64(VIDA_CONFIG.pushPublica) });
+    const j = sub.toJSON(), ja = Store.list("push").find(x => x.endpoint === j.endpoint);
+    await Store.put("push", { endpoint: j.endpoint, keys: j.keys, aparelho: (ehIOS ? "iPhone" : /Android/.test(navigator.userAgent) ? "Android" : "Computador"), criado: new Date().toISOString() }, ja && ja.id);
+    localStorage.setItem("vida-push", "1");
+  };
+  V.resumoFabBind = root => {
+    root.querySelectorAll("[data-push]").forEach(b => b.onclick = () => { b.disabled = true; V.ligarAvisos().then(() => { V.toast("Avisos ligados."); V.refresh(); }).catch(e => { b.disabled = false; V.fail(e); }); });
+    root.querySelectorAll("[data-push-teste]").forEach(b => b.onclick = () => navigator.serviceWorker.ready.then(r => r.showNotification("Vida", { body: "Os avisos da fábrica vão chegar assim.", icon: "img/app-192.png" })).catch(V.fail));
+    resumoTentarBind(root);
+  };
+  const resumoTentarBind = root => root.querySelectorAll("[data-tentar]").forEach(b => b.onclick = () => {
     const v = Store.get(b.dataset.tentar); if (!v) return;
     b.disabled = true;
     Store.put("video", { tentar: new Date().toISOString(), hist: [...(v.hist || []), { d: new Date().toISOString(), a: "tentar agora" }] }, v.id)
