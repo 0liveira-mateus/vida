@@ -333,13 +333,15 @@
         ${tentando ? "" : semJeito ? (v.tipo_erro === "saldo" ? `<a class="pri" href="https://elevenlabs.io/app/subscription" target="_blank" rel="noopener">Ver planos</a>` : "")
           : rec ? `<button type="button" class="pri" data-tentar="${v.id}">Tentar agora</button>` : ""}</li>`;
     };
-    const head = semSinal
+    const head = f && f.rodada === "teste" && !semSinal
+      ? `<h2 id="rfT">Fábrica ligada</h2><p class="mute rev-sub">Teste às ${hhmm(f.sinal)}. A primeira rodada de verdade é às 3h; o resumo dela aparece aqui.</p>`
+      : semSinal
       ? `<h2 id="rfT">A fábrica não deu sinal esta noite</h2><p class="rf-alerta">Nenhuma rodada desde ${f && f.sinal ? fdate(f.sinal.slice(0, 10)) + " às " + hhmm(f.sinal) : "o começo"}. Provável: o PC estava desligado ou sem você logado às 3h.</p>`
       : `<h2 id="rfT">${ok} pronto${ok === 1 ? "" : "s"}${falhas.length ? `, <span class="late">${falhas.length} falhou</span>` : " pra revisar"}</h2>
         <p class="mute rev-sub">Rodada ${f.rodada === "repescagem" ? "das 3h e repescagem das 4h30" : f.rodada === "ajuste" ? "de ajustes" : "das 3h"} · último sinal ${hhmm(f.sinal)}${f.fim ? "" : " · ainda rodando"}${ref ? ` · ${ref} refeito${ref === 1 ? "" : "s"} na repescagem` : ""}</p>`;
     return `<section class="card rf${semSinal || falhas.length ? " rf-ruim" : ""}" aria-labelledby="rfT">
       <small class="mute num rf-k">RESUMO DA NOITE</small>${head}
-      ${!semSinal && f.resumo ? `<p class="rf-txt">${esc(f.resumo)}</p>` : ""}
+      ${!semSinal && f.rodada !== "teste" && f.resumo ? `<p class="rf-txt">${esc(f.resumo)}</p>` : ""}
       ${falhas.length && !semSinal ? `<ul class="rf-falhas">${falhas.map(falhaIt).join("")}</ul>` : ""}
       ${voz}</section>`;
   };
