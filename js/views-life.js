@@ -179,6 +179,7 @@
   };
   /** views que um vídeo ganhou nos últimos n dias (pelo histórico h do vídeo) */
   const ganhoVid = (v, n) => { const ds = Object.keys(v.h || {}).sort(); if (ds.length < 2) return null; const fim = ds[ds.length - 1], ini = ds.find(d => d >= V.addDays(fim, -n)) || ds[0]; return ini === fim ? null : v.h[fim] - v.h[ini]; };
+  V.ganhoVid = ganhoVid;
   const dur = s => s >= 3600 ? `${Math.floor(s / 3600)}h${V.pad(Math.floor(s % 3600 / 60))}` : `${Math.floor(s / 60)}:${V.pad(s % 60)}`;
   V.canalModal = c => {
     const n = x => Math.round(x).toLocaleString("pt-BR"), pct = x => (Math.round(x * 10) / 10).toLocaleString("pt-BR") + "%";

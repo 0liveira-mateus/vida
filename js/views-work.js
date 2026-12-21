@@ -283,11 +283,17 @@
      A fábrica lê "refazer" + pedido pelo n8n e manda a versão nova, que volta como "pendente". */
   const REV = { pendente: ["Revisar", "acc"], aprovado: ["Aprovado", "ok"], refazer: ["Ajustando", "warn"] };
   const revChip = v => v.revisao && REV[v.revisao] ? `<div><span class="chip ${REV[v.revisao][1]}">${REV[v.revisao][0]}</span></div>` : "";
+  /* Só vídeo pronto entra aqui: o roteiro a fábrica escreve e confere sozinha (pedido dele em 21/12/2026). */
   V.revisaoHTML = all => {
-    const fila = all.filter(v => v.revisao === "pendente").sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
-    if (!fila.length) return "";
-    return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Para revisar <small class="mute num">${fila.length}</small></h2>
+    const st = V.state, todos = all.filter(v => v.revisao === "pendente" && v.arquivo);
+    if (!todos.length) return "";
+    const canais = [...new Set(todos.map(v => v.canal || "Sem canal"))].sort();
+    if (st.revCanal && !canais.includes(st.revCanal)) st.revCanal = "";
+    const fila = todos.filter(v => !st.revCanal || (v.canal || "Sem canal") === st.revCanal).sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
+    const chip = (c, n) => `<button type="button" data-rc="${esc(c)}" aria-pressed="${(st.revCanal || "") === c}">${c ? esc(c) : "Todos"} <span class="num">${n}</span></button>`;
+    return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Vídeos para revisar <small class="mute num">${todos.length}</small></h2>
       <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovar não publica: só marca como pronto.</p>
+      ${canais.length > 1 ? `<div class="chips rev-canais" role="group" aria-label="Filtrar a revisão por canal">${chip("", todos.length)}${canais.map(c => chip(c, todos.filter(v => (v.canal || "Sem canal") === c).length)).join("")}</div>` : ""}
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
         ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${v.capa ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${v.capa ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
         <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.capa ? "com capa" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
@@ -298,6 +304,7 @@
       </article>`).join("")}</div></section>`;
   };
   V.revisaoBind = root => {
+    root.querySelectorAll("[data-rc]").forEach(b => b.onclick = () => { V.state.revCanal = b.dataset.rc; V.refresh(); });
     const hist = (v, a, txt) => [...(v.hist || []), { d: new Date().toISOString(), a, ...(txt ? { txt } : {}) }];
     /* link assinado buscado antes do toque (vale 1 h, guardo por 50 min): assim o play sai no próprio toque e o iPhone deixa tocar com som */
     const urls = V.state.revUrl = V.state.revUrl || {};
@@ -349,6 +356,25 @@
     });
   };
 
+  /* Desempenho de cada vídeo postado: sai da lista que o n8n grava nos canais todo dia às 7h.
+     O vídeo da fábrica é reconhecido pelo id do YouTube no link ou pelo título igual. */
+  const normT = t => (t || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim();
+  const postadosHTML = (all, canal) => {
+    const canais = Store.list("canal").filter(c => !canal || c.nome === canal);
+    const meus = all.filter(v => v.etapa === "Publicado");
+    const ehMeu = (c, x) => meus.some(v => (v.canal || "") === c.nome && ((v.link || "").includes(x.id) || normT(v.titulo) === normT(x.t)));
+    const L = canais.flatMap(c => (c.lista || []).map(x => ({ ...x, canal: c.nome || c.handle, fab: ehMeu(c, x) })))
+      .sort((a, b) => (b.d || "").localeCompare(a.d || "")).slice(0, 30);
+    if (!L.length) return "";
+    const n = x => Math.round(x).toLocaleString("pt-BR");
+    const yt = x => `https://www.youtube.com/shorts/${encodeURIComponent(x.id)}`;
+    return `<section class="card pv" aria-labelledby="pvT"><h2 id="pvT">Vídeos postados <small class="mute num">${L.length}</small></h2>
+      <p class="mute rev-sub">Views de cada vídeo, atualizadas todo dia às 7h pelo n8n. "+7 dias" são as views ganhas na última semana.</p>
+      <ul class="pv-l">${L.map(x => { const g = V.ganhoVid ? V.ganhoVid(x, 7) : null; return `<li><a href="${yt(x)}" target="_blank" rel="noopener"><span class="t">${esc(x.t)}</span>
+        <small class="mute">${esc([canal ? "" : x.canal, fdate(x.d), x.fab ? "da fábrica" : ""].filter(Boolean).join(" · "))}</small></a>
+        <div class="pv-n"><span><b class="num">${n(x.v || 0)}</b><small>views</small></span><span><b class="num">${g == null ? "–" : "+" + n(g)}</b><small>7 dias</small></span><span><b class="num">${n(x.l || 0)}</b><small>curtidas</small></span></div></li>`; }).join("")}</ul></section>`;
+  };
+
   V.views.videos = root => {
     const st = V.state, all = V.noEsp(Store.list("video"));
     const canais = [...new Set(all.map(v => v.canal).filter(Boolean))];
@@ -363,7 +389,7 @@
       const k = V.kanban({ stages: ETAPAS_VID, items: its, key: "etapa", onOpen: V.editVideo,
         card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${revChip(v)}${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
         onMove: (v, e) => Store.put("video", { etapa: e }, v.id).then(() => V.toast(`“${v.titulo}” → ${e}`)).catch(V.fail) });
-      body.innerHTML = V.revisaoHTML(all) + k.html; k.bind(body); V.revisaoBind(body);
+      body.innerHTML = V.revisaoHTML(all) + k.html + postadosHTML(all, st.canal); k.bind(body); V.revisaoBind(body);
     }
     root.querySelector("#addVid").onclick = () => V.editVideo({ canal: st.canal || "" });
     root.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.canal = b.dataset.c; V.refresh(); });
