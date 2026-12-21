@@ -283,9 +283,9 @@
   });
 
   /* Fábrica: o vídeo (ou o roteiro) chega com revisao "pendente". O Mateus assiste aqui, aprova ou pede ajuste.
-     "aprovado" quer dizer pronto, não publicado: publicar continua sendo confirmado por lote, à parte.
+     Aprovar = postar (pedido dele em 21/12/2026): o PC (fabrica/youtube.mjs, a cada 10 min) sobe o original e marca "postado".
      A fábrica lê "refazer" + pedido pelo n8n e manda a versão nova, que volta como "pendente". */
-  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Aprovado", "ok"], refazer: ["Ajustando", "warn"] };
+  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Indo pro YouTube", "ok"], refazer: ["Ajustando", "warn"], postado: ["No YouTube", "ok"] };
   const revChip = v => v.revisao && REV[v.revisao] ? `<div><span class="chip ${REV[v.revisao][1]}">${REV[v.revisao][0]}</span></div>` : "";
   /* Só vídeo pronto entra aqui: o roteiro a fábrica escreve e confere sozinha (pedido dele em 21/12/2026). */
   V.revisaoHTML = all => {
@@ -296,14 +296,14 @@
     const fila = todos.filter(v => !st.revCanal || (v.canal || "Sem canal") === st.revCanal).sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
     const chip = (c, n) => `<button type="button" data-rc="${esc(c)}" aria-pressed="${(st.revCanal || "") === c}">${c ? esc(c) : "Todos"} <span class="num">${n}</span></button>`;
     return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Vídeos para revisar <small class="mute num">${todos.length}</small></h2>
-      <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovar não publica: só marca como pronto.</p>
+      <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovou, vai pro YouTube em até 10 minutos (o 2º do dia no canal sai às 19h).</p>
       ${canais.length > 1 ? `<div class="chips rev-canais" role="group" aria-label="Filtrar a revisão por canal">${chip("", todos.length)}${canais.map(c => chip(c, todos.filter(v => (v.canal || "Sem canal") === c).length)).join("")}</div>` : ""}
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
         ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${v.capa ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${v.capa ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
         <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.capa ? "com capa" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
         ${v.capa ? `<a class="rev-capa-link hide" data-capa-link="${v.id}" target="_blank" rel="noopener">Ver a capa inteira</a>` : ""}
         ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
-        <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button></div>
+        <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button></div>
         <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
       </article>`).join("")}</div></section>`;
   };
@@ -416,7 +416,7 @@
       d = document.createElement("dialog"); d.id = "dlgVid"; d.className = "vidm"; d.setAttribute("aria-labelledby", "vidT");
       d.innerHTML = `<div class="dh"><strong id="vidT">${esc(v.titulo)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${icon("x")}</button></div>
         <video controls playsinline preload="auto"></video>
-        <div class="rev-acoes vidm-a"><button type="button" class="pri" data-mok>${icon("check")}Aprovar</button><button type="button" class="ghost" data-maj>Pedir ajuste</button></div>`;
+        <div class="rev-acoes vidm-a"><button type="button" class="pri" data-mok>${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-maj>Pedir ajuste</button></div>`;
       const el = d.querySelector("video"); el.src = url; const pv = capaDe(v); if (pv) el.poster = pv;
       el.onerror = () => V.fail(new Error("Não consegui carregar o vídeo. Tente de novo."));
       document.body.append(d);
@@ -441,7 +441,7 @@
     root.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => {
       const v = Store.get(b.dataset.ok);
       Store.put("video", { revisao: "aprovado", pedido: "", hist: hist(v, "aprovado"), ...(v.etapa === "Roteiro" ? { etapa: "Material" } : {}) }, v.id)
-        .then(() => V.toast(`“${v.titulo}” aprovado.`)).catch(V.fail);
+        .then(() => V.toast(`“${v.titulo}” aprovado. Vai pro YouTube em até 10 minutos.`)).catch(V.fail);
     });
     root.querySelectorAll("[data-aj]").forEach(b => b.onclick = () => {
       const f = root.querySelector(`[data-form="${b.dataset.aj}"]`);
@@ -490,7 +490,7 @@
     if (!all.length) body.innerHTML = `<div class="card empty"><b>Nenhum vídeo ainda.</b>Anote as ideias aqui e mova pelas etapas até publicar.</div>`;
     else {
       const k = V.kanban({ stages: ETAPAS_VID, items: its, key: "etapa", onOpen: V.editVideo,
-        card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${revChip(v)}${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
+        card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${revChip(v)}${v.youtube?.url ? `<div><a class="linkb" href="${esc(v.youtube.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ver no YouTube${v.youtube.publicaEm ? " · sai " + new Date(v.youtube.publicaEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : v.youtube.privado ? " · privado" : ""}</a></div>` : ""}${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
         onMove: (v, e) => Store.put("video", { etapa: e }, v.id).then(() => V.toast(`“${v.titulo}” → ${e}`)).catch(V.fail) });
       body.innerHTML = V.resumoFabHTML(all) + V.revisaoHTML(all) + k.html + postadosHTML(all, st.canal); k.bind(body); V.revisaoBind(body); V.resumoFabBind(body);
     }
