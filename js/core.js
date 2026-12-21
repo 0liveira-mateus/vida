@@ -133,10 +133,10 @@ window.V = (() => {
   V.kanban = ({ stages, items, key, card, onMove, onOpen, colTone }) => {
     const cols = stages.map((st, i) => {
       const its = items.filter(x => (x[key] || stages[0]) === st);
-      return `<section class="col" data-stage="${esc(st)}" aria-label="${esc(st)}"><header><span>${esc(st)}</span><small class="num">${its.length}</small></header>
+      return `<section class="col" data-stage="${esc(st)}" aria-label="${esc(st)}"><header><span>${esc(st)}</span><small class="num">${its.length}</small></header><div class="col-l" tabindex="-1">
         ${its.map(x => `<article class="kc" draggable="true" data-id="${x.id}" tabindex="0">${card(x)}<div class="mv"><span></span><span class="grp">
         <button type="button" class="sm ghost ico" data-mv="-1" data-id="${x.id}" aria-label="Mover para a etapa anterior" ${i === 0 ? "disabled" : ""}>${V.icon("left")}</button>
-        <button type="button" class="sm ghost ico" data-mv="1" data-id="${x.id}" aria-label="Mover para a próxima etapa" ${i === stages.length - 1 ? "disabled" : ""}>${V.icon("right")}</button></span></div></article>`).join("") || `<p class="mute" style="margin:6px;font-size:14px">Vazio</p>`}</section>`;
+        <button type="button" class="sm ghost ico" data-mv="1" data-id="${x.id}" aria-label="Mover para a próxima etapa" ${i === stages.length - 1 ? "disabled" : ""}>${V.icon("right")}</button></span></div></article>`).join("") || `<p class="mute" style="margin:6px;font-size:14px">Vazio</p>`}</div></section>`;
     }).join("");
     return { html: `<div class="kan stagger">${cols}</div>`, bind(root) {
       root.querySelectorAll("[data-mv]").forEach(b => b.onclick = e => { e.stopPropagation(); const it = items.find(x => x.id === b.dataset.id); const i = stages.indexOf(it[key] || stages[0]) + +b.dataset.mv; if (stages[i]) onMove(it, stages[i]); });
