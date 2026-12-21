@@ -1020,3 +1020,9 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .pp-feitos li{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pp-feitos li>a{min-width:0;flex:1}
 .ppy .pp-it{grid-template-columns:1fr}
+/* Ontem nos canais (tela Hoje) */
+.on-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:4px}
+.on-k .kpi{padding:14px}
+.on-k .on-s{font-size:11px;font-weight:500}
+@media(max-width:700px){.on-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.on-c li>.t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}

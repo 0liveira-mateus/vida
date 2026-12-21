@@ -328,6 +328,34 @@
 
   /* ---------- HOJE ---------- */
   const FILTROS = [["tudo", "Tudo"], ["atrasado", "Atrasados"], ["Cliente", "Clientes"], ["Entrega", "Entregas"], ["Vídeo", "Vídeos"]];
+  /* Ontem nos canais (21/12): views, comentários e curtidas dos vídeos postados ontem, inscritos ganhos e views do dia em cada canal.
+     Os números vêm do n8n "Atualizar canais" (todo dia às 7h): cada canal guarda hist[dia] = [inscritos, views, vídeos]. */
+  V.ontemCanaisHTML = () => {
+    const canais = Store.list("canal").filter(c => c.hist && Object.keys(c.hist).length);
+    if (!canais.length) return "";
+    const t = today(), ontem = V.addDays(t, -1), n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x);
+    /* ganho das últimas 24h: diferença entre as duas leituras mais recentes */
+    const delta = (c, i) => { const ds = Object.keys(c.hist).sort(); if (ds.length < 2) return 0; return (c.hist[ds[ds.length - 1]][i] || 0) - (c.hist[ds[ds.length - 2]][i] || 0); };
+    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c, 0), views: delta(c, 1), total: c.inscritos || 0 })).sort((a, b) => b.views - a.views);
+    const vids = canais.flatMap(c => (c.lista || []).filter(x => x.d === ontem).map(x => ({ ...x, canal: c.nome || c.handle }))).sort((a, b) => b.v - a.v);
+    const tot = { views: porCanal.reduce((a, c) => a + c.views, 0), insc: porCanal.reduce((a, c) => a + c.insc, 0), com: vids.reduce((a, x) => a + (x.c || 0), 0) };
+    const lido = canais.map(c => c.atualizado || "").sort().pop();
+    const aviso = lido < t ? `Números lidos ${lido === ontem ? "ontem" : V.fdate(lido)} às 7h. Hoje atualizam às 7h.` : "Lidos hoje às 7h.";
+    const yt = id => `https://www.youtube.com/shorts/${encodeURIComponent(id)}`;
+    return `<section class="card ontem" aria-labelledby="onT"><div class="sect"><h2 id="onT">Ontem nos canais</h2><a class="btn sm" href="#videos">Vídeos</a></div>
+      <div class="on-k">
+        <div class="kpi"><small>Views em 24h</small><b class="num">${sinal(tot.views)}</b></div>
+        <div class="kpi"><small>Inscritos</small><b class="num">${sinal(tot.insc)}</b></div>
+        <div class="kpi"><small>Comentários</small><b class="num">${n(tot.com)}</b><small class="on-s">nos vídeos de ontem</small></div>
+        <div class="kpi"><small>Postados ontem</small><b class="num">${vids.length}</b></div>
+      </div>
+      ${vids.length ? `<h3 class="pp-h">Vídeos postados ontem</h3><ul class="pv-l">${vids.map(x => `<li><a href="${yt(x.id)}" target="_blank" rel="noopener"><span class="t">${V.esc(x.t)}</span><small class="mute">${V.esc(x.canal)}</small></a>
+        <div class="pv-n"><span><b class="num">${n(x.v)}</b><small>views</small></span><span><b class="num">${n(x.c || 0)}</b><small>coment.</small></span><span><b class="num">${n(x.l || 0)}</b><small>curtidas</small></span></div></li>`).join("")}</ul>` : `<p class="mute nota">Nenhum vídeo postado ontem.</p>`}
+      <h3 class="pp-h">Por canal, últimas 24h</h3>
+      <ul class="pv-l on-c">${porCanal.map(c => `<li><span class="t">${V.esc(c.nome)}</span><div class="pv-n"><span><b class="num">${sinal(c.views)}</b><small>views</small></span><span><b class="num">${sinal(c.insc)}</b><small>inscritos</small></span><span><b class="num">${n(c.total)}</b><small>total</small></span></div></li>`).join("")}</ul>
+      <p class="mute nota">${aviso} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
+  };
+
   V.views.hoje = root => {
     const t = today(), h = new Date().getHours(), st = V.state; st.agF = st.agF || "tudo";
     const plano = V.planoHoje(t), feitos = plano.filter(x => x.ok).length;
@@ -400,6 +428,7 @@
     </section>
     <div class="hoje-l">
       <div class="hoje-c">
+      ${ehHoje && h < 12 ? V.ontemCanaisHTML() : ""}
       <section class="card">
         <div class="sect"><h2>Agenda do dia</h2><span class="mono mute">${verRot ? `${blocosOk}/${R.blocos.length} feitos` : `${gHora.length} ${gHora.length === 1 ? "evento" : "eventos"}`}</span></div>
         ${gDia.length ? `<div class="allday"><span class="mono ad-l">dia todo</span><div class="tbl">${gDia.map(e => `<a class="tr" href="${esc(e.link)}" target="_blank" rel="noopener"><span class="mono tk">Google</span><span class="tt">${esc(e.titulo)}</span><span class="ts mono">${esc(e.cal)}</span></a>`).join("")}</div></div>` : ""}
@@ -407,6 +436,7 @@
         <div class="gc-bar">${V.gcal ? `<span class="mono gc-l">Google Agenda</span>${V.gcal.contas().map(c => `<span class="gc-c ${c.ok ? "" : "off"}">${esc(c.email)}<button type="button" class="gc-x" data-gcx="${esc(c.email)}" aria-label="Desconectar ${esc(c.email)}">${icon("x")}</button></span>`).join("")}${V.gcal.livres().map(id => `<span class="gc-c">${esc(id)} <span class="mono mute" style="font-size:11px;margin-left:4px">só ocupado</span><button type="button" class="gc-x" data-gcl="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span>`).join("")}${V.gcal.precisaRenovar() ? `<button type="button" class="btn sm" id="gcRen">Atualizar acesso</button>` : ""}<button type="button" class="btn sm" id="gcAdd">${icon("plus")} ${V.gcal.ligado() ? "Outra conta" : "Conectar"}</button>${V.gcal.ligado() ? `<button type="button" class="btn sm ghost" id="gcLiv">Agenda da empresa (só ocupado)</button>` : ""}<button type="button" class="btn sm ghost" id="verRot" aria-pressed="${verRot}">${verRot ? "Esconder rotina" : "Mostrar rotina"}</button>` : ""}</div>
         <p class="mute nota">${verRot ? `Toque num bloco da rotina pra marcar como feito. Pra mudar horários, abra a <a href="#rotina">Rotina</a>. ` : ""}Eventos do Google abrem no Google Agenda e atualizam a cada 5 minutos.</p>
       </section>
+      ${ehHoje && h >= 12 ? V.ontemCanaisHTML() : ""}
       <section class="card"><div class="sect"><h2>Funil de clientes</h2><a class="btn sm" href="#clientes">Abrir</a></div>
         <div class="fun">${(() => { const cnt = e => cli.filter(c => (c.estagio || "Lead") === e).length, mx = Math.max(1, ...V.ETAPAS_CLI.map(cnt));
           return V.ETAPAS_CLI.map((e, i) => { const n = cnt(e), k = V.FUNIL.GANHO.includes(e) ? "ok" : e === "Perdido" ? "off" : ""; return `<a class="fr ${k} ${n ? "" : "zero"}" href="#clientes" aria-label="${esc(e)}: ${n} ${n === 1 ? "cliente" : "clientes"}"><span class="fl">${esc(e)}</span><span class="ft"><i style="width:${n ? Math.max(4, n / mx * 100) : 0}%;animation-delay:${i * 40}ms"></i></span><span class="fn mono">${n}</span></a>`; }).join(""); })()}</div></section>
