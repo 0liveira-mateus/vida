@@ -289,7 +289,7 @@
     return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Para revisar <small class="mute num">${fila.length}</small></h2>
       <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovar não publica: só marca como pronto.</p>
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
-        ${v.arquivo ? `<div class="rev-player"><button type="button" class="rev-play" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${icon("video")}<span>Assistir</span></button></div>` : ""}
+        ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${icon("video")}<span>Assistir</span></button></div>` : ""}
         <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
         ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
         <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button></div>
@@ -298,13 +298,27 @@
   };
   V.revisaoBind = root => {
     const hist = (v, a, txt) => [...(v.hist || []), { d: new Date().toISOString(), a, ...(txt ? { txt } : {}) }];
-    root.querySelectorAll("[data-play]").forEach(b => b.onclick = async () => {
-      const v = Store.get(b.dataset.play), box = b.parentElement;
-      b.disabled = true;
-      try {
-        const url = await Store.arquivoUrl(v.arquivo);
-        box.innerHTML = `<video src="${esc(url)}" controls playsinline preload="metadata" autoplay></video>`;
-      } catch (e) { b.disabled = false; V.fail(e); }
+    /* link assinado buscado antes do toque (vale 1 h, guardo por 50 min): assim o play sai no próprio toque e o iPhone deixa tocar com som */
+    const urls = V.state.revUrl = V.state.revUrl || {};
+    const fresca = v => { const u = urls[v.id]; return u && u.arq === v.arquivo && u.ate > Date.now() ? u.url : null; };
+    const buscar = v => Store.arquivoUrl(v.arquivo).then(url => (urls[v.id] = { url, arq: v.arquivo, ate: Date.now() + 50 * 60e3 }, url));
+    const abrir = (box, id, url, tocar) => {
+      const el = document.createElement("video");
+      Object.assign(el, { src: url, controls: true, playsInline: true, preload: "auto" });
+      el.dataset.keep = id; el.setAttribute("playsinline", "");
+      el.onerror = () => V.fail(new Error("Não consegui carregar o vídeo. Tente de novo."));
+      box.replaceChildren(el);
+      if (tocar) el.play().catch(() => {});
+    };
+    root.querySelectorAll("[data-play]").forEach(b => {
+      const v = Store.get(b.dataset.play); if (!v || !v.arquivo) return;
+      if (!fresca(v)) buscar(v).catch(() => {});
+      b.onclick = async () => {
+        const box = b.parentElement, pronta = fresca(v);
+        if (pronta) return abrir(box, v.id, pronta, true);
+        b.disabled = true;
+        try { abrir(box, v.id, await buscar(v), false); } catch (e) { b.disabled = false; V.fail(e); }
+      };
     });
     root.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => {
       const v = Store.get(b.dataset.ok);

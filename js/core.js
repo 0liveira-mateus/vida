@@ -178,7 +178,10 @@ window.V = (() => {
     const rol = mesma ? [...root.querySelectorAll("[id]")].filter(e => e.scrollTop || e.scrollLeft).map(e => [e.id, e.scrollTop, e.scrollLeft]) : [];
     const foco = mesma && a && a.dataset ? Object.entries(a.dataset)[0] : null;
     root.classList.toggle("quieto", mesma);
+    /* vídeo aberto (data-keep) sobrevive ao redesenho: volta pro slot no mesmo instante, sem pausar */
+    const vids = mesma ? [...root.querySelectorAll("video[data-keep]")] : [];
     view(root);
+    for (const v of vids) { const s = root.querySelector(`[data-keep-slot="${CSS.escape(v.dataset.keep)}"]`); if (s) s.replaceChildren(v); }
     for (const [i, t, l] of rol) { const e = document.getElementById(i); if (e) { e.style.scrollBehavior = "auto"; e.scrollTop = t; e.scrollLeft = l; e.style.scrollBehavior = ""; } }
     if (foco && !id) { const e = root.querySelector(`[data-${foco[0].replace(/[A-Z]/g, m => "-" + m.toLowerCase())}="${CSS.escape(foco[1])}"]`); if (e) e.focus({ preventScroll: true }); }
     if (id) { const e = document.getElementById(id); if (e && e !== document.activeElement) { e.focus({ preventScroll: true }); try { e.setSelectionRange(s0, s1); } catch (x) {} } }
