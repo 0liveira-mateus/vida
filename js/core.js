@@ -45,6 +45,22 @@ window.V = (() => {
 
   /* aviso com desfazer */
   let tt;
+  /* trava a página enquanto um modal está aberto (21/12): no iPhone o fundo rolava junto e a folha balançava */
+  if (!HTMLDialogElement.prototype._trava) {
+    const abrir = HTMLDialogElement.prototype.showModal; let y = 0, preso = false;
+    const confere = () => setTimeout(() => {
+      if (!preso || document.querySelector("dialog[open]")) return;
+      preso = false; const b = document.body.style; b.position = b.top = b.left = b.right = b.width = "";
+      document.documentElement.classList.remove("modal-on"); window.scrollTo(0, y);
+    }, 0);
+    HTMLDialogElement.prototype.showModal = function () {
+      const r = abrir.call(this);
+      if (!preso) { preso = true; y = window.scrollY; const b = document.body.style; b.position = "fixed"; b.top = -y + "px"; b.left = b.right = "0"; b.width = "100%"; document.documentElement.classList.add("modal-on"); }
+      if (!this._conf) { this._conf = 1; this.addEventListener("close", confere); const fecha = this.close.bind(this), tira = this.remove.bind(this); this.close = (...a) => { fecha(...a); confere(); }; this.remove = () => { tira(); confere(); }; }
+      return r;
+    };
+    HTMLDialogElement.prototype._trava = 1;
+  }
   V.toast = (msg, undo, ms) => {
     let t = $("#toast"); if (t) t.remove();
     t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status");

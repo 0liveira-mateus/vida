@@ -999,3 +999,9 @@ dialog.acoes{width:min(440px,calc(100% - 24px));padding-bottom:calc(10px + env(s
 .col{grid-template-rows:auto minmax(0,1fr);max-height:min(62vh,560px);min-height:120px}
 .col-l{display:grid;gap:8px;align-content:start;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;margin:0 -6px;padding:0 6px 4px}
 @media(max-width:700px){.col{max-height:52vh}}
+/* modal firme: sem animação de subir no celular (balançava) e rolagem só dentro dele */
+html.modal-on{overscroll-behavior:none}
+dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
+@media(max-width:600px){dialog[open]{animation:dlgF .2s ease-out}}
+@keyframes dlgF{from{opacity:0}}
+#dlgPP .ac-i small{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}

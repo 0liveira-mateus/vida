@@ -330,7 +330,7 @@
     d = document.createElement("dialog"); d.id = "dlgPP"; d.className = "acoes"; d.setAttribute("aria-labelledby", "ppDT");
     const passo = (k, l, sub, ic) => `<button type="button" class="ac-i" data-p="${k}">${V.icon(ic)}<span><b>${l}</b><small>${esc(sub)}</small></span></button>`;
     d.innerHTML = `<div class="dh"><div style="min-width:0"><strong id="ppDT">Postar no YouTube</strong><small class="mute" style="display:block;font-size:13px">${esc(v.titulo)} · ${esc(v.canal || "")}</small></div><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${V.icon("x")}</button></div>
-      <div class="ac-l">${passo("t", "1. Copiar o título", v.titulo, "copy")}${passo("v", "2. Abrir no app do YouTube", "Baixando o vídeo…", "video")}${passo("d", "3. Copiar a descrição", "Cole em “Adicionar descrição”", "copy")}
+      <div class="ac-l">${passo("t", "1. Copiar o título", v.titulo, "copy")}${passo("v", "2. Abrir no app do YouTube", "Preparando o vídeo…", "video")}${passo("d", "3. Copiar a descrição", "Cole em “Adicionar descrição”", "copy")}
       <p class="mute" style="margin:6px 12px 10px;font-size:14px">Na tela do YouTube, escolha o canal <b>${esc(v.canal || "")}</b>. ${quando}</p>
       ${passo("ok", "4. Já postei", "Tira da lista e marca como publicado", "check")}</div>`;
     document.body.append(d);
@@ -345,8 +345,8 @@
     bv.disabled = true;
     Store.arquivoUrl(v.final).then(u => { url = u; return fetch(u); }).then(r => r.blob()).then(bl => {
       arquivo = new File([bl], (v.titulo || "video").replace(/[^\w\- ]+/g, "").slice(0, 60) + ".mp4", { type: "video/mp4" });
-      bv.disabled = false; subv.textContent = navigator.canShare?.({ files: [arquivo] }) ? "Escolha YouTube na lista" : "Este aparelho não compartilha vídeo: vai abrir o arquivo";
-    }).catch(() => { bv.disabled = false; subv.textContent = "Não baixou aqui: toque pra abrir o arquivo"; });
+      bv.disabled = false; subv.textContent = navigator.canShare?.({ files: [arquivo] }) ? "Pronto: escolha YouTube" : "Pronto: abre o arquivo";
+    }).catch(() => { bv.disabled = false; subv.textContent = "Toque pra abrir o arquivo"; });
     bv.onclick = () => {
       if (arquivo && navigator.canShare?.({ files: [arquivo] })) navigator.share({ files: [arquivo] }).catch(() => {});
       else if (url) window.open(url, "_blank", "noopener");
