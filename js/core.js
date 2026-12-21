@@ -21,6 +21,7 @@ window.V = (() => {
   V.diff = (a, b) => { const p = x => { const d = parse(x); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }; return Math.round((p(b) - p(a)) / 864e5); };
 
   const P = {
+    copy: '<rect x="8" y="8" width="12.5" height="12.5" rx="2.5"/><path d="M15.5 8V5.5a2 2 0 00-2-2H5.5a2 2 0 00-2 2v8a2 2 0 002 2H8"/>',
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',

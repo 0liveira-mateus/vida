@@ -285,7 +285,7 @@
   /* Fábrica: o vídeo (ou o roteiro) chega com revisao "pendente". O Mateus assiste aqui, aprova ou pede ajuste.
      Aprovar = postar (pedido dele em 21/12/2026): o PC (fabrica/youtube.mjs, a cada 10 min) sobe o original e marca "postado".
      A fábrica lê "refazer" + pedido pelo n8n e manda a versão nova, que volta como "pendente". */
-  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Indo pro YouTube", "ok"], refazer: ["Ajustando", "warn"], postado: ["No YouTube", "ok"] };
+  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Pronto pra postar", "ok"], refazer: ["Ajustando", "warn"], postado: ["No YouTube", "ok"] };
   const revChip = v => v.revisao && REV[v.revisao] ? `<div><span class="chip ${REV[v.revisao][1]}">${REV[v.revisao][0]}</span></div>` : "";
   /* Só vídeo pronto entra aqui: o roteiro a fábrica escreve e confere sozinha (pedido dele em 21/12/2026). */
   V.revisaoHTML = all => {
@@ -296,7 +296,7 @@
     const fila = todos.filter(v => !st.revCanal || (v.canal || "Sem canal") === st.revCanal).sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
     const chip = (c, n) => `<button type="button" data-rc="${esc(c)}" aria-pressed="${(st.revCanal || "") === c}">${c ? esc(c) : "Todos"} <span class="num">${n}</span></button>`;
     return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Vídeos para revisar <small class="mute num">${todos.length}</small></h2>
-      <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovou, vai pro YouTube em até 10 minutos (o 2º do dia no canal sai às 19h).</p>
+      <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovou, em até 10 minutos ele aparece em “Prontos pra postar”.</p>
       ${canais.length > 1 ? `<div class="chips rev-canais" role="group" aria-label="Filtrar a revisão por canal">${chip("", todos.length)}${canais.map(c => chip(c, todos.filter(v => (v.canal || "Sem canal") === c).length)).join("")}</div>` : ""}
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
         ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${v.capa ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${v.capa ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
@@ -307,6 +307,58 @@
         <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
       </article>`).join("")}</div></section>`;
   };
+  /* Prontos pra postar (21/12): enquanto o projeto do Google não passa na auditoria do YouTube, vídeo enviado por programa fica
+     bloqueado como privado. Então o PC sobe o vídeo em qualidade cheia ("final") e ele posta pelo app do YouTube no celular.
+     Regra: 1º do dia no canal sai na hora; o 2º ele agenda pras 19h. */
+  const postadosHoje = (all, canal) => all.filter(v => v.canal === canal && v.youtube && (v.youtube.publicaEm || v.youtube.em || "").slice(0, 10) === today()).length;
+  const descYT = v => v.descricaoYT || [v.descricao || v.titulo, (String(v.notas || "").match(/(Fontes?:[\s\S]*)$/i) || [])[1]?.trim(), "#shorts"].filter(Boolean).join("\n\n");
+  V.postarHTML = all => {
+    const L = all.filter(v => v.revisao === "aprovado" && !v.youtube);
+    if (!L.length) return "";
+    return `<section class="card rev" aria-labelledby="ppT"><h2 id="ppT">Prontos pra postar <small class="mute num">${L.length}</small></h2>
+      <p class="mute rev-sub">Aprovados. Toque em Postar no YouTube pelo celular: o título e a descrição já vêm prontos pra colar.</p>
+      <div class="rev-lista">${L.map(v => { const n = postadosHoje(all, v.canal);
+        return `<article class="rev-it pp-it"><div class="rev-info"><div class="t">${esc(v.titulo)}</div>
+        <small class="mute">${esc([v.canal, v.final ? (n === 0 ? "1º de hoje: posta já" : n === 1 ? "2º de hoje: agende pras 19h" : "dia cheio: agende pra amanhã") : "o PC está preparando o vídeo (até 10 min)"].filter(Boolean).join(" · "))}</small>
+        <div class="rev-acoes"><button type="button" class="pri" data-pp="${v.id}" ${v.final ? "" : "disabled"}>${icon("video")}Postar no YouTube</button></div></div></article>`; }).join("")}</div></section>`;
+  };
+  V.postarBind = root => root.querySelectorAll("[data-pp]").forEach(b => b.onclick = () => {
+    const v = Store.get(b.dataset.pp); if (!v || !v.final) return;
+    const n = postadosHoje(V.noEsp(Store.list("video")), v.canal);
+    const quando = n === 0 ? "Visibilidade: Pública, agora." : n === 1 ? "Visibilidade: Programar, hoje às 19:00." : "Visibilidade: Programar, amanhã às 07:00.";
+    let d = document.querySelector("#dlgPP"); if (d) d.remove();
+    d = document.createElement("dialog"); d.id = "dlgPP"; d.className = "acoes"; d.setAttribute("aria-labelledby", "ppDT");
+    const passo = (k, l, sub, ic) => `<button type="button" class="ac-i" data-p="${k}">${V.icon(ic)}<span><b>${l}</b><small>${esc(sub)}</small></span></button>`;
+    d.innerHTML = `<div class="dh"><div style="min-width:0"><strong id="ppDT">Postar no YouTube</strong><small class="mute" style="display:block;font-size:13px">${esc(v.titulo)} · ${esc(v.canal || "")}</small></div><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${V.icon("x")}</button></div>
+      <div class="ac-l">${passo("t", "1. Copiar o título", v.titulo, "copy")}${passo("v", "2. Abrir no app do YouTube", "Baixando o vídeo…", "video")}${passo("d", "3. Copiar a descrição", "Cole em “Adicionar descrição”", "copy")}
+      <p class="mute" style="margin:6px 12px 10px;font-size:14px">Na tela do YouTube, escolha o canal <b>${esc(v.canal || "")}</b>. ${quando}</p>
+      ${passo("ok", "4. Já postei", "Tira da lista e marca como publicado", "check")}</div>`;
+    document.body.append(d);
+    const fechar = () => { d.close(); d.remove(); };
+    d.querySelector("[data-x]").onclick = fechar; d.onclick = e => { if (e.target === d) fechar(); };
+    d.addEventListener("cancel", e => { e.preventDefault(); fechar(); });
+    const copiar = (txt, msg) => navigator.clipboard.writeText(txt).then(() => V.toast(msg)).catch(() => V.toast("Não deu pra copiar. Segure o texto e copie."));
+    d.querySelector('[data-p="t"]').onclick = () => copiar(v.titulo, "Título copiado.");
+    d.querySelector('[data-p="d"]').onclick = () => copiar(descYT(v), "Descrição copiada.");
+    /* o arquivo é baixado ao abrir a folha: o iPhone só deixa compartilhar no próprio toque, sem espera no meio */
+    const bv = d.querySelector('[data-p="v"]'), subv = bv.querySelector("small"); let arquivo = null, url = null;
+    bv.disabled = true;
+    Store.arquivoUrl(v.final).then(u => { url = u; return fetch(u); }).then(r => r.blob()).then(bl => {
+      arquivo = new File([bl], (v.titulo || "video").replace(/[^\w\- ]+/g, "").slice(0, 60) + ".mp4", { type: "video/mp4" });
+      bv.disabled = false; subv.textContent = navigator.canShare?.({ files: [arquivo] }) ? "Escolha YouTube na lista" : "Este aparelho não compartilha vídeo: vai abrir o arquivo";
+    }).catch(() => { bv.disabled = false; subv.textContent = "Não baixou aqui: toque pra abrir o arquivo"; });
+    bv.onclick = () => {
+      if (arquivo && navigator.canShare?.({ files: [arquivo] })) navigator.share({ files: [arquivo] }).catch(() => {});
+      else if (url) window.open(url, "_blank", "noopener");
+    };
+    d.querySelector('[data-p="ok"]').onclick = () => {
+      const agora = new Date().toISOString(), publica = n === 0 ? null : (() => { const x = new Date(); if (n > 1) x.setDate(x.getDate() + 1); x.setHours(n === 1 ? 19 : 7, 0, 0, 0); return x.toISOString(); })();
+      Store.put("video", { revisao: "postado", etapa: publica ? "Agendado" : "Publicado", data: (publica || agora).slice(0, 10),
+        youtube: { em: agora, publicaEm: publica, manual: true }, hist: [...(v.hist || []), { d: agora, a: publica ? "agendado no YouTube (celular)" : "postado no YouTube (celular)" }] }, v.id)
+        .then(() => { fechar(); V.toast(`“${v.titulo}” marcado como ${publica ? "agendado" : "postado"}.`); }).catch(V.fail);
+    };
+    d.showModal();
+  });
   /* Resumo da noite (21/12): a rodada das 3h grava fabrica/noite/status.json e o n8n guarda num registro tipo "fabrica".
      Mostra o que ficou pronto, o que falhou (com Tentar agora), quanto ainda dá pra fazer com a voz, e avisa se a fábrica nem deu sinal. */
   const hhmm = d => d ? new Date(d).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }) : "";
@@ -441,7 +493,7 @@
     root.querySelectorAll("[data-ok]").forEach(b => b.onclick = () => {
       const v = Store.get(b.dataset.ok);
       Store.put("video", { revisao: "aprovado", pedido: "", hist: hist(v, "aprovado"), ...(v.etapa === "Roteiro" ? { etapa: "Material" } : {}) }, v.id)
-        .then(() => V.toast(`“${v.titulo}” aprovado. Vai pro YouTube em até 10 minutos.`)).catch(V.fail);
+        .then(() => V.toast(`“${v.titulo}” aprovado. Em até 10 minutos fica pronto pra postar.`)).catch(V.fail);
     });
     root.querySelectorAll("[data-aj]").forEach(b => b.onclick = () => {
       const f = root.querySelector(`[data-form="${b.dataset.aj}"]`);
@@ -492,7 +544,7 @@
       const k = V.kanban({ stages: ETAPAS_VID, items: its, key: "etapa", onOpen: V.editVideo,
         card: v => `<div class="t">${esc(v.titulo)}</div><small>${esc([v.canal, v.formato, cliName(v.cliente)].filter(Boolean).join(" · ") || "—")}</small>${revChip(v)}${v.youtube?.url ? `<div><a class="linkb" href="${esc(v.youtube.url)}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Ver no YouTube${v.youtube.publicaEm ? " · sai " + new Date(v.youtube.publicaEm).toLocaleString("pt-BR", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" }) : v.youtube.privado ? " · privado" : ""}</a></div>` : ""}${v.data ? `<div>${dueChip(v.data, v.etapa === "Publicado")}</div>` : ""}`,
         onMove: (v, e) => Store.put("video", { etapa: e }, v.id).then(() => V.toast(`“${v.titulo}” → ${e}`)).catch(V.fail) });
-      body.innerHTML = V.resumoFabHTML(all) + V.revisaoHTML(all) + k.html + postadosHTML(all, st.canal); k.bind(body); V.revisaoBind(body); V.resumoFabBind(body);
+      body.innerHTML = V.resumoFabHTML(all) + V.revisaoHTML(all) + V.postarHTML(all) + k.html + postadosHTML(all, st.canal); k.bind(body); V.revisaoBind(body); V.postarBind(body); V.resumoFabBind(body);
     }
     root.querySelector("#addVid").onclick = () => V.editVideo({ canal: st.canal || "" });
     root.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.canal = b.dataset.c; V.refresh(); });
