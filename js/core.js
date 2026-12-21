@@ -21,6 +21,7 @@ window.V = (() => {
   V.diff = (a, b) => { const p = x => { const d = parse(x); return Date.UTC(d.getFullYear(), d.getMonth(), d.getDate()); }; return Math.round((p(b) - p(a)) / 864e5); };
 
   const P = {
+    chev: '<path d="M6 9l6 6 6-6"/>',
     copy: '<rect x="8" y="8" width="12.5" height="12.5" rx="2.5"/><path d="M15.5 8V5.5a2 2 0 00-2-2H5.5a2 2 0 00-2 2v8a2 2 0 002 2H8"/>',
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
@@ -181,6 +182,46 @@ window.V = (() => {
   V.espCampo = (tipo, x = {}) => ({ k: "conta", l: "Espaço", t: "select", opts: V.ESP, def: x.id ? V.espDe(x) : V.esp() !== "tudo" ? V.esp() : V.espDe({ ...x, _tipo: tipo }) });
   V.route = () => (location.hash.replace("#", "") || "hoje").split("?")[0];
   V.go = r => { location.hash = r; };
+  /* Cards recolhíveis (pedido dele, 21/12): todo card com título (h2) ganha o mesmo botão de abrir/fechar no canto do cabeçalho.
+     Fica lembrado por tela + título, neste aparelho. Tocar no título também abre e fecha. */
+  const RC = "vida-recolhe";
+  const rcLer = () => { try { return JSON.parse(localStorage.getItem(RC)) || {}; } catch (e) { return {}; } };
+  V.recolhiveis = (root, rota) => {
+    const est = rcLer();
+    root.querySelectorAll(".card").forEach(card => {
+      if (card.dataset.rc || card.matches("details, .empty, .kc")) return;
+      let head = [...card.children].find(e => e.matches(".sect") && e.querySelector(":scope > h2"));
+      if (!head) {
+        const [c0, c1] = card.children, h = c0 && c0.matches("h2") ? c0 : c0 && c0.matches("small") && c1 && c1.matches("h2") ? c1 : null;
+        if (!h) return;
+        head = document.createElement("div"); head.className = "sect"; c0.before(head);
+        if (h === c0) head.append(h);
+        else { const w = document.createElement("div"); w.className = "rc-tw"; w.append(c0, h); head.append(w); }
+      }
+      if (card.children.length < 2) return;
+      const h2 = head.querySelector(":scope > h2, :scope > .rc-tw > h2");
+      const chave = rota + ":" + (card.getAttribute("aria-labelledby") || h2.textContent.replace(/[\d.,]+/g, "").replace(/\b(janeiro|fevereiro|março|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro)\b/gi, "").replace(/\s+/g, " ").trim().toLowerCase());
+      card.dataset.rc = chave; head.classList.add("rc-h");
+      const corpo = [...card.children].filter(e => e !== head);
+      const id = "rc" + Math.random().toString(36).slice(2, 8);
+      corpo[0].id = corpo[0].id || id;
+      const b = document.createElement("button");
+      b.type = "button"; b.className = "ico sm ghost rc-b";
+      b.setAttribute("aria-controls", corpo.map(e => e.id).filter(Boolean).join(" "));
+      b.innerHTML = V.icon("chev");
+      const pinta = fechado => {
+        card.classList.toggle("recolhido", fechado);
+        b.setAttribute("aria-expanded", String(!fechado));
+        b.setAttribute("aria-label", (fechado ? "Abrir " : "Recolher ") + h2.textContent.trim());
+      };
+      pinta(!!est[chave]);
+      const alterna = () => { const e = rcLer(), f = !card.classList.contains("recolhido"); if (f) e[chave] = 1; else delete e[chave]; localStorage.setItem(RC, JSON.stringify(e)); pinta(f); };
+      b.onclick = alterna;
+      h2.classList.add("rc-t"); h2.onclick = alterna;
+      head.append(b);
+    });
+  };
+
   V.refresh = () => {
     const root = $("#view"); if (!root) return;
     const a = document.activeElement, id = a && a.id, s0 = a && a.selectionStart, s1 = a && a.selectionEnd;
@@ -197,6 +238,7 @@ window.V = (() => {
     /* vídeo aberto (data-keep) sobrevive ao redesenho: volta pro slot no mesmo instante, sem pausar */
     const vids = mesma ? [...root.querySelectorAll("video[data-keep]")] : [];
     view(root);
+    V.recolhiveis(root, r);
     for (const v of vids) { const s = root.querySelector(`[data-keep-slot="${CSS.escape(v.dataset.keep)}"]`); if (s) s.replaceChildren(v); }
     for (const [i, t, l] of rol) { const e = document.getElementById(i); if (e) { e.style.scrollBehavior = "auto"; e.scrollTop = t; e.scrollLeft = l; e.style.scrollBehavior = ""; } }
     if (foco && !id) { const e = root.querySelector(`[data-${foco[0].replace(/[A-Z]/g, m => "-" + m.toLowerCase())}="${CSS.escape(foco[1])}"]`); if (e) e.focus({ preventScroll: true }); }

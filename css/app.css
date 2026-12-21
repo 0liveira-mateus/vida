@@ -975,3 +975,15 @@ dialog.acoes{width:min(440px,calc(100% - 24px));padding-bottom:calc(10px + env(s
  .meta:has(>.tick){grid-template-columns:auto minmax(0,1fr) auto}
 }
 @media(max-width:900px){.tab-mais.on{background:var(--ink);color:var(--bg)}}
+
+/* Cards recolhíveis (21/12): mesmo botão em todos; o corpo some, o cabeçalho fica */
+.rc-h{gap:8px}
+.rc-h>h2.rc-t{cursor:pointer;flex:1 1 auto;min-width:0;-webkit-tap-highlight-color:transparent}
+.rc-b{flex:none;min-width:44px;min-height:44px;margin:-8px -8px -8px 0}
+.rc-b .i{transition:transform .2s var(--ease)}
+.card.recolhido .rc-b .i{transform:rotate(-90deg)}
+.card.recolhido>:not(.rc-h){display:none!important}
+.card.recolhido>.rc-h{margin-bottom:0}
+@media (prefers-reduced-motion:reduce){.rc-b .i{transition:none}}
+.rc-tw{flex:1 1 auto;min-width:0;display:grid;gap:2px}
+.rc-tw>h2.rc-t{cursor:pointer}
