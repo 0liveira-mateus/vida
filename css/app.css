@@ -989,3 +989,8 @@ dialog.acoes{width:min(440px,calc(100% - 24px));padding-bottom:calc(10px + env(s
 .rc-tw>h2.rc-t{cursor:pointer}
 .l3-legal{margin:2px 0 0;text-align:center;font-size:13px;color:var(--mute)}
 .l3-legal a{color:inherit;text-decoration:underline;text-underline-offset:3px;display:inline-block;padding:10px 4px}
+.l3-yt{display:grid;gap:6px;justify-items:center;text-align:center;margin:6px 0 0;padding-top:12px;border-top:1px solid #ffffff14;font-size:12px;line-height:1.45;color:#ffffffa6}
+.l3-yt>a{display:inline-flex;align-items:center;gap:6px;color:#f4f2ee;text-decoration:none;min-height:32px}
+.l3-yt>a svg{width:28px;height:20px}
+.l3-yt>a b{font-weight:600;font-size:14px;letter-spacing:-.01em}
+.l3-yt span a{color:inherit;text-decoration:underline;text-underline-offset:2px}
