@@ -59,7 +59,20 @@
     const pix = l.pag === "pix" && /\bpix\b/i.test((l.obs || "") + " " + (l.desc || ""));
     const quem = String(l.desc || "").replace(/^pix( recebido| enviado)?\s*(·\s*)?/i, "").trim();
     const tit = l.tipo === "entrada" ? (/pix/i.test(l.desc) ? "Pix recebido" : "Entrada") : l.tipo === "guardar" ? "Guardado" : l.tipo === "credito" ? "Estorno" : c ? "Compra no cartão" : pix ? "Pix enviado" : "Gasto";
-    return [tit, brl(l.valor), quem, c ? c.nome : ""].filter(Boolean).join(" · ");
+    return { tit, valor: brl(l.valor), det: [quem, c ? c.nome : ""].filter(Boolean).join(" · "), entra: l.tipo === "entrada" || l.tipo === "credito" };
+  }
+  /* cartão que desce do topo: verde quando entra dinheiro, vermelho quando sai. Some sozinho em 6 s ou ao tocar. */
+  function avisoTopo(f, extra) {
+    let box = document.getElementById("avisos");
+    if (!box) { box = document.createElement("div"); box.id = "avisos"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.append(box); }
+    const el = document.createElement("button");
+    el.type = "button"; el.className = "aviso " + (f.entra ? "in" : "out");
+    el.innerHTML = `<span class="av-ic" aria-hidden="true">${f.entra ? "↓" : "↑"}</span><span class="av-tx"><span class="av-t">${esc(f.tit)}${extra ? ` <span class="av-x">${esc(extra)}</span>` : ""}</span>${f.det ? `<span class="av-d">${esc(f.det)}</span>` : ""}</span><span class="av-v">${f.entra ? "+" : "−"} ${esc(f.valor.replace(/^-/, ""))}</span>`;
+    const sai = () => { if (el.classList.contains("sai")) return; el.classList.add("sai"); setTimeout(() => el.remove(), 320); };
+    el.onclick = sai;
+    box.prepend(el);
+    requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("on")));
+    setTimeout(sai, 6000);
   }
   function avisoIphone() {
     const K = "vida-iphone-visto", ls = Store.list("lanc").filter(l => l.origem === "iphone" && l._criado);
@@ -70,7 +83,7 @@
     const novos = ls.filter(l => l._criado > visto).sort((a, b) => a._criado < b._criado ? 1 : -1);
     if (!novos.length) return;
     try { localStorage.setItem(K, ult); } catch (e) {}
-    V.toast(novos.length === 1 ? frasePix(novos[0]) : `${novos.length} lançamentos do iPhone · último: ${frasePix(novos[0])}`, null, 6000);
+    novos.slice(0, 3).reverse().forEach((l, i, arr) => avisoTopo(frasePix(l), i === arr.length - 1 && novos.length > 3 ? `+${novos.length - 3} outros` : ""));
   }
 
   /** ajustes de dados antigos, uma vez por registro:

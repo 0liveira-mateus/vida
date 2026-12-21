@@ -823,3 +823,18 @@ dialog.yc{width:min(860px,calc(100% - 24px))}
 .rev-form{display:grid;gap:10px}
 .rev-form textarea{min-height:96px;padding:12px 14px}
 @media(max-width:600px){.rev-it{grid-template-columns:1fr}.rev-player{max-width:240px;width:100%;justify-self:center}}
+
+/* aviso de lançamento do iPhone: desce do topo; verde entrada, vermelho saída (pedido do Mateus, 20/12) */
+#avisos{position:fixed;top:calc(12px + env(safe-area-inset-top,0px));left:50%;transform:translateX(-50%);z-index:70;display:grid;gap:8px;width:min(420px,calc(100% - 24px));pointer-events:none}
+.aviso{all:unset;box-sizing:border-box;pointer-events:auto;cursor:pointer;display:grid;grid-template-columns:36px 1fr auto;align-items:center;gap:12px;min-height:56px;padding:10px 16px 10px 10px;border-radius:18px;color:#fff;font-family:var(--f);box-shadow:0 18px 40px -14px #000c;opacity:0;transform:translateY(-120%) scale(.96);transition:transform .45s cubic-bezier(.23,1,.32,1),opacity .3s}
+.aviso.in{background:#0f8a55}.aviso.out{background:#d6363f}
+.aviso.on{opacity:1;transform:none}
+.aviso.sai{opacity:0;transform:translateY(-60%) scale(.97);transition-duration:.3s}
+.aviso:focus-visible{outline:2px solid #fff;outline-offset:2px}
+.av-ic{width:36px;height:36px;border-radius:50%;display:grid;place-items:center;background:#ffffff2e;font:600 18px/1 var(--mono)}
+.av-tx{display:grid;gap:2px;min-width:0}
+.av-t{font-weight:600;font-size:15px}
+.av-x{font-weight:400;opacity:.8;font-size:13px}
+.av-d{font-size:13px;opacity:.85;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.av-v{font:600 16px/1 var(--mono);font-variant-numeric:tabular-nums;white-space:nowrap}
+@media(prefers-reduced-motion:reduce){.aviso,.aviso.sai{transform:none!important;transition:opacity .2s!important}}
