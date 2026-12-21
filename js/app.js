@@ -66,7 +66,7 @@
     if (!ls.length) return;
     const ult = ls.reduce((m, l) => l._criado > m ? l._criado : m, "");
     let visto; try { visto = localStorage.getItem(K); } catch (e) { return; }
-    if (!visto) { try { localStorage.setItem(K, ult); } catch (e) {} return; } // 1ª vez neste aparelho: não repete os antigos
+    if (!visto) visto = new Date(Date.now() - 30 * 60e3).toISOString(); // 1ª vez neste aparelho: só avisa o que chegou nos últimos 30 min
     const novos = ls.filter(l => l._criado > visto).sort((a, b) => a._criado < b._criado ? 1 : -1);
     if (!novos.length) return;
     try { localStorage.setItem(K, ult); } catch (e) {}
