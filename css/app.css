@@ -814,6 +814,13 @@ dialog.yc{width:min(860px,calc(100% - 24px))}
 .rev-player video{width:100%;height:100%;object-fit:contain;background:#000}
 .rev-play{display:grid;place-content:center;justify-items:center;gap:8px;border:0;border-radius:0;background:color-mix(in srgb,var(--acc) 14%,#000);color:#fff;font-weight:600;min-height:44px}
 .rev-play svg{width:40px;height:40px}
+.rev-play{position:relative;overflow:hidden;padding:0}
+.rev-capa{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.rev-play-r{position:relative;display:grid;justify-items:center;gap:8px}
+.rev-play.com-capa{place-content:end center}
+.rev-play.com-capa .rev-play-r{margin-bottom:16px;padding:10px 18px;border-radius:999px;background:rgba(6,7,10,.72);grid-auto-flow:column;align-items:center}
+.rev-play.com-capa .rev-play-r svg{width:22px;height:22px}
+.rev-capa-link{font-size:14px;font-weight:600;color:var(--acc);min-height:44px;display:inline-flex;align-items:center;justify-self:start}
 .rev-info{display:grid;gap:10px;min-width:0}
 .rev-info .t{font-weight:600;font-size:17px;overflow-wrap:anywhere}
 .rev-info details summary{cursor:pointer;font-weight:600;font-size:14px;min-height:44px;display:flex;align-items:center}

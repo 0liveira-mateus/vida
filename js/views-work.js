@@ -289,8 +289,9 @@
     return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Para revisar <small class="mute num">${fila.length}</small></h2>
       <p class="mute rev-sub">Assista, aprove ou diga o que mudar. Aprovar não publica: só marca como pronto.</p>
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
-        ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${icon("video")}<span>Assistir</span></button></div>` : ""}
-        <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
+        ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${v.capa ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${v.capa ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
+        <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.capa ? "com capa" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
+        ${v.capa ? `<a class="rev-capa-link hide" data-capa-link="${v.id}" target="_blank" rel="noopener">Ver a capa inteira</a>` : ""}
         ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
         <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button></div>
         <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
@@ -300,11 +301,24 @@
     const hist = (v, a, txt) => [...(v.hist || []), { d: new Date().toISOString(), a, ...(txt ? { txt } : {}) }];
     /* link assinado buscado antes do toque (vale 1 h, guardo por 50 min): assim o play sai no próprio toque e o iPhone deixa tocar com som */
     const urls = V.state.revUrl = V.state.revUrl || {};
-    const fresca = v => { const u = urls[v.id]; return u && u.arq === v.arquivo && u.ate > Date.now() ? u.url : null; };
-    const buscar = v => Store.arquivoUrl(v.arquivo).then(url => (urls[v.id] = { url, arq: v.arquivo, ate: Date.now() + 50 * 60e3 }, url));
+    const frescaDe = (k, arq) => { const u = urls[k]; return u && u.arq === arq && u.ate > Date.now() ? u.url : null; };
+    const buscarDe = (k, arq) => Store.arquivoUrl(arq).then(url => (urls[k] = { url, arq, ate: Date.now() + 50 * 60e3 }, url));
+    const fresca = v => frescaDe(v.id, v.arquivo), buscar = v => buscarDe(v.id, v.arquivo);
+    /* capa (thumbnail): aparece no botão Assistir e vira o pôster do vídeo */
+    const capaDe = v => v.capa ? frescaDe("capa:" + v.id, v.capa) : null;
+    const mostrarCapa = (id, url) => {
+      root.querySelectorAll(`[data-capa="${id}"]`).forEach(i => { if (i.getAttribute("src") !== url) i.src = url; i.hidden = false; });
+      root.querySelectorAll(`[data-capa-link="${id}"]`).forEach(a => { a.href = url; a.classList.remove("hide"); });
+    };
+    root.querySelectorAll("[data-capa]").forEach(img => {
+      const v = Store.get(img.dataset.capa); if (!v || !v.capa) return;
+      const pronta = capaDe(v);
+      if (pronta) mostrarCapa(v.id, pronta); else buscarDe("capa:" + v.id, v.capa).then(u => mostrarCapa(v.id, u)).catch(() => {});
+    });
     const abrir = (box, id, url, tocar) => {
       const el = document.createElement("video");
       Object.assign(el, { src: url, controls: true, playsInline: true, preload: "auto" });
+      const pv = capaDe(Store.get(id) || {}); if (pv) el.poster = pv;
       el.dataset.keep = id; el.setAttribute("playsinline", "");
       el.onerror = () => V.fail(new Error("Não consegui carregar o vídeo. Tente de novo."));
       box.replaceChildren(el);
