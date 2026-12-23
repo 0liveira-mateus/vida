@@ -342,14 +342,15 @@
     const canais = Store.list("canal").filter(c => c.hist && Object.keys(c.hist).length);
     if (!canais.length) return "";
     const t = today(), ontem = V.addDays(t, -1), n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x);
-    /* ganho das últimas 24h: diferença entre as duas leituras mais recentes */
-    const delta = (c, i) => { const ds = Object.keys(c.hist).sort(); if (ds.length < 2) return 0; return (c.hist[ds[ds.length - 1]][i] || 0) - (c.hist[ds[ds.length - 2]][i] || 0); };
+    /* base = 1ª leitura (das 7h) do dia anterior à leitura atual; o botão Atualizar muda só os números atuais, não a base */
+    const refDia = c => Object.keys(c.hist).filter(d => d < (c.atualizado || t)).sort().pop();
+    const delta = c => { const r = refDia(c); return r ? (c.inscritos || 0) - (c.hist[r][0] || 0) : 0; };
     /* views: soma do que cada vídeo ganhou desde a leitura do dia anterior. O total do canal que o YouTube informa anda dias atrasado (22/12: Bicho Curioso dizia 10.734 com 12.273 nos vídeos). */
     /* vídeo sem leitura anterior só conta inteiro se é novo; antigo sem histórico não vira "ganho de ontem" */
     const ganho = (c, x) => { const at = c.atualizado || t, ref = Object.keys(x.h || {}).filter(d => d < at).sort().pop(); return Math.max(0, x.v - (ref ? x.h[ref] : x.d >= V.addDays(at, -1) ? 0 : x.v)); };
     const viewsDia = c => (c.lista || []).reduce((a, x) => a + ganho(c, x), 0);
     const novo = x => x.d === ontem || x.d === t;
-    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c, 0), views: viewsDia(c), total: c.inscritos || 0,
+    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c), views: viewsDia(c), total: c.inscritos || 0,
       vNovos: (c.lista || []).filter(novo).reduce((a, x) => a + ganho(c, x), 0),
       top: (c.lista || []).map(x => ({ t: x.t, g: ganho(c, x), novo: novo(x) })).filter(x => x.g > 0).sort((a, b) => b.g - a.g).slice(0, 3) })).sort((a, b) => b.views - a.views);
     V._onDet = porCanal;
@@ -358,6 +359,8 @@
     const lido = canais.map(c => c.atualizado || "").sort().pop(), lidoTs = canais.map(c => c.lido || "").sort().pop();
     const hmL = iso => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
     const aviso = lidoTs && lido === t ? `Lido do YouTube hoje às ${hmL(lidoTs)}.` : lido < t ? `Números lidos ${lido === ontem ? "ontem" : V.fdate(lido)}. A leitura de hoje sai às 7h (com o PC ligado).` : "Lido hoje às 7h.";
+    const bs = canais.map(c => { const r = refDia(c); return r && c.bases && c.bases[r]; }).filter(Boolean).sort()[0];
+    const compara = bs ? ` Comparado com ${new Date(bs).toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit" })} às ${hmL(bs)}.` : "";
     /* botão Atualizar: grava o pedido na conta; o n8n do PC confere a cada minuto e lê o YouTube de novo */
     const pref = Store.list("pref")[0], ped = pref && pref.canais_pedido, msPed = ped ? Date.now() - Date.parse(ped) : 1e12;
     const esperando = ped && !(lidoTs && Date.parse(lidoTs) >= Date.parse(ped)) && msPed < 3 * 60000;
@@ -378,7 +381,7 @@
       <h3 class="pp-h">Por canal, desde ontem</h3>
       <ul class="pv-l on-c" id="onCan" tabindex="0" aria-label="Canais">${porCanal.map(c => `<li><span class="t">${V.esc(c.nome)}</span><div class="pv-n"><span><b class="num">${sinal(c.views)}</b><small>views</small></span><span><b class="num">${sinal(c.insc)}</b><small>inscritos</small></span><span><b class="num">${n(c.total)}</b><small>total</small></span></div></li>`).join("")}</ul>
       ${semResposta ? `<p class="pp-sub late">O PC não respondeu ao pedido. Ele precisa estar ligado com o n8n rodando.</p>` : ""}
-      <p class="mute nota">${aviso} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
+      <p class="mute nota">${aviso}${compara} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
   };
   /* modais dos números (22/12): de onde vêm as views e quem ganhou inscritos */
   document.addEventListener("click", e => {
@@ -386,11 +389,11 @@
     const n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x), d = V._onDet;
     if (k.id === "onKV") {
       const tv = d.reduce((a, c) => a + c.views, 0), tn = d.reduce((a, c) => a + c.vNovos, 0);
-      V.acoes({ titulo: `${sinal(tv)} views desde ontem`, sub: `Soma do que cada vídeo ganhou desde a leitura anterior, em todos os vídeos dos canais. ${n(tn)} vieram de vídeos postados ontem ou hoje, ${n(tv - tn)} de vídeos antigos.`,
+      V.acoes({ titulo: `${sinal(tv)} views desde ontem`, sub: `Soma do que cada vídeo ganhou desde a leitura da manhã do dia anterior, em todos os vídeos dos canais. ${n(tn)} vieram de vídeos postados ontem ou hoje, ${n(tv - tn)} de vídeos antigos.`,
         itens: d.filter(c => c.views > 0).map(c => ({ l: `${c.nome}: ${sinal(c.views)}`, sub: `novos ${n(c.vNovos)} · antigos ${n(c.views - c.vNovos)}${c.top.length ? " · mais: " + c.top.map(x => `${x.t.slice(0, 38)} (${sinal(x.g)})`).join("; ") : ""}` })) });
     } else {
       const ti = d.reduce((a, c) => a + c.insc, 0);
-      V.acoes({ titulo: `${sinal(ti)} inscritos desde ontem`, sub: "Diferença entre as duas últimas leituras de cada canal.",
+      V.acoes({ titulo: `${sinal(ti)} inscritos desde ontem`, sub: "Quantos cada canal tem agora, menos a leitura da manhã do dia anterior.",
         itens: [...d].sort((a, b) => b.insc - a.insc).map(c => ({ l: `${c.nome}: ${sinal(c.insc)}`, sub: `${n(c.total)} inscritos no total` })) });
     }
   });
