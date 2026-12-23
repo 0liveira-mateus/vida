@@ -352,7 +352,7 @@
     const novo = x => x.d === ontem || x.d === t;
     const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c), views: viewsDia(c), total: c.inscritos || 0,
       vNovos: (c.lista || []).filter(novo).reduce((a, x) => a + ganho(c, x), 0),
-      top: (c.lista || []).map(x => ({ t: x.t, g: ganho(c, x), novo: novo(x) })).filter(x => x.g > 0).sort((a, b) => b.g - a.g).slice(0, 3) })).sort((a, b) => b.views - a.views);
+      top: (c.lista || []).map(x => ({ id: x.id, t: x.t, g: ganho(c, x), novo: novo(x) })).filter(x => x.g > 0).sort((a, b) => b.g - a.g) })).sort((a, b) => b.views - a.views);
     V._onDet = porCanal;
     const vids = canais.flatMap(c => (c.lista || []).filter(x => x.d === ontem).map(x => ({ ...x, canal: c.nome || c.handle }))).sort((a, b) => b.v - a.v);
     const tot = { views: porCanal.reduce((a, c) => a + c.views, 0), insc: porCanal.reduce((a, c) => a + c.insc, 0), com: vids.reduce((a, x) => a + (x.c || 0), 0) };
@@ -383,19 +383,36 @@
       ${semResposta ? `<p class="pp-sub late">O PC não respondeu ao pedido. Ele precisa estar ligado com o n8n rodando.</p>` : ""}
       <p class="mute nota">${aviso}${compara} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
   };
-  /* modais dos números (22/12): de onde vêm as views e quem ganhou inscritos */
+  /* modais dos números (22/12): total em cima, uma linha por canal; tocar no canal abre os vídeos dele */
   document.addEventListener("click", e => {
     const k = e.target.closest && e.target.closest("#onKV, #onKI"); if (!k || !V._onDet) return;
-    const n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x), d = V._onDet;
-    if (k.id === "onKV") {
-      const tv = d.reduce((a, c) => a + c.views, 0), tn = d.reduce((a, c) => a + c.vNovos, 0);
-      V.acoes({ titulo: `${sinal(tv)} views desde ontem`, sub: `Soma do que cada vídeo ganhou desde a leitura da manhã do dia anterior, em todos os vídeos dos canais. ${n(tn)} vieram de vídeos postados ontem ou hoje, ${n(tv - tn)} de vídeos antigos.`,
-        itens: d.filter(c => c.views > 0).map(c => ({ l: `${c.nome}: ${sinal(c.views)}`, sub: `novos ${n(c.vNovos)} · antigos ${n(c.views - c.vNovos)}${c.top.length ? " · mais: " + c.top.map(x => `${x.t.slice(0, 38)} (${sinal(x.g)})`).join("; ") : ""}` })) });
+    const n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x), d = V._onDet, ehV = k.id === "onKV";
+    const barra = (nv, tot, larg = 1) => `<span class="od-b" aria-hidden="true"><i style="width:${(larg * 100).toFixed(1)}%"><u style="width:${tot > 0 ? (nv / tot * 100).toFixed(1) : 0}%"></u></i></span>`;
+    let titulo, corpo;
+    if (ehV) {
+      const tv = d.reduce((a, c) => a + c.views, 0), tn = d.reduce((a, c) => a + c.vNovos, 0), max = Math.max(1, ...d.map(c => c.views));
+      const com = d.filter(c => c.views > 0), sem = d.filter(c => c.views <= 0);
+      titulo = "Views desde ontem";
+      corpo = `<div class="od-t"><b class="num">${sinal(tv)}</b>${barra(tn, tv)}
+          <div class="od-g"><span><i class="nv"></i>Vídeos novos<b class="num">${n(tn)}</b></span><span><i></i>Vídeos antigos<b class="num">${n(tv - tn)}</b></span></div></div>
+        ${com.map(c => `<details class="od-c"><summary><span class="od-n">${V.esc(c.nome)}</span><b class="num">${sinal(c.views)}</b>${V.icon("chev")}${barra(c.vNovos, c.views, c.views / max)}</summary>
+          <ul>${c.top.slice(0, 10).map(x => `<li><a href="https://www.youtube.com/shorts/${encodeURIComponent(x.id)}" target="_blank" rel="noopener"><span class="od-v">${V.esc(x.t)}</span>${x.novo ? `<small class="od-tag">novo</small>` : ""}<b class="num">${sinal(x.g)}</b></a></li>`).join("")}</ul>
+          ${c.top.length > 10 ? `<p class="mute od-m">e mais ${c.top.length - 10} vídeos com ${n(c.top.slice(10).reduce((a, x) => a + x.g, 0))} views</p>` : ""}</details>`).join("")}
+        ${sem.length ? `<p class="mute od-m">Sem views novas: ${sem.map(c => V.esc(c.nome)).join(", ")}</p>` : ""}`;
     } else {
-      const ti = d.reduce((a, c) => a + c.insc, 0);
-      V.acoes({ titulo: `${sinal(ti)} inscritos desde ontem`, sub: "Quantos cada canal tem agora, menos a leitura da manhã do dia anterior.",
-        itens: [...d].sort((a, b) => b.insc - a.insc).map(c => ({ l: `${c.nome}: ${sinal(c.insc)}`, sub: `${n(c.total)} inscritos no total` })) });
+      titulo = "Inscritos desde ontem";
+      corpo = `<div class="od-t"><b class="num">${sinal(d.reduce((a, c) => a + c.insc, 0))}</b></div>
+        ${[...d].sort((a, b) => b.insc - a.insc).map(c => `<div class="od-c od-i"><span class="od-n">${V.esc(c.nome)}</span><small class="mute">${n(c.total)} no total</small><b class="num">${sinal(c.insc)}</b></div>`).join("")}`;
     }
+    document.getElementById("dlgOn")?.remove();
+    const dlg = document.createElement("dialog"); dlg.id = "dlgOn"; dlg.className = "acoes od"; dlg.setAttribute("aria-labelledby", "odT");
+    dlg.innerHTML = `<div class="dh"><strong id="odT">${titulo}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${V.icon("x")}</button></div><div class="od-l">${corpo}</div>`;
+    document.body.append(dlg);
+    const fechar = () => { dlg.close(); dlg.remove(); k.focus?.(); };
+    dlg.querySelector("[data-x]").onclick = fechar;
+    dlg.onclick = ev => { if (ev.target === dlg) fechar(); };
+    dlg.addEventListener("cancel", ev => { ev.preventDefault(); fechar(); });
+    dlg.showModal();
   });
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("#onAt"); if (!b || b.disabled) return;
