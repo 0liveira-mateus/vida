@@ -344,25 +344,41 @@
     const t = today(), ontem = V.addDays(t, -1), n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x);
     /* ganho das últimas 24h: diferença entre as duas leituras mais recentes */
     const delta = (c, i) => { const ds = Object.keys(c.hist).sort(); if (ds.length < 2) return 0; return (c.hist[ds[ds.length - 1]][i] || 0) - (c.hist[ds[ds.length - 2]][i] || 0); };
-    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c, 0), views: delta(c, 1), total: c.inscritos || 0 })).sort((a, b) => b.views - a.views);
+    /* views: soma do que cada vídeo ganhou desde a leitura do dia anterior. O total do canal que o YouTube informa anda dias atrasado (22/12: Bicho Curioso dizia 10.734 com 12.273 nos vídeos). */
+    const viewsDia = c => (c.lista || []).reduce((a, x) => { const ref = Object.keys(x.h || {}).filter(d => d < (c.atualizado || t)).sort().pop(); return a + Math.max(0, x.v - (ref ? x.h[ref] : 0)); }, 0);
+    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c, 0), views: viewsDia(c), total: c.inscritos || 0 })).sort((a, b) => b.views - a.views);
     const vids = canais.flatMap(c => (c.lista || []).filter(x => x.d === ontem).map(x => ({ ...x, canal: c.nome || c.handle }))).sort((a, b) => b.v - a.v);
     const tot = { views: porCanal.reduce((a, c) => a + c.views, 0), insc: porCanal.reduce((a, c) => a + c.insc, 0), com: vids.reduce((a, x) => a + (x.c || 0), 0) };
-    const lido = canais.map(c => c.atualizado || "").sort().pop();
-    const aviso = lido < t ? `Números lidos ${lido === ontem ? "ontem" : V.fdate(lido)} às 7h. Hoje atualizam às 7h.` : "Lidos hoje às 7h.";
+    const lido = canais.map(c => c.atualizado || "").sort().pop(), lidoTs = canais.map(c => c.lido || "").sort().pop();
+    const hmL = iso => new Date(iso).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    const aviso = lidoTs && lido === t ? `Lido do YouTube hoje às ${hmL(lidoTs)}.` : lido < t ? `Números lidos ${lido === ontem ? "ontem" : V.fdate(lido)}. A leitura de hoje sai às 7h (com o PC ligado).` : "Lido hoje às 7h.";
+    /* botão Atualizar: grava o pedido na conta; o n8n do PC confere a cada minuto e lê o YouTube de novo */
+    const pref = Store.list("pref")[0], ped = pref && pref.canais_pedido, msPed = ped ? Date.now() - Date.parse(ped) : 1e12;
+    const esperando = ped && !(lidoTs && Date.parse(lidoTs) >= Date.parse(ped)) && msPed < 3 * 60000;
+    const semResposta = ped && !(lidoTs && Date.parse(lidoTs) >= Date.parse(ped)) && msPed >= 3 * 60000 && msPed < 30 * 60000;
+    if (esperando) { clearTimeout(V._onT); V._onT = setTimeout(() => location.hash.replace("#", "").startsWith("hoje") && V.refresh(), 3 * 60000 - msPed + 500); }
     const yt = id => `https://www.youtube.com/shorts/${encodeURIComponent(id)}`;
-    return `<section class="card ontem" aria-labelledby="onT"><div class="sect"><h2 id="onT">Ontem nos canais</h2><a class="btn sm" href="#videos">Vídeos</a></div>
+    return `<section class="card ontem" aria-labelledby="onT"><div class="sect"><h2 id="onT">Ontem nos canais</h2><span class="tools" style="gap:8px"><button type="button" class="btn sm" id="onAt" ${esperando ? "disabled aria-busy=\"true\"" : ""}>${esperando ? "Atualizando…" : "Atualizar"}</button><a class="btn sm" href="#videos">Vídeos</a></span></div>
       <div class="on-k">
-        <div class="kpi"><small>Views em 24h</small><b class="num">${sinal(tot.views)}</b></div>
+        <div class="kpi"><small>Views desde ontem</small><b class="num">${sinal(tot.views)}</b></div>
         <div class="kpi"><small>Inscritos</small><b class="num">${sinal(tot.insc)}</b></div>
         <div class="kpi"><small>Comentários</small><b class="num">${n(tot.com)}</b><small class="on-s">nos vídeos de ontem</small></div>
         <div class="kpi"><small>Postados ontem</small><b class="num">${vids.length}</b></div>
       </div>
       ${vids.length ? `<h3 class="pp-h">Vídeos postados ontem</h3><ul class="pv-l">${vids.map(x => `<li><a href="${yt(x.id)}" target="_blank" rel="noopener"><span class="t">${V.esc(x.t)}</span><small class="mute">${V.esc(x.canal)}</small></a>
         <div class="pv-n"><span><b class="num">${n(x.v)}</b><small>views</small></span><span><b class="num">${n(x.c || 0)}</b><small>coment.</small></span><span><b class="num">${n(x.l || 0)}</b><small>curtidas</small></span></div></li>`).join("")}</ul>` : `<p class="mute nota">Nenhum vídeo postado ontem.</p>`}
-      <h3 class="pp-h">Por canal, últimas 24h</h3>
+      <h3 class="pp-h">Por canal, desde ontem</h3>
       <ul class="pv-l on-c">${porCanal.map(c => `<li><span class="t">${V.esc(c.nome)}</span><div class="pv-n"><span><b class="num">${sinal(c.views)}</b><small>views</small></span><span><b class="num">${sinal(c.insc)}</b><small>inscritos</small></span><span><b class="num">${n(c.total)}</b><small>total</small></span></div></li>`).join("")}</ul>
+      ${semResposta ? `<p class="pp-sub late">O PC não respondeu ao pedido. Ele precisa estar ligado com o n8n rodando.</p>` : ""}
       <p class="mute nota">${aviso} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
   };
+  document.addEventListener("click", async e => {
+    const b = e.target.closest && e.target.closest("#onAt"); if (!b || b.disabled) return;
+    b.disabled = true; b.textContent = "Atualizando…";
+    const p = Store.list("pref")[0];
+    try { await Store.put("pref", { canais_pedido: new Date().toISOString() }, p && p.id); } catch (x) { V.toast && V.toast("Não deu pra pedir. Tente de novo."); }
+    V.refresh();
+  });
 
   V.views.hoje = root => {
     const t = today(), h = new Date().getHours(), st = V.state; st.agF = st.agF || "tudo";
