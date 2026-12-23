@@ -250,7 +250,7 @@ window.V = (() => {
     document.body.classList.toggle("com-esp", V.ESP_ROTAS.includes(r));
     const es = $("#esp"); if (es && es.value !== V.esp()) es.value = V.esp();
     /* mesma aba: redesenha quieto (sem animação de entrada) e guarda as rolagens internas, pra não piscar */
-    const mesma = V._ultima === r; V._ultima = r;
+    const mesma = V._ultima === r; V._ultima = r; V._entrou = !mesma;
     const rol = mesma ? [...root.querySelectorAll("[id]")].filter(e => e.scrollTop || e.scrollLeft).map(e => [e.id, e.scrollTop, e.scrollLeft]) : [];
     const foco = mesma && a && a.dataset ? Object.entries(a.dataset)[0] : null;
     root.classList.toggle("quieto", mesma);

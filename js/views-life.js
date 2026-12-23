@@ -279,7 +279,15 @@
     return n;
   };
   V.views.metas = root => {
-    const st = V.state; st.metaP = st.metaP && st.metaP !== "dia" ? st.metaP : "mes"; st.metaRef = st.metaRef || {};
+    const st = V.state; st.metaRef = st.metaRef || {};
+    /* 22/12: ao entrar na aba, abre no ano (em dezembro já no ano que vem). Atalho da tela Hoje manda o período: #metas?p=hoje|semana|mes */
+    if (V._entrou) {
+      const pq = new URLSearchParams(location.hash.split("?")[1] || "").get("p");
+      st.metaP = ["hoje", "semana", "mes", "ano"].includes(pq) ? pq : "ano";
+      const t0 = today(); st.metaRef.ano = String(+t0.slice(0, 4) + (t0.slice(5, 7) === "12" ? 1 : 0));
+      if (pq) { st.metaRef.semana = undefined; st.metaRef.mes = undefined; }
+    }
+    st.metaP = st.metaP && st.metaP !== "dia" ? st.metaP : "ano";
     const p = st.metaP;
     const chipsP = `<div class="chips scrollx" role="group" style="max-width:100%" aria-label="Período">${[...PER, ["hoje", "Hoje"]].map(([k, l]) => `<button type="button" data-p="${k}" aria-pressed="${p === k}">${l}</button>`).join("")}</div>`;
     if (p === "hoje") {
@@ -430,7 +438,7 @@
       <div class="hoje-c">
       ${ehHoje && h < 12 ? V.ontemCanaisHTML() : ""}
       <section class="card">
-        <div class="sect"><h2>Agenda do dia</h2><span class="mono mute">${verRot ? `${blocosOk}/${R.blocos.length} feitos` : `${gHora.length} ${gHora.length === 1 ? "evento" : "eventos"}`}</span></div>
+        <div class="sect"><h2>Agenda do dia</h2><span class="tools" style="gap:8px"><a class="btn sm" href="#rotina">Rotina</a><span class="mono mute">${verRot ? `${blocosOk}/${R.blocos.length} feitos` : `${gHora.length} ${gHora.length === 1 ? "evento" : "eventos"}`}</span></span></div>
         ${gDia.length ? `<div class="allday"><span class="mono ad-l">dia todo</span><div class="tbl">${gDia.map(e => `<a class="tr" href="${esc(e.link)}" target="_blank" rel="noopener"><span class="mono tk">Google</span><span class="tt">${esc(e.titulo)}</span><span class="ts mono">${esc(e.cal)}</span></a>`).join("")}</div></div>` : ""}
         ${agenda}
         <div class="gc-bar">${V.gcal ? `<span class="mono gc-l">Google Agenda</span>${V.gcal.contas().map(c => `<span class="gc-c ${c.ok ? "" : "off"}">${esc(c.email)}<button type="button" class="gc-x" data-gcx="${esc(c.email)}" aria-label="Desconectar ${esc(c.email)}">${icon("x")}</button></span>`).join("")}${V.gcal.livres().map(id => `<span class="gc-c">${esc(id)} <span class="mono mute" style="font-size:11px;margin-left:4px">só ocupado</span><button type="button" class="gc-x" data-gcl="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span>`).join("")}${V.gcal.precisaRenovar() ? `<button type="button" class="btn sm" id="gcRen">Atualizar acesso</button>` : ""}<button type="button" class="btn sm" id="gcAdd">${icon("plus")} ${V.gcal.ligado() ? "Outra conta" : "Conectar"}</button>${V.gcal.ligado() ? `<button type="button" class="btn sm ghost" id="gcLiv">Agenda da empresa (só ocupado)</button>` : ""}<button type="button" class="btn sm ghost" id="verRot" aria-pressed="${verRot}">${verRot ? "Esconder rotina" : "Mostrar rotina"}</button>` : ""}</div>
@@ -445,7 +453,7 @@
         ${agoraB || proxB ? `<section class="card foco"><p class="mono rot">${agoraB ? "agora" : "próximo"}</p><h2>${esc((agoraB || proxB).titulo)}</h2>
           <p class="mono mute">${agoraB ? `${esc(agoraB.ini)}–${esc(agoraB.fim)} · faltam ${falta(agoraB.m1 - nowM)}` : `às ${esc(proxB.ini)} · em ${falta(proxB.m0 - nowM)}`}</p>
           ${agoraB ? `<button type="button" class="${agoraB.ok ? "" : "pri"}" data-tb="${agoraB.id}" aria-pressed="${agoraB.ok}">${icon("check")}${agoraB.ok ? "Feito" : "Marcar feito"}</button>` : ""}</section>` : ""}
-        <section class="card"><div class="sect"><h2>Hábitos</h2><span class="mono mute">${habOk}/${R.habitos.length}</span></div>
+        <section class="card"><div class="sect"><h2>Hábitos</h2><span class="tools" style="gap:8px"><span class="mono mute">${habOk}/${R.habitos.length}</span><a class="btn sm" href="#rotina">Rotina</a></span></div>
           ${R.habitos.length ? `<div class="tbl">${R.habitos.map(x => x.m > 1
             ? `<div class="tr hb multi ${x.ok ? "ok" : ""}" role="group" aria-label="${esc(x.titulo)}: ${x.v} de ${x.m}"><span class="ck" aria-hidden="true">${icon("check")}</span><span class="tt">${esc(x.titulo)}<span class="cups">${Array.from({ length: x.m }, (_, k) => `<button type="button" class="cup ${k < x.v ? "on" : ""}" data-hv="${x.id}" data-n="${k + 1}" aria-label="${k + 1} de ${x.m}"></button>`).join("")}</span></span><span class="ts mono">${x.v}/${x.m}</span></div>`
             : `<button type="button" class="tr hb ${x.ok ? "ok" : ""}" data-hb="${x.id}" aria-pressed="${x.ok}" aria-label="${esc(x.titulo)}: ${x.ok ? "feito" : "não feito"}"><span class="ck" aria-hidden="true">${icon("check")}</span><span class="tt">${esc(x.titulo)}</span><span class="ts mono">${x.ok ? "feito" : ""}</span></button>`).join("")}</div>` : `<p class="mute" style="margin:0">Nenhum hábito. <a href="#rotina">Criar</a></p>`}</section>
@@ -463,8 +471,8 @@
     </div>
 
     ${plano.length || metasSem.length || metasMes.length ? `<div class="grid g2" style="margin-top:16px">
-      ${plano.length ? `<section class="card"><div class="sect"><h2>Metas de hoje</h2><span class="mono mute">${feitos}/${plano.length}</span></div><div class="stagger">${plano.map(V.planoRow).join("")}</div></section>` : ""}
-      ${metasSem.length || metasMes.length ? `<section class="card"><div class="sect"><h2>Semana e mês</h2><a class="btn sm" href="#metas">Metas</a></div><div>${[...metasSem, ...metasMes].map(V.metaRow).join("")}</div></section>` : ""}
+      ${plano.length ? `<section class="card"><div class="sect"><h2>Metas de hoje</h2><span class="tools" style="gap:8px"><span class="mono mute">${feitos}/${plano.length}</span><a class="btn sm" href="#metas?p=hoje">Metas</a></span></div><div class="stagger">${plano.map(V.planoRow).join("")}</div></section>` : ""}
+      ${metasSem.length || metasMes.length ? `<section class="card"><div class="sect"><h2>Semana e mês</h2><a class="btn sm" href="#metas?p=semana">Metas</a></div><div>${[...metasSem, ...metasMes].map(V.metaRow).join("")}</div></section>` : ""}
     </div>` : ""}
     </div>`;
     /* rola a agenda até agora (ou até o primeiro bloco) */
