@@ -1031,3 +1031,4 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 /* Ontem nos canais: as listas não deixam o card crescer sem fim; rolam dentro (uns 3 vídeos / 4 canais à vista) */
 .ontem .pv-l{max-height:min(330px,45vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .ontem .on-c{max-height:min(260px,40vh)}
+.rot-limpa{margin:32px 0 0;display:flex;justify-content:center}

@@ -196,7 +196,14 @@
       ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-eb="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}</div>`;
     }
 
-    root.innerHTML = hero + nav + corpo;
+    /* 22/12: limpar a rotina inteira (pedido dele). Apaga todos os blocos e hábitos; o XP vai junto. */
+    const limpar = `<p class="rot-limpa"><button type="button" class="btn sm ghost" id="rotLimpa">${icon("x")}Limpar rotina</button></p>`;
+    root.innerHTML = hero + nav + corpo + limpar;
+    root.querySelector("#rotLimpa").onclick = async () => {
+      const bl = Store.list("bloco"), hb = Store.list("habito");
+      if (!confirm(`Apagar a rotina inteira? São ${bl.length} blocos e ${hb.length} hábitos, com o XP e a sequência. Não dá pra desfazer (só pelo backup).`)) return;
+      try { for (const r of [...bl, ...hb]) await Store.del(r.id); V.toast("Rotina limpa."); } catch (e) { V.fail(e); }
+    };
 
     root.querySelectorAll("[data-pz]").forEach(b => b.onclick = () => prazos[+b.dataset.pz].open());
     root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => { st.rotV = b.dataset.rv; V.refresh(); });
