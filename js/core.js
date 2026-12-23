@@ -201,7 +201,10 @@ window.V = (() => {
   /* Cards recolhíveis (pedido dele, 21/12): todo card com título (h2) ganha o mesmo botão de abrir/fechar no canto do cabeçalho.
      Fica lembrado por tela + título, neste aparelho. Tocar no título também abre e fecha. */
   const RC = "vida-recolhe";
-  const rcLer = () => { try { return JSON.parse(localStorage.getItem(RC)) || {}; } catch (e) { return {}; } };
+  /* 22/12: também vai pra conta (registro "pref"), pra ficar igual no celular e no PC. O aparelho guarda uma cópia. */
+  const rcPref = () => Store.list("pref")[0];
+  const rcLer = () => { const p = rcPref(); if (p && p.recolhe) return { ...p.recolhe }; try { return JSON.parse(localStorage.getItem(RC)) || {}; } catch (e) { return {}; } };
+  const rcSalvar = e => { localStorage.setItem(RC, JSON.stringify(e)); const p = rcPref(); Store.put("pref", { recolhe: e }, p && p.id).catch(() => {}); };
   V.recolhiveis = (root, rota) => {
     const est = rcLer();
     root.querySelectorAll(".card").forEach(card => {
@@ -231,7 +234,7 @@ window.V = (() => {
         b.setAttribute("aria-label", (fechado ? "Abrir " : "Recolher ") + h2.textContent.trim());
       };
       pinta(!!est[chave]);
-      const alterna = () => { const e = rcLer(), f = !card.classList.contains("recolhido"); if (f) e[chave] = 1; else delete e[chave]; localStorage.setItem(RC, JSON.stringify(e)); pinta(f); };
+      const alterna = () => { const e = rcLer(), f = !card.classList.contains("recolhido"); if (f) e[chave] = 1; else delete e[chave]; pinta(f); rcSalvar(e); };
       b.onclick = alterna;
       h2.classList.add("rc-t"); h2.onclick = alterna;
       head.append(b);
