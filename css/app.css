@@ -1032,3 +1032,10 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .ontem .pv-l{max-height:min(330px,45vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
 .ontem .on-c{max-height:min(260px,40vh)}
 .rot-limpa{margin:32px 0 0;display:flex;justify-content:center}
+
+/* KPIs tocáveis do "Ontem nos canais" (22/12) */
+.on-kb{font:inherit;color:inherit;text-align:left;cursor:pointer;min-height:44px;border:0;width:100%;grid-template-columns:minmax(0,1fr);transition:transform .14s cubic-bezier(0.23,1,0.32,1)}
+.on-kb:active{transform:scale(.97)}
+.on-kb:focus-visible{outline:2px solid #494fdf;outline-offset:2px}
+@media (hover:hover) and (pointer:fine){.on-kb:hover b{color:#494fdf}}
+.acoes .dh>.ico{flex:none}

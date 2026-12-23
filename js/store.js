@@ -38,6 +38,8 @@ window.Store = (() => {
     await fetchAll();
     sb.channel("registros-vida").on("postgres_changes", { event: "*", schema: "public", table: "registros" }, refetchSoon).subscribe();
     addEventListener("online", refetchSoon);
+    /* 22/12: no iPhone o app no fundo perde a conexão ao vivo; ao voltar, busca tudo de novo */
+    document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refetchSoon(); });
   }
 
   return {
@@ -65,6 +67,8 @@ window.Store = (() => {
     },
     async signOut() { await sb.auth.signOut(); location.reload(); },
     subscribe(f) { subs.add(f); return () => subs.delete(f); },
+    /** busca de novo na nuvem (quando a conexão ao vivo pode ter perdido algo) */
+    recarregar() { if (cloud && session) refetchSoon(); },
     list(tipo) { const o = []; for (const r of recs.values()) if (!tipo || r.tipo === tipo) o.push(flat(r)); return o; },
     get(id) { const r = recs.get(id); return r ? flat(r) : null; },
     /** cria (sem id) ou altera (com id). "dados" substitui só os campos enviados. */

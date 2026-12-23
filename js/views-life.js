@@ -345,8 +345,14 @@
     /* ganho das últimas 24h: diferença entre as duas leituras mais recentes */
     const delta = (c, i) => { const ds = Object.keys(c.hist).sort(); if (ds.length < 2) return 0; return (c.hist[ds[ds.length - 1]][i] || 0) - (c.hist[ds[ds.length - 2]][i] || 0); };
     /* views: soma do que cada vídeo ganhou desde a leitura do dia anterior. O total do canal que o YouTube informa anda dias atrasado (22/12: Bicho Curioso dizia 10.734 com 12.273 nos vídeos). */
-    const viewsDia = c => (c.lista || []).reduce((a, x) => { const ref = Object.keys(x.h || {}).filter(d => d < (c.atualizado || t)).sort().pop(); return a + Math.max(0, x.v - (ref ? x.h[ref] : 0)); }, 0);
-    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c, 0), views: viewsDia(c), total: c.inscritos || 0 })).sort((a, b) => b.views - a.views);
+    /* vídeo sem leitura anterior só conta inteiro se é novo; antigo sem histórico não vira "ganho de ontem" */
+    const ganho = (c, x) => { const at = c.atualizado || t, ref = Object.keys(x.h || {}).filter(d => d < at).sort().pop(); return Math.max(0, x.v - (ref ? x.h[ref] : x.d >= V.addDays(at, -1) ? 0 : x.v)); };
+    const viewsDia = c => (c.lista || []).reduce((a, x) => a + ganho(c, x), 0);
+    const novo = x => x.d === ontem || x.d === t;
+    const porCanal = canais.map(c => ({ nome: c.nome || c.handle, insc: delta(c, 0), views: viewsDia(c), total: c.inscritos || 0,
+      vNovos: (c.lista || []).filter(novo).reduce((a, x) => a + ganho(c, x), 0),
+      top: (c.lista || []).map(x => ({ t: x.t, g: ganho(c, x), novo: novo(x) })).filter(x => x.g > 0).sort((a, b) => b.g - a.g).slice(0, 3) })).sort((a, b) => b.views - a.views);
+    V._onDet = porCanal;
     const vids = canais.flatMap(c => (c.lista || []).filter(x => x.d === ontem).map(x => ({ ...x, canal: c.nome || c.handle }))).sort((a, b) => b.v - a.v);
     const tot = { views: porCanal.reduce((a, c) => a + c.views, 0), insc: porCanal.reduce((a, c) => a + c.insc, 0), com: vids.reduce((a, x) => a + (x.c || 0), 0) };
     const lido = canais.map(c => c.atualizado || "").sort().pop(), lidoTs = canais.map(c => c.lido || "").sort().pop();
@@ -356,12 +362,14 @@
     const pref = Store.list("pref")[0], ped = pref && pref.canais_pedido, msPed = ped ? Date.now() - Date.parse(ped) : 1e12;
     const esperando = ped && !(lidoTs && Date.parse(lidoTs) >= Date.parse(ped)) && msPed < 3 * 60000;
     const semResposta = ped && !(lidoTs && Date.parse(lidoTs) >= Date.parse(ped)) && msPed >= 3 * 60000 && msPed < 30 * 60000;
-    if (esperando) { clearTimeout(V._onT); V._onT = setTimeout(() => location.hash.replace("#", "").startsWith("hoje") && V.refresh(), 3 * 60000 - msPed + 500); }
+    /* esperando: confere na nuvem a cada 15 s (a conexão ao vivo pode cair no celular) e redesenha; aos 3 min vira "não respondeu" */
+    clearTimeout(V._onT);
+    if (esperando) V._onT = setTimeout(() => { if (!document.getElementById("onAt")) return; Store.recarregar && Store.recarregar(); setTimeout(() => document.getElementById("onAt") && V.refresh(), 1500); }, Math.min(15000, 3 * 60000 - msPed + 500));
     const yt = id => `https://www.youtube.com/shorts/${encodeURIComponent(id)}`;
     return `<section class="card ontem" aria-labelledby="onT"><div class="sect"><h2 id="onT">Ontem nos canais</h2><span class="tools" style="gap:8px"><button type="button" class="btn sm" id="onAt" ${esperando ? "disabled aria-busy=\"true\"" : ""}>${esperando ? "Atualizando…" : "Atualizar"}</button><a class="btn sm" href="#videos">Vídeos</a></span></div>
       <div class="on-k">
-        <div class="kpi"><small>Views desde ontem</small><b class="num">${sinal(tot.views)}</b></div>
-        <div class="kpi"><small>Inscritos</small><b class="num">${sinal(tot.insc)}</b></div>
+        <button type="button" class="kpi on-kb" id="onKV" aria-label="Ver de onde vêm as views"><small>Views desde ontem</small><b class="num">${sinal(tot.views)}</b><small class="on-s">toque para detalhar</small></button>
+        <button type="button" class="kpi on-kb" id="onKI" aria-label="Ver inscritos por canal"><small>Inscritos</small><b class="num">${sinal(tot.insc)}</b><small class="on-s">por canal</small></button>
         <div class="kpi"><small>Comentários</small><b class="num">${n(tot.com)}</b><small class="on-s">nos vídeos de ontem</small></div>
         <div class="kpi"><small>Postados ontem</small><b class="num">${vids.length}</b></div>
       </div>
@@ -372,6 +380,20 @@
       ${semResposta ? `<p class="pp-sub late">O PC não respondeu ao pedido. Ele precisa estar ligado com o n8n rodando.</p>` : ""}
       <p class="mute nota">${aviso} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
   };
+  /* modais dos números (22/12): de onde vêm as views e quem ganhou inscritos */
+  document.addEventListener("click", e => {
+    const k = e.target.closest && e.target.closest("#onKV, #onKI"); if (!k || !V._onDet) return;
+    const n = x => Math.round(x).toLocaleString("pt-BR"), sinal = x => (x > 0 ? "+" : "") + n(x), d = V._onDet;
+    if (k.id === "onKV") {
+      const tv = d.reduce((a, c) => a + c.views, 0), tn = d.reduce((a, c) => a + c.vNovos, 0);
+      V.acoes({ titulo: `${sinal(tv)} views desde ontem`, sub: `Soma do que cada vídeo ganhou desde a leitura anterior, em todos os vídeos dos canais. ${n(tn)} vieram de vídeos postados ontem ou hoje, ${n(tv - tn)} de vídeos antigos.`,
+        itens: d.filter(c => c.views > 0).map(c => ({ l: `${c.nome}: ${sinal(c.views)}`, sub: `novos ${n(c.vNovos)} · antigos ${n(c.views - c.vNovos)}${c.top.length ? " · mais: " + c.top.map(x => `${x.t.slice(0, 38)} (${sinal(x.g)})`).join("; ") : ""}` })) });
+    } else {
+      const ti = d.reduce((a, c) => a + c.insc, 0);
+      V.acoes({ titulo: `${sinal(ti)} inscritos desde ontem`, sub: "Diferença entre as duas últimas leituras de cada canal.",
+        itens: [...d].sort((a, b) => b.insc - a.insc).map(c => ({ l: `${c.nome}: ${sinal(c.insc)}`, sub: `${n(c.total)} inscritos no total` })) });
+    }
+  });
   document.addEventListener("click", async e => {
     const b = e.target.closest && e.target.closest("#onAt"); if (!b || b.disabled) return;
     b.disabled = true; b.textContent = "Atualizando…";
