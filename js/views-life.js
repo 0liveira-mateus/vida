@@ -365,10 +365,10 @@
         <div class="kpi"><small>Comentários</small><b class="num">${n(tot.com)}</b><small class="on-s">nos vídeos de ontem</small></div>
         <div class="kpi"><small>Postados ontem</small><b class="num">${vids.length}</b></div>
       </div>
-      ${vids.length ? `<h3 class="pp-h">Vídeos postados ontem</h3><ul class="pv-l">${vids.map(x => `<li><a href="${yt(x.id)}" target="_blank" rel="noopener"><span class="t">${V.esc(x.t)}</span><small class="mute">${V.esc(x.canal)}</small></a>
+      ${vids.length ? `<h3 class="pp-h">Vídeos postados ontem</h3><ul class="pv-l" id="onVid" tabindex="0" aria-label="Vídeos postados ontem">${vids.map(x => `<li><a href="${yt(x.id)}" target="_blank" rel="noopener"><span class="t">${V.esc(x.t)}</span><small class="mute">${V.esc(x.canal)}</small></a>
         <div class="pv-n"><span><b class="num">${n(x.v)}</b><small>views</small></span><span><b class="num">${n(x.c || 0)}</b><small>coment.</small></span><span><b class="num">${n(x.l || 0)}</b><small>curtidas</small></span></div></li>`).join("")}</ul>` : `<p class="mute nota">Nenhum vídeo postado ontem.</p>`}
       <h3 class="pp-h">Por canal, desde ontem</h3>
-      <ul class="pv-l on-c">${porCanal.map(c => `<li><span class="t">${V.esc(c.nome)}</span><div class="pv-n"><span><b class="num">${sinal(c.views)}</b><small>views</small></span><span><b class="num">${sinal(c.insc)}</b><small>inscritos</small></span><span><b class="num">${n(c.total)}</b><small>total</small></span></div></li>`).join("")}</ul>
+      <ul class="pv-l on-c" id="onCan" tabindex="0" aria-label="Canais">${porCanal.map(c => `<li><span class="t">${V.esc(c.nome)}</span><div class="pv-n"><span><b class="num">${sinal(c.views)}</b><small>views</small></span><span><b class="num">${sinal(c.insc)}</b><small>inscritos</small></span><span><b class="num">${n(c.total)}</b><small>total</small></span></div></li>`).join("")}</ul>
       ${semResposta ? `<p class="pp-sub late">O PC não respondeu ao pedido. Ele precisa estar ligado com o n8n rodando.</p>` : ""}
       <p class="mute nota">${aviso} Retenção ainda não aparece: precisa ligar o YouTube Analytics nos canais.</p></section>`;
   };

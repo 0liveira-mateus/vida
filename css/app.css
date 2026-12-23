@@ -1028,3 +1028,6 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .on-c li>.t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* card recolhido não estica até a altura do vizinho na mesma linha (ficava um bloco cinza vazio) */
 .card.recolhido{align-self:start}
+/* Ontem nos canais: as listas não deixam o card crescer sem fim; rolam dentro (uns 3 vídeos / 4 canais à vista) */
+.ontem .pv-l{max-height:min(330px,45vh);overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--line) transparent}
+.ontem .on-c{max-height:min(260px,40vh)}
