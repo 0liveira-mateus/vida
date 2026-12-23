@@ -64,6 +64,7 @@
     addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
     Store.subscribe(avisoIphone);
+    Store.subscribe(publicados); publicados(); setInterval(publicados, 60e3);
     V.refresh();
     avisoIphone();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
@@ -102,6 +103,22 @@
     if (!novos.length) return;
     try { localStorage.setItem(K, ult); } catch (e) {}
     novos.slice(0, 3).reverse().forEach((l, i, arr) => avisoTopo(frasePix(l), i === arr.length - 1 && novos.length > 3 ? `+${novos.length - 3} outros` : ""));
+  }
+
+  /** Agendado → Publicado (23/12): passou da hora marcada e o vídeo está mesmo no ar. Quem confirma: o postador do PC
+      (postagem[id].noAr, conferido no YouTube), a lista pública do canal lida pelo n8n ou, no postado pelo celular, a própria hora. */
+  const virando = new Set();
+  function publicados() {
+    const P = (Store.list("fabrica")[0] || {}).postagem || {}, agora = Date.now();
+    const noCanal = new Set(Store.list("canal").flatMap(c => (c.lista || []).map(x => x.id)));
+    for (const v of Store.list("video")) {
+      const y = v.youtube || {};
+      if (v.etapa !== "Agendado" || !y.publicaEm || Date.parse(y.publicaEm) > agora || virando.has(v.id)) continue;
+      if (!(y.manual || P[v.id]?.noAr || (y.id && noCanal.has(y.id)))) continue;
+      virando.add(v.id);
+      Store.put("video", { etapa: "Publicado", hist: [...(v.hist || []), { d: y.publicaEm, a: "foi ao ar no YouTube" }] }, v.id)
+        .catch(() => {}).finally(() => virando.delete(v.id));
+    }
   }
 
   /** ajustes de dados antigos, uma vez por registro:
