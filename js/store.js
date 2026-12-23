@@ -6,6 +6,7 @@ window.Store = (() => {
   const cloud = !!(cfg.supabaseUrl && cfg.supabaseKey);
   const LS = "vida-v1";
   let sb = null, recs = new Map(), subs = new Set(), session = null, refetchT = null;
+  const filas = new Map(); // id → última gravação em andamento (uma por vez em cada registro)
 
   const emit = () => subs.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   // "_tipo" é o tipo do registro; "tipo" fica livre para os campos (ex.: entrada/gasto, site/vídeo)
@@ -31,6 +32,27 @@ window.Store = (() => {
       out.push(...data); if (data.length < step) break; from += step;
     }
     recs = new Map(out.map(r => [r.id, r])); emit();
+  }
+  /* 23/12: o n8n também grava nos registros (arquivo, youtube, canais_pedido…). Por isso o app relê o registro na hora de gravar e junta
+     só os campos que mudou; se alguém gravou entre a leitura e a gravação (o "atualizado" mudou), tenta de novo com a versão nova. */
+  async function gravarJunto(id, tipo, mudou, inteiro) {
+    for (let k = 0; ; k++) {
+      const { data: no, error } = await sb.from("registros").select("dados,atualizado").eq("id", id).maybeSingle();
+      if (error) throw error;
+      if (!no) { const { error: e } = await sb.from("registros").upsert({ id, tipo, dados: inteiro }); if (e) throw e; return inteiro; }
+      const dados = { ...no.dados, ...mudou };
+      let q = sb.from("registros").update({ dados }).eq("id", id);
+      if (k < 4) q = q.eq("atualizado", no.atualizado);
+      const { data: foi, error: e } = await q.select("id");
+      if (e) throw e;
+      if (foi.length) return dados;
+      if (k >= 4) throw new Error("Não deu pra gravar. Tente de novo.");
+    }
+  }
+  function emFila(id, f) {
+    const p = (filas.get(id) || Promise.resolve()).catch(() => {}).then(f);
+    filas.set(id, p); p.catch(() => {}).then(() => { if (filas.get(id) === p) filas.delete(id); });
+    return p;
   }
   function refetchSoon() { clearTimeout(refetchT); refetchT = setTimeout(() => fetchAll().catch(console.error), 400); }
 
@@ -81,8 +103,13 @@ window.Store = (() => {
       };
       recs.set(rec.id, rec); emit();
       if (cloud) {
-        const { error } = await sb.from("registros").upsert({ id: rec.id, tipo, dados: rec.dados });
-        if (error) { if (!old) recs.delete(rec.id); else recs.set(rec.id, old); emit(); throw error; }
+        try {
+          const gravado = await emFila(rec.id, async () => {
+            if (id) return gravarJunto(id, tipo, dados, rec.dados);
+            const { error } = await sb.from("registros").upsert({ id: rec.id, tipo, dados: rec.dados }); if (error) throw error; return rec.dados;
+          });
+          if (recs.get(rec.id) === rec) { recs.set(rec.id, { ...rec, dados: gravado }); emit(); }
+        } catch (error) { if (recs.get(rec.id) === rec) { if (!old) recs.delete(rec.id); else recs.set(rec.id, old); emit(); } throw error; }
       } else saveLocal();
       return rec.id;
     },
