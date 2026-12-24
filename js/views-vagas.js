@@ -69,6 +69,14 @@
     return out;
   };
 
+  /** versão ainda não enviada acompanha o base: contato novo, e item novo entra escondido com o mesmo id (assim não vira alerta).
+      Fato corrigido no base não troca sozinho: aparece como "Confira". */
+  const comBase = (v, b) => {
+    const nb = conteudo(b), o = { base: nb, pessoa: copia(nb.pessoa) };
+    for (const k of LISTAS) { const L = v[k] || [], novos = nb[k].filter(i => !L.some(x => x.id === i.id)); if (novos.length) o[k] = [...L, ...novos.map(i => ({ ...copia(i), fora: true }))]; }
+    return o;
+  };
+
   /* ---------- a folha ---------- */
   const linksDe = c => V.parseLinks((c.pessoa || {}).links).map(l => ({ ...l, txt: l.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") }));
   const visiveis = (c, k) => LISTAS.includes(k) ? (c[k] || []).filter(i => !i.fora) : c[k] || [];
@@ -208,7 +216,7 @@
       <div class="cvm-b"><div class="chips" role="group" aria-label="Modo">${abas.map(([k, l, n]) => `<button type="button" data-modo="${k}" aria-pressed="${k === modo}">${l}${n ? ` <span class="mono">${n}</span>` : ""}</button>`).join("")}</div></div>
       <div class="cvm-c">
         ${lock ? `<p class="vg-nota">Foi este o currículo enviado${c.enviada ? ` em ${esc(fdate(c.enviada))}` : ""}, por isso está travado.</p>` : ""}
-        ${velho ? `<div class="vg-nota"><p>O currículo base mudou depois desta versão. Veja se falta trazer algo.</p>${firme(base.pessoa) !== firme(cv.pessoa) ? `<button type="button" class="sm ghost" data-contato="1">Trazer dados de contato</button>` : ""}</div>` : ""}
+        ${velho ? `<div class="vg-nota"><p>O currículo base mudou depois desta versão. O que for novo entra como “Ficou de fora”, pra você escolher.</p><button type="button" class="sm ghost" data-sinc="1">Atualizar com o base</button></div>` : ""}
         ${modo === "ver" ? folha(cv) : modo === "mudou" ? mudHTML(cv) : editorHTML(cv)}
       </div>
       <div class="vgm-f"><button type="button" class="ghost ico" data-mais="1" aria-label="Mais opções">${icon("dots")}</button><button type="button" class="ghost" data-txt="1">${icon("copy")}Copiar texto</button><button type="button" class="pri" data-pdf="1">${icon("down")}Salvar PDF</button></div>`;
@@ -220,8 +228,8 @@
       !versao && { l: "Mudar o nome", ic: "edit", fn: () => V.form({ title: "Nome do currículo", values: cv, fields: [{ k: "nome", l: "Nome", req: true, full: true }], onSave: o => gravaCv(cv, o) }) },
       !lock && { l: versao ? "Excluir esta versão" : "Excluir currículo", ic: "x", perigo: true, sub: versao ? "" : "As versões já feitas continuam", fn: () => V.remove(cv.id, "Currículo") }
     ].filter(Boolean) });
-    const ct = d.querySelector("[data-contato]");
-    if (ct) ct.onclick = () => gravaCv(cv, { pessoa: copia(base.pessoa), base: { ...cv.base, pessoa: copia(base.pessoa) } }, "Contato atualizado.").catch(V.fail);
+    const sb = d.querySelector("[data-sinc]");
+    if (sb) sb.onclick = () => { modo = "mudou"; gravaCv(cv, comBase(cv, base), "Atualizado com o base.").catch(V.fail); };
     d.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => { const k = b.dataset.ed; k === "pessoa" ? editPessoa(cv) : k === "resumo" ? editTexto(cv, k, "Resumo", "Duas ou três frases, sem exagero.") : LISTAS.includes(k) ? editItem(cv, k) : editTexto(cv, k, SECOES[k], "Uma por linha, as mais importantes primeiro."); });
     d.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => menuSecao(cv, b.dataset.sec));
     d.querySelectorAll("[data-it]").forEach(b => b.onclick = () => { const [k, i] = b.dataset.it.split(":"); menuItem(cv, k, i); });
