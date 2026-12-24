@@ -440,10 +440,15 @@
     }
     const cont = k => k === "atrasado" ? atras : k === "tudo" ? ag.length : ag.filter(x => x.k === k).length;
     /* ----- seu dia: semana, agenda vertical (estilo Google Agenda), agora, prazos e hábitos ----- */
-    st.hojeD = st.hojeD || t;
+    /* vazio = acompanha o dia de hoje (não guarda a data, senão ficava em ontem depois da meia-noite) */
+    if (st.hojeD === t) st.hojeD = "";
+    if (!V._viraDia) {
+      let dia = t; const vira = () => { if (document.hidden || today() === dia) return; dia = today(); if (V.route() === "hoje") V.refresh(); };
+      V._viraDia = setInterval(vira, 20e3); document.addEventListener("visibilitychange", vira);
+    }
     /* rotina na agenda: escondida por padrão até ajustar os horários (só as agendas reais do Google aparecem) */
     const verRot = localStorage.getItem("vida-ver-rotina") === "1";
-    const dSel = st.hojeD, R0 = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], habitos: [], temRotina: false }, R = verRot ? R0 : { ...R0, blocos: [] };
+    const dSel = st.hojeD || t, R0 = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], habitos: [], temRotina: false }, R = verRot ? R0 : { ...R0, blocos: [] };
     const nowM = h * 60 + new Date().getMinutes(), ehHoje = dSel === t;
     const agoraB = ehHoje ? R.blocos.find(b => b.m0 <= nowM && nowM < b.m1) : null, proxB = ehHoje ? R.blocos.find(b => b.m0 > nowM) : null;
     const prazosDia = V.agenda().filter(x => !x.done && (x.d === dSel || (ehHoje && x.d < t)) && x.k !== "Cliente").sort((a, b) => a.d.localeCompare(b.d));
@@ -454,7 +459,9 @@
     const gDia = gEv.filter(e => e.dia), gHora = gEv.filter(e => !e.dia).map(e => ({ ...e, gc: true, ini: hm0(e.m0), fim: hm0(e.m1), areaNome: e.cal }));
     const DS = ["dom", "seg", "ter", "qua", "qui", "sex", "sáb"], MS = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
     const pd = V.parse(dSel), fd = `${DS[pd.getDay()]} · ${pd.getDate()} ${MS[pd.getMonth()]}`;
-    const seg = V.monday(dSel), semana = Array.from({ length: 7 }, (_, i) => V.addDays(seg, i));
+    /* 24/12: a faixa começa em hoje (pedido dele) e anda de 7 em 7; não é a semana de segunda a domingo das metas */
+    const d0 = V.addDays(t, Math.floor(V.diff(t, dSel) / 7) * 7), semana = Array.from({ length: 7 }, (_, i) => V.addDays(d0, i));
+    const pf = V.parse(semana[6]), pi = V.parse(d0), per = `${pi.getDate()}${pi.getMonth() !== pf.getMonth() ? " " + MS[pi.getMonth()] : ""} – ${pf.getDate()} ${MS[pf.getMonth()]}`;
     const TODOS = [...R.blocos, ...gHora].sort((a, b) => a.m0 - b.m0 || b.m1 - a.m1);
     const H0 = Math.min(6, ...TODOS.map(b => Math.floor(b.m0 / 60))), H1 = Math.max(23, ...TODOS.map(b => Math.ceil(b.m1 / 60)));
     const PX = 56; /* px por hora, como no Google Agenda */
@@ -486,10 +493,11 @@
         ${R.placar ? `<a class="lv" href="#rotina" aria-label="Nível ${R.placar.n}, ${esc(R.placar.titulo)}, ${pct}% do dia feito"><span class="mono">nível ${R.placar.n}</span><strong>${esc(R.placar.titulo)}</strong><span class="lv-b"><i style="transform:scaleX(${pct / 100})"></i></span><span class="mono">${pct}% do dia · ${R.placar.seq} ${R.placar.seq === 1 ? "dia" : "dias"} seguidos</span></a>` : ""}
       </div>
       <div class="wkst" role="group" aria-label="Escolher dia">
-        <button type="button" class="wk-a" id="hwP" aria-label="Dia anterior">${icon("left")}</button>
+        <button type="button" class="wk-a" id="hwP" aria-label="7 dias antes">${icon("left")}</button>
         ${semana.map(dd => { const r = V.rotinaDia && verRot ? V.rotinaDia(dd) : { blocos: [] }, p = V.parse(dd);
           return `<button type="button" class="wd ${dd === dSel ? "sel" : ""} ${dd === t ? "hj" : ""}" data-hd="${dd}" aria-pressed="${dd === dSel}" aria-label="${DS[p.getDay()]} ${p.getDate()}${verRot ? `: ${r.blocos.length} blocos` : ""}"><small class="mono">${DS[p.getDay()]}</small><b>${p.getDate()}</b><span class="mono wd-n">${r.blocos.length ? r.blocos.length + " bl" : verRot ? "–" : ""}</span></button>`; }).join("")}
-        <button type="button" class="wk-a" id="hwN" aria-label="Próximo dia">${icon("right")}</button>
+        <span class="mono wk-per" aria-hidden="true">${per}</span>
+        <button type="button" class="wk-a" id="hwN" aria-label="Próximos 7 dias">${icon("right")}</button>
       </div>
     </section>
     <div class="hoje-l">
@@ -548,9 +556,9 @@
     root.querySelectorAll("[data-gcx]").forEach(b => b.onclick = () => { if (confirm("Desconectar " + b.dataset.gcx + " do Vida?")) { V.gcal.desconectar(b.dataset.gcx); V.refresh(); } });
     root.querySelectorAll("[data-hv]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hv), n = +b.dataset.n, alvo = n === x.v ? n - 1 : n; if (alvo !== x.v) V.rotinaMarcar(x.id, dSel, alvo - x.v).catch(V.fail); });
     root.querySelectorAll("[data-hd]").forEach(b => b.onclick = () => { st.hojeD = b.dataset.hd; V.refresh(); });
-    root.querySelector("#hwP").onclick = () => { st.hojeD = V.addDays(dSel, -1); V.refresh(); };
-    root.querySelector("#hwN").onclick = () => { st.hojeD = V.addDays(dSel, 1); V.refresh(); };
-    root.querySelector("#hjVolta")?.addEventListener("click", () => { st.hojeD = t; V.refresh(); });
+    root.querySelector("#hwP").onclick = () => { st.hojeD = V.addDays(d0, -7); V.refresh(); };
+    root.querySelector("#hwN").onclick = () => { st.hojeD = V.addDays(d0, 7); V.refresh(); };
+    root.querySelector("#hjVolta")?.addEventListener("click", () => { st.hojeD = ""; V.refresh(); });
     root.querySelectorAll("[data-pzk]").forEach(b => b.onclick = () => { const x = prazosDia[+b.dataset.pzk]; b.classList.add("on"); Promise.resolve(x.feito && x.feito()).then(() => V.toast(x.k === "Vídeo" ? "Marcado como publicado" : "Marcado como entregue")).catch(V.fail); });
     root.querySelectorAll("[data-pzd]").forEach(b => b.onclick = () => prazosDia[+b.dataset.pzd].open());
     V.bindMetas(root);
