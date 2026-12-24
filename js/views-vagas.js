@@ -125,7 +125,9 @@
     d.addEventListener("click", e => { if (e.target === d) fechar(); });
     document.body.append(d); pinta();
     if (!d.isConnected) return;
-    sair = Store.subscribe(pinta); d.showModal();
+    /* o n8n grava canais e vídeos a toda hora: só redesenha se mudou alguma vaga ou currículo */
+    const marca = () => firme([Store.list("candidatura"), Store.list("curriculo")]); let vista = marca();
+    sair = Store.subscribe(() => { const m = marca(); if (m !== vista) { vista = m; pinta(); } }); d.showModal();
   };
   const topo = (id, t, sub) => `<div class="dh"><div class="vgm-t"><strong id="${id}T">${esc(t)}</strong>${sub ? `<small>${esc(sub)}</small>` : ""}</div><button type="button" class="ico sm ghost" aria-label="Fechar" data-x="1">${icon("x")}</button></div>`;
 
