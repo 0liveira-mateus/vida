@@ -103,25 +103,92 @@
     return L.join("\n");
   };
 
-  /* PDF: a folha vai pra um elemento próprio no body e a impressão do navegador esconde o resto (css, @media print).
-     Não limpa logo depois do print(): no iPhone ele não espera a pessoa salvar. Limpa ao fechar a janela. */
-  let tituloAntes = null;
-  const limpaPrint = () => { document.getElementById("cvPrint")?.remove(); document.documentElement.classList.remove("cv-print"); if (tituloAntes !== null) { document.title = tituloAntes; tituloAntes = null; } };
-  const imprimir = cv => {
-    limpaPrint();
-    const d = document.createElement("div"), c = vagaDe(cv); d.id = "cvPrint"; d.innerHTML = folha(cv); document.body.append(d);
-    tituloAntes = document.title;
-    document.title = ["Currículo", (cv.pessoa || {}).nome, c && c.empresa].filter(Boolean).join(" - ").replace(/[\\/:*?"<>|]+/g, " ");
-    document.documentElement.classList.add("cv-print");
-    window.print();
+  /* ---------- PDF ----------
+     Gerado aqui mesmo (jsPDF): A4, uma coluna, texto de verdade, títulos comuns. É o mesmo arquivo que vai pro site da vaga
+     e que fica guardado na candidatura (campo pdf: {caminho, nome, em, marca}). */
+  const PDFJS = { src: "https://cdn.jsdelivr.net/npm/jspdf@4.2.1/dist/jspdf.umd.min.js", integrity: "sha384-qovJwSBbRDPP5cEjCp8S0UP66wrvnjaa60XMOGzTNanrThcrGfXfnZkvgY8N1KT3" };
+  let pdfjs = null;
+  const carregaPdf = () => pdfjs || (pdfjs = new Promise((ok, no) => {
+    const s = document.createElement("script"); s.src = PDFJS.src; s.integrity = PDFJS.integrity; s.crossOrigin = "anonymous";
+    s.onload = () => ok(window.jspdf.jsPDF); s.onerror = () => { pdfjs = null; s.remove(); no(new Error("Não consegui carregar o gerador de PDF. Confira a internet.")); };
+    document.head.append(s);
+  }));
+  /* a fonte padrão do PDF só tem letras latinas: troca o que dá e tira emoji */
+  const latino = t => String(t ?? "").normalize("NFC").replace(/[\u00a0\u2000-\u200a\u202f]/g, " ").replace(/[\u2010\u2011\u2212]/g, "-").replace(/\u2192/g, "->").replace(/[^\n\x20-\x7e\xa1-\xff\u20ac\u2018-\u201e\u2020-\u2022\u2026\u2013\u2014\u2122\u0152\u0153\u0160\u0161\u0178\u017d\u017e]/g, "").replace(/ {2,}/g, " ").trim();
+  const montaPdf = (JsPDF, c) => {
+    const d = new JsPDF({ unit: "pt", format: "a4", compress: true }), M = 46, W = 595.28 - M * 2, FIM = 841.89 - 46, p = c.pessoa || {};
+    let y = M;
+    const salta = h => { if (y + h > FIM) { d.addPage(); y = M; } };
+    const poe = (t, { tam = 10.5, forte, cor = 20, x = 0, w = W - x, antes = 0, junto = 0 } = {}) => {
+      t = latino(t); if (!t) return;
+      const h = tam * 1.38; d.setFont("helvetica", forte ? "bold" : "normal"); d.setFontSize(tam);
+      const L = t.split("\n").flatMap(l => d.splitTextToSize(l, w));
+      if (y > M) y += antes; salta(Math.min(L.length, 2) * h + junto);
+      for (const l of L) { salta(h); d.setFont("helvetica", forte ? "bold" : "normal"); d.setFontSize(tam); d.setTextColor(cor); d.text(l, M + x, y + tam); y += h; }
+    };
+    const secao = t => { poe(t, { tam: 12, forte: 1, antes: 13, junto: 44 }); d.setDrawColor(185); d.setLineWidth(.6); d.line(M, y + 1, M + W, y + 1); y += 6; };
+    poe(p.nome || "Seu nome", { tam: 20, forte: 1 }); poe(c.titulo, { tam: 12 });
+    poe([p.cidade, p.telefone, p.email].filter(Boolean).join(" | "), { tam: 10, cor: 50, antes: 3 });
+    for (const l of linksDe(c)) { const y0 = y; poe(`${l.label}: ${l.txt}`, { tam: 10, cor: 50 }); if (y > y0) d.link(M, y0, W, y - y0, { url: l.url }); }
+    if (c.resumo) { secao("Resumo"); poe(c.resumo); }
+    for (const k of ordemDe(c)) {
+      const its = visiveis(c, k); if (!its.length) continue;
+      secao(SECOES[k]);
+      if (!LISTAS.includes(k)) { poe(its.join(", ")); continue; }
+      its.forEach((i, n) => {
+        const per = latino(periodo(i)); d.setFont("helvetica", "normal"); d.setFontSize(10.5); const wp = per ? d.getTextWidth(per) : 0;
+        if (n) y += 7; salta(44);
+        const y0 = y, pg = d.getNumberOfPages(); poe(tituloItem(k, i), { forte: 1, w: W - (wp ? wp + 16 : 0) });
+        if (per && d.getNumberOfPages() === pg) { d.setFont("helvetica", "normal"); d.setFontSize(10.5); d.setTextColor(50); d.text(per, M + W - wp, y0 + 10.5); }
+        poe(i.local, { cor: 50 });
+        if (i.link && safeUrl(i.link)) { const a = y; poe(i.link.replace(/^https?:\/\/(www\.)?/, ""), { cor: 50 }); if (y > a) d.link(M, a, W, y - a, { url: safeUrl(i.link) }); }
+        for (const t of i.pontos || []) { const h = 10.5 * 1.38; y += 1.5; salta(h * Math.min(2, d.splitTextToSize(latino(t), W - 12).length)); d.setFont("helvetica", "normal"); d.setFontSize(10.5); d.setTextColor(20); d.text("•", M + 1, y + 10.5); poe(t, { x: 12 }); }
+      });
+    }
+    d.setProperties({ title: latino(["Currículo", p.nome].filter(Boolean).join(" - ")), author: latino(p.nome) }); d.setLanguage("pt-BR");
+    return d.output("blob");
+  };
+  const nomePdf = cv => { const c = vagaDe(cv); return latino(["Currículo", (cv.pessoa || {}).nome, c && c.empresa].filter(Boolean).join(" - ")).replace(/[\\/:*?"<>|]+/g, " ") + ".pdf"; };
+  const marcaCv = cv => { const s = firme(conteudo(cv)); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
+  /** guarda o PDF na candidatura; o anterior sai depois que o novo entrou */
+  const guardaPdf = async (cv, blob) => {
+    const c = vagaDe(cv); if (!c) return;
+    let caminho;
+    try { caminho = await Store.pdfGuardar(c.id, blob); } catch (e) { console.warn("pdf", e); V.toast("O PDF saiu, mas não ficou guardado na vaga: falta criar a pasta de currículos no Supabase.", null, 7000); return; }
+    const velho = (Store.get(c.id) || {}).pdf;
+    await Store.put("candidatura", { pdf: { caminho, nome: nomePdf(cv), em: new Date().toISOString(), marca: marcaCv(cv) } }, c.id);
+    V.toast("PDF guardado na vaga.");
+    if (velho && velho.caminho) Store.pdfApagar(velho.caminho).catch(() => {});
+  };
+  const entrega = (blob, nome) => {
+    const f = new File([blob], nome, { type: "application/pdf" });
+    if (/iPhone|iPad|iPod/.test(navigator.userAgent) && navigator.canShare?.({ files: [f] })) return navigator.share({ files: [f] }).catch(() => {});
+    const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = nome; a.click(); setTimeout(() => URL.revokeObjectURL(a.href), 60e3);
+  };
+  const salvaPdf = async cv => { try { const b = montaPdf(await carregaPdf(), cv); entrega(b, nomePdf(cv)); await guardaPdf(cv, b); } catch (e) { V.fail(e); } };
+  /** foi enviada e ninguém gerou o PDF: gera do currículo travado e guarda */
+  const garantePdf = async id => { const c = Store.get(id), cv = c && c.cv && Store.get(c.cv); if (!cv || c.pdf || !saiu(c)) return; try { await guardaPdf(cv, montaPdf(await carregaPdf(), cv)); } catch (e) { V.fail(e); } };
+  /* endereço do PDF guardado: vale 1 h; busca antes do toque porque o iPhone não abre aba depois de uma espera */
+  const urls = {};
+  const ligaPdf = (a, caminho) => {
+    const u = urls[caminho]; if (u && u.ate > Date.now()) { a.href = u.url; return; }
+    Store.pdfUrl(caminho).then(url => { urls[caminho] = { url, ate: Date.now() + 50 * 60e3 }; a.href = url; }).catch(() => { a.onclick = () => V.toast("Não consegui abrir o PDF guardado."); });
+  };
+
+  /* ---------- palavras da vaga: onde cada uma está ---------- */
+  const semAcento = s => " " + chave(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+#.]+/g, " ").replace(/\.(?= |$)/g, "").trim() + " ";
+  const palavras = (c, cv) => {
+    const T = linhas(c.palavras), no = cv ? semAcento(texto(cv)) : "", base = cv ? semAcento(texto(cv.base || {})) : "", r = { sim: [], base: [], nao: [] };
+    for (const t of T) { const k = semAcento(t); (no.includes(k) ? r.sim : base.includes(k) ? r.base : r.nao).push(t); }
+    return r;
   };
 
   /* ---------- janela que se redesenha quando o dado muda (o V.refresh só cuida da tela de trás) ---------- */
-  const janela = (id, cls, desenha, aoFechar) => {
+  const janela = (id, cls, desenha) => {
     document.getElementById(id)?.remove();
     const d = document.createElement("dialog"); d.id = id; d.className = "vgm " + cls; d.setAttribute("aria-labelledby", id + "T");
     let sair = () => {};
-    const fechar = () => { sair(); d.close(); d.remove(); aoFechar && aoFechar(); };
+    const fechar = () => { sair(); d.close(); d.remove(); };
     const pinta = () => {
       const y = d.scrollTop, a = d.contains(document.activeElement) ? Object.entries(document.activeElement.dataset)[0] : null;
       if (desenha(d, fechar, pinta) === false) return fechar();
@@ -219,9 +286,11 @@
         ${velho ? `<div class="vg-nota"><p>O currículo base mudou depois desta versão. O que for novo entra como “Ficou de fora”, pra você escolher.</p><button type="button" class="sm ghost" data-sinc="1">Atualizar com o base</button></div>` : ""}
         ${modo === "ver" ? folha(cv) : modo === "mudou" ? mudHTML(cv) : editorHTML(cv)}
       </div>
-      <div class="vgm-f"><button type="button" class="ghost ico" data-mais="1" aria-label="Mais opções">${icon("dots")}</button><button type="button" class="ghost" data-txt="1">${icon("copy")}Copiar texto</button><button type="button" class="pri" data-pdf="1">${icon("down")}Salvar PDF</button></div>`;
+      <div class="vgm-f"><button type="button" class="ghost ico" data-mais="1" aria-label="Mais opções">${icon("dots")}</button><button type="button" class="ghost" data-txt="1">${icon("copy")}Copiar texto</button>${lock && c.pdf ? `<a class="btn pri" data-pdfg="1" target="_blank" rel="noopener">${icon("down")}Abrir PDF</a>` : `<button type="button" class="pri" data-pdf="1">${icon("down")}Salvar PDF</button>`}</div>`;
     d.querySelectorAll("[data-modo]").forEach(b => b.onclick = () => { modo = b.dataset.modo; pinta(); d.scrollTop = 0; });
-    d.querySelector("[data-pdf]").onclick = () => imprimir(cv);
+    const pb = d.querySelector("[data-pdf]"), pg = d.querySelector("[data-pdfg]");
+    if (pb) { carregaPdf().catch(() => {}); pb.onclick = () => salvaPdf(cv); }
+    if (pg) ligaPdf(pg, c.pdf.caminho);
     d.querySelector("[data-txt]").onclick = () => navigator.clipboard.writeText(texto(cv)).then(() => V.toast("Texto copiado."), () => V.toast("Não consegui copiar neste navegador."));
     d.querySelector("[data-mais]").onclick = () => V.acoes({ titulo: nomeCv(cv), itens: [
       c && { l: "Abrir a vaga", ic: "box", fn: () => { fechar(); V.abrirVaga(c.id); } },
@@ -233,7 +302,7 @@
     d.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => { const k = b.dataset.ed; k === "pessoa" ? editPessoa(cv) : k === "resumo" ? editTexto(cv, k, "Resumo", "Duas ou três frases, sem exagero.") : LISTAS.includes(k) ? editItem(cv, k) : editTexto(cv, k, SECOES[k], "Uma por linha, as mais importantes primeiro."); });
     d.querySelectorAll("[data-sec]").forEach(b => b.onclick = () => menuSecao(cv, b.dataset.sec));
     d.querySelectorAll("[data-it]").forEach(b => b.onclick = () => { const [k, i] = b.dataset.it.split(":"); menuItem(cv, k, i); });
-  }, limpaPrint);
+  });
   V.abrirCurriculo = abrirCv;
 
   /* ---------- candidatura ---------- */
@@ -250,12 +319,14 @@
       { k: "enviada", l: "Enviada em", t: "date", show: o => ENVIADAS.includes(o.situacao) },
       { k: "proxima", l: "Próxima ação", full: true, ph: "Ex.: responder o teste" }, { k: "proximaData", l: "Até quando", t: "date" },
       { k: "descricao", l: "Descrição da vaga", t: "textarea", full: true, ph: "Cole o texto do anúncio" },
-      { k: "faltas", l: "A vaga pede e não está no currículo", t: "textarea", full: true, hint: "Uma por linha." },
+      { k: "palavras", l: "Palavras-chave da vaga", t: "textarea", full: true, hint: "Uma por linha. O app mostra quais já estão no currículo." },
+      { k: "faltas", l: "A vaga pede e você não tem", t: "textarea", full: true, hint: "Uma por linha." },
       { k: "obs", l: "Observações", t: "textarea", full: true }
     ],
     onSave: async o => {
       if (o.link && Store.list("candidatura").some(x => x.id !== c.id && mesmoLink(x.link, o.link))) throw new Error("essa vaga já está na lista.");
       const id = await Store.put("candidatura", { ...o, ...mudaSit({ ...c, enviada: o.enviada }, o.situacao) }, c.id);
+      garantePdf(id);
       if (!c.id) setTimeout(() => V.abrirVaga(id), 0);
     },
     onDelete: c.id ? () => apagarVaga(c.id) : null
@@ -267,6 +338,7 @@
     try {
       const a = await Store.del(id), b = so ? await Store.del(c.cv) : null;
       V.toast("Vaga excluída.", async () => { try { for (const r of [b, a]) if (r) await Store.put(r.tipo, r.dados, r.id); } catch (e) { V.fail(e); } });
+      if (c.pdf) setTimeout(() => { if (!Store.get(id)) Store.pdfApagar(c.pdf.caminho).catch(() => {}); }, 9000); // passou o tempo do Desfazer
     } catch (e) { V.fail(e); }
   }
   const criarVersao = async (c, de) => {
@@ -285,7 +357,7 @@
   };
   V.abrirVaga = id => janela("dlgVaga", "", d => {
     const c = Store.get(id); if (!c) return false;
-    const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao || "Achada", M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, fal = linhas(c.faltas);
+    const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao || "Achada", M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, fal = linhas(c.faltas), P = palavras(c, cv);
     d.innerHTML = `${topo("dlgVaga", c.vaga, [c.empresa, c.local].filter(Boolean).join(" · "))}
       <div class="vgm-c">
         <div class="vg-sit"><label for="vgSit"><span>Situação</span><select id="vgSit" data-sit="1">${SIT.map(s => `<option ${s === sit ? "selected" : ""}>${s}</option>`).join("")}</select></label>${u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${icon("out")}Abrir anúncio</a>` : ""}</div>
@@ -294,15 +366,18 @@
         ${c.proxima || c.proximaData ? `<section><h3>Próxima ação</h3><p>${esc(c.proxima || "")} ${c.proximaData ? V.dueChip(c.proximaData) : ""}</p></section>` : ""}
         <section><h3>Currículo usado</h3>${cv ? `<button type="button" class="ed-i" data-cv="1"><span><b>${travado(cv) ? "Currículo enviado" : "Versão desta vaga"}</b><small>${M.length ? `${M.length} ${M.length === 1 ? "mudança" : "mudanças"} em relação ao base${al ? ` · ${al} pra conferir` : ""}` : "Igual ao base, ainda sem adaptar"}</small></span>${icon("right")}</button>`
           : `<p class="mute">${ENVIADAS.includes(sit) ? "Nenhuma versão ligada a esta vaga." : "Ainda sem currículo pra esta vaga."}</p><button type="button" data-adapta="1">${icon("copy")}${curriculos("base").length ? "Adaptar currículo" : "Criar currículo base"}</button>`}</section>
-        ${fal.length ? `<section><h3>A vaga pede e não está no currículo</h3><ul class="vg-ul">${fal.map(f => `<li>${esc(f)}</li>`).join("")}</ul></section>` : ""}
+        ${c.pdf ? `<section><h3>PDF guardado</h3><a class="ed-i" data-pdfg="1" target="_blank" rel="noopener"><span><b>${esc(c.pdf.nome)}</b><small>Gerado em ${esc(fdate(diaDe(c.pdf.em)))}</small></span>${icon("right")}</a>${cv && c.pdf.marca !== marcaCv(cv) ? `<p class="vg-av">${saiu({ ...c, situacao: sit }) ? "Este PDF é de antes da última mudança no currículo. Confira qual dos dois foi enviado." : "O currículo mudou depois deste PDF. Salve de novo antes de enviar."}</p>` : ""}</section>` : ""}
+        ${linhas(c.palavras).length ? `<section><h3>Palavras-chave da vaga</h3><dl class="dl vg-pl">${[["No currículo", P.sim], ["Só no base", P.base], ["Não aparecem", P.nao]].filter(([, l]) => l.length).map(([t, l]) => `<dt>${t}</dt><dd>${esc(l.join(", "))}</dd>`).join("")}</dl></section>` : ""}
+        ${fal.length ? `<section><h3>A vaga pede e você não tem</h3><ul class="vg-ul">${fal.map(f => `<li>${esc(f)}</li>`).join("")}</ul></section>` : ""}
         ${c.obs ? `<section><h3>Observações</h3><p class="pre">${esc(c.obs)}</p></section>` : ""}
         ${c.descricao ? `<details class="vg-d" ${V.state.vgDesc === id ? "open" : ""}><summary>Descrição da vaga${icon("chev")}</summary><p class="pre">${esc(c.descricao)}</p></details>` : ""}
         ${(c.hist || []).length > 1 ? `<section><h3>Andamento</h3><dl class="dl">${[...c.hist].reverse().map(h => `<dt class="num">${esc(fdate(h.d))}</dt><dd>${esc(h.t)}</dd>`).join("")}</dl></section>` : ""}
       </div>
       <div class="vgm-f"><button type="button" class="ghost" data-edv="1">${icon("edit")}Editar</button></div>`;
-    d.querySelector("#vgSit").onchange = e => Store.put("candidatura", mudaSit(c, e.target.value), c.id).then(() => V.toast(`Situação: ${e.target.value}.`)).catch(V.fail);
+    d.querySelector("#vgSit").onchange = e => Store.put("candidatura", mudaSit(c, e.target.value), c.id).then(() => { V.toast(`Situação: ${e.target.value}.`); return garantePdf(c.id); }).catch(V.fail);
     d.querySelector("[data-edv]").onclick = () => V.editVaga(Store.get(id));
     const b1 = d.querySelector("[data-cv]"), b2 = d.querySelector("[data-adapta]"), dt = d.querySelector("details");
+    const pg = d.querySelector("[data-pdfg]"); if (pg) ligaPdf(pg, c.pdf.caminho);
     if (b1) b1.onclick = () => abrirCv(c.cv, M.length ? "mudou" : "ver");
     if (b2) b2.onclick = () => escolherCv(c);
     if (dt) dt.ontoggle = () => { V.state.vgDesc = dt.open ? id : ""; };

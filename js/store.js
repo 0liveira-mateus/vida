@@ -133,6 +133,22 @@ window.Store = (() => {
       const { error } = await sb.storage.from("fabrica").remove([caminho]);
       if (error) throw error;
     },
+    /** Currículos: PDFs na pasta privada "curriculos" (supabase/curriculos-storage.sql). No modo local, o "caminho" é o próprio arquivo. */
+    async pdfGuardar(id, blob) {
+      if (!cloud) return new Promise((ok, no) => { const r = new FileReader(); r.onload = () => ok(r.result); r.onerror = no; r.readAsDataURL(blob); });
+      const caminho = `${session.user.id}/${id}-${Date.now()}.pdf`;
+      const { error } = await sb.storage.from("curriculos").upload(caminho, blob, { contentType: "application/pdf" });
+      if (error) throw error; return caminho;
+    },
+    async pdfUrl(caminho) {
+      if (!cloud) return URL.createObjectURL(await (await fetch(caminho)).blob());
+      const { data, error } = await sb.storage.from("curriculos").createSignedUrl(caminho, 3600);
+      if (error) throw error; return data.signedUrl;
+    },
+    async pdfApagar(caminho) {
+      if (!cloud) return;
+      const { error } = await sb.storage.from("curriculos").remove([caminho]); if (error) throw error;
+    },
     exportJSON() {
       return JSON.stringify([...recs.values()].map(r => ({ id: r.id, tipo: r.tipo, dados: r.dados, criado: r.criado })), null, 1);
     },
