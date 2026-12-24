@@ -22,6 +22,9 @@ window.V = (() => {
 
   const P = {
     chev: '<path d="M6 9l6 6 6-6"/>',
+    dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
+    cima: '<path d="M12 19V5M6 11l6-6 6 6"/>', baixo: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    mala: '<rect x="3.5" y="7.5" width="17" height="12" rx="3"/><path d="M9 7.5V6a2 2 0 012-2h2a2 2 0 012 2v1.5M3.5 12.5h17"/>',
     copy: '<rect x="8" y="8" width="12.5" height="12.5" rx="2.5"/><path d="M15.5 8V5.5a2 2 0 00-2-2H5.5a2 2 0 00-2 2v8a2 2 0 002 2H8"/>',
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
@@ -171,7 +174,7 @@ window.V = (() => {
   };
 
   /* rotas */
-  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
+  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
 
   /* espaços: cada registro pertence a um (campo "conta"). Hoje e Rotina mostram tudo junto;
