@@ -346,6 +346,11 @@
     d.addEventListener("cancel", e => { e.preventDefault(); tira ? (tira = "", pinta("[data-x]")) : fechar(); });
     pinta(); document.body.append(d); d.showModal();
   };
+  /* acesso vencido (dura 1 hora): diz de quem é, senão a semana vazia parece agenda sem nada */
+  const avisoG = () => {
+    const v = comG ? V.gcal.contas().filter(c => !c.ok).map(c => c.email) : []; if (!v.length) return ""; V.gcal.prepara();
+    return `<div class="g-av" role="status"><span><b>${v.length > 1 ? "Suas agendas do Google estão" : "Uma agenda do Google está"} sem acesso.</b><small>${esc(v.join(", "))}</small></span><button type="button" class="pri" id="calRen">Atualizar</button></div>`;
+  };
   V.views.entregas = root => {
     const t = today(), v = vista();
     /* quem está em "hoje" acompanha a virada do dia, mesmo com o app aberto a noite toda */
@@ -361,7 +366,7 @@
     root.innerHTML = `<div class="head rot-head"><div><h1>Cronograma</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools">${V.gcal ? `<button type="button" class="rot-ct" id="rContas" aria-label="Contas de agenda" title="Contas de agenda">${icon("users")}<span>Contas</span></button>` : ""}<button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
       <div class="tools rot-nav"><button type="button" class="sm" id="rHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="rPrev" aria-label="${antes}">${icon("left")}</button><button type="button" class="ico sm ghost" id="rNext" aria-label="${depois}">${icon("right")}</button></span>
         <strong class="rot-d">${esc(per)}</strong><div class="chips" role="group" aria-label="Ver">${VISTAS.map(([k, l]) => `<button type="button" data-rv="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div></div>
-      ${comG && V.gcal.precisaRenovar() ? `<p class="g-av"><span>O Google parou de atualizar.</span><button type="button" class="sm" id="calRen">Atualizar</button></p>` : ""}
+      ${avisoG()}
       ${grade ? `<div class="rg-w">${gradeHTML(dias, L, X)}</div>` : v === "mes" ? mesHTML(d, L, X) : anoHTML(d, L, X)}
       ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-ed="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}
       <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${!V.gcal ? "" : G ? `<button type="button" class="sm ghost" data-mais="Google" aria-pressed="${comG}">${comG ? icon("check") : ""}Google Agenda</button>` : `<button type="button" class="sm ghost" id="calCon">${icon("plus")}Conectar Google Agenda</button>`}${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
@@ -394,8 +399,8 @@
     root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => vai(b.dataset.rv));
     root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ed), sugestao()[1]));
     root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = b.dataset.mais === "Google" ? m.Google === false : !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
-    const google = f => f().then(() => V.refresh()).catch(e => V.toast(e.message));
-    if (Q("#calRen")) Q("#calRen").onclick = () => google(V.gcal.renovar);
+    if (Q("#calRen")) Q("#calRen").onclick = e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Esperando o Google…";
+      V.gcal.renovar().then(falta => { V.refresh(); V.toast(falta.length ? `Falta ${falta.join(", ")}. Toque em Atualizar de novo.` : "Agendas atualizadas."); }, er => { V.refresh(); V.toast(er.message); }); };
     ["#calCon", "#rContas"].forEach(s => { if (Q(s)) Q(s).onclick = contasG; });
     if (grade) ligaHabitos(root, v === "dia" ? d : t);
   };

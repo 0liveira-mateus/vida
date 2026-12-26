@@ -168,6 +168,11 @@
     addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); mudaram(); },
     rmLivre: id => { livres = livres.filter(x => x !== id); grava("vida-gcal-livre", livres); mudaram(); },
     carregar, carregarFaixa, conectar, desconectar, confereLivre, prepara: () => gis().catch(() => {}),
-    renovar: async () => { for (const c of contas.filter(x => !valida(x))) await conectar(c.email); }
+    /* uma conta de cada vez. O navegador costuma barrar a segunda janela do mesmo toque: aí fica com o que deu certo e devolve quem falta */
+    renovar: async () => {
+      let feitas = 0; const falta = () => contas.filter(c => !valida(c)).map(c => c.email);
+      for (const em of falta()) try { await conectar(em); feitas++; } catch (e) { if (!feitas) throw e; break; }
+      return falta();
+    }
   };
 })();
