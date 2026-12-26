@@ -64,6 +64,7 @@
     addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
     Store.subscribe(avisoIphone);
+    Store.subscribe(tirados); tirados();
     Store.subscribe(publicados); publicados(); setInterval(publicados, 60e3);
     V.refresh();
     avisoIphone();
@@ -103,6 +104,18 @@
     if (!novos.length) return;
     try { localStorage.setItem(K, ult); } catch (e) {}
     novos.slice(0, 3).reverse().forEach((l, i, arr) => avisoTopo(frasePix(l), i === arr.length - 1 && novos.length > 3 ? `+${novos.length - 3} outros` : ""));
+  }
+
+  /** Vídeo que o Mateus mandou tirar do quadro pelo chat (26/12): o PC manda a lista "fora" e aqui ele sai de vez da tela (fora), uma vez só. O registro e o arquivo continuam guardados. */
+  const tirando = new Set();
+  function tirados() {
+    for (const x of (Store.list("fabrica")[0] || {}).fora || []) {
+      const v = Store.get(x.id);
+      if (!v || tirando.has(x.id) || (v.hist || []).some(h => h.fora === x.em)) continue;
+      tirando.add(x.id);
+      Store.put("video", { revisao: "recusado", fora: x.em, etapa: "Revisão", pedido: x.motivo, tentar: "", data: "", youtube: null, hist: [...(v.hist || []), { d: new Date().toISOString(), a: "tirado do quadro", txt: x.motivo, fora: x.em }] }, x.id)
+        .catch(() => {}).finally(() => tirando.delete(x.id));
+    }
   }
 
   /** Agendado → Publicado (23/12): passou da hora marcada e o vídeo está mesmo no ar. Quem confirma: o postador do PC

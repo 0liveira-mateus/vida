@@ -285,19 +285,19 @@
   /* Fábrica: o vídeo (ou o roteiro) chega com revisao "pendente". O Mateus assiste aqui, aprova ou pede ajuste.
      Aprovar = postar (pedido dele em 21/12/2026): o PC (fabrica/youtube.mjs, a cada 10 min) sobe o original e marca "postado".
      A fábrica lê "refazer" + pedido pelo n8n e manda a versão nova, que volta como "pendente". */
-  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Pronto pra postar", "ok"], refazer: ["Ajustando", "warn"], postado: ["No YouTube", "ok"], recusado: ["Recusado", "late"] };
+  const REV = { pendente: ["Revisar", "acc"], aprovado: ["Pronto pra postar", "ok"], refazer: ["Ajustando", "warn"], postado: ["No YouTube", "ok"], recusado: ["Reprovado", "late"] };
   const revChip = v => v.revisao && REV[v.revisao] ? `<div><span class="chip ${REV[v.revisao][1]}">${REV[v.revisao][0]}</span></div>` : "";
   /* Recusar (pedido dele em 25/12/2026): o vídeo não vai pro canal e sai da fila. O motivo fica em "pedido": a rodada das 3h lê e não repete.
-     Vale também pro aprovado que ainda não foi postado. Dá pra desfazer no fim do quadro. */
+     Vale também pro aprovado que ainda não foi postado. Ele vai pra coluna "Reprovados", que tem o Desfazer. */
   V.recusar = id => {
     const v = Store.get(id); if (!v) return;
-    V.form({ title: "Recusar este vídeo?", saveLabel: "Recusar",
+    V.form({ title: "Reprovar este vídeo?", saveLabel: "Reprovar",
       fields: [{ k: "motivo", l: v.titulo, t: "textarea", full: true, ph: "Ex.: animação fraca, tema que não interessa…", hint: "Ele não vai pro canal. O motivo é opcional e ajuda a fábrica a não repetir o erro." }],
       onSave: o => {
         const a = Store.get(id) || v, P = (Store.list("fabrica")[0] || {}).postagem || {};
         if (a.youtube || (P[id] || {}).estado === "postando") throw new Error("Esse vídeo já está indo pro YouTube. Pra tirar, apague por lá.");
         return Store.put("video", { revisao: "recusado", pedido: o.motivo || "", tentar: "", hist: [...(a.hist || []), { d: new Date().toISOString(), a: "recusado", ...(o.motivo ? { txt: o.motivo } : {}) }] }, id)
-          .then(() => V.toast(`“${v.titulo}” recusado. Não vai pro canal.`));
+          .then(() => V.toast(`“${v.titulo}” reprovado. Não vai pro canal.`));
       } });
   };
   /* Só vídeo pronto entra aqui: o roteiro a fábrica escreve e confere sozinha (pedido dele em 21/12/2026). */
@@ -309,14 +309,14 @@
     const fila = todos.filter(v => !st.revCanal || (v.canal || "Sem canal") === st.revCanal).sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
     const chip = (c, n) => `<button type="button" data-rc="${esc(c)}" aria-pressed="${(st.revCanal || "") === c}">${c ? esc(c) : "Todos"} <span class="num">${n}</span></button>`;
     return `<section class="card rev" aria-labelledby="revT"><h2 id="revT">Vídeos para revisar <small class="mute num">${todos.length}</small></h2>
-      <p class="mute rev-sub">Aprovou: o PC posta em até 10 minutos. Pediu ajuste: a fábrica refaz e manda de novo. Recusou: não vai pro canal.</p>
+      <p class="mute rev-sub">Aprovou: o PC posta em até 10 minutos. Pediu ajuste: a fábrica refaz e manda de novo. Reprovou: não vai pro canal.</p>
       ${canais.length > 1 ? `<div class="chips rev-canais" role="group" aria-label="Filtrar a revisão por canal">${chip("", todos.length)}${canais.map(c => chip(c, todos.filter(v => (v.canal || "Sem canal") === c).length)).join("")}</div>` : ""}
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
         ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${v.capa ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${v.capa ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
         <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.capa ? "com capa" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
         ${v.capa ? `<a class="rev-capa-link hide" data-capa-link="${v.id}" target="_blank" rel="noopener">Ver a capa inteira</a>` : ""}
         ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
-        <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button><button type="button" class="ghost rec" data-rec="${v.id}">Recusar</button></div>
+        <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button><button type="button" class="ghost rec" data-rec="${v.id}">Reprovar</button></div>
         <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
       </article>`).join("")}</div></section>`;
   };
@@ -503,7 +503,7 @@
       d = document.createElement("dialog"); d.id = "dlgVid"; d.className = "vidm"; d.setAttribute("aria-labelledby", "vidT");
       d.innerHTML = `<div class="dh"><strong id="vidT">${esc(v.titulo)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${icon("x")}</button></div>
         <video controls playsinline preload="auto"></video>
-        <div class="rev-acoes vidm-a"><button type="button" class="pri" data-mok>${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-maj>Pedir ajuste</button><button type="button" class="ghost rec" data-mrec>Recusar</button></div>`;
+        <div class="rev-acoes vidm-a"><button type="button" class="pri" data-mok>${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-maj>Pedir ajuste</button><button type="button" class="ghost rec" data-mrec>Reprovar</button></div>`;
       const el = d.querySelector("video"); el.src = url; const pv = capaDe(v); if (pv) el.poster = pv;
       el.onerror = () => V.fail(new Error("Não consegui carregar o vídeo. Tente de novo."));
       document.body.append(d);
@@ -569,7 +569,8 @@
 
   /* Quadro da fábrica (refeito em 25/12/2026: "não consigo acompanhar, não sei se ele atualiza de verdade").
      Ninguém arrasta cartão aqui: a coluna sai do estado real do vídeo (revisão, postagem, YouTube). A lista da madrugada
-     vem do PC junto do resumo da noite (campo proximos). Ideia fora da lista fica em "Ideias guardadas", fechada. */
+     vem do PC junto do resumo da noite (campo proximos). O que não vai pro quadro (ideia guardada, vídeo que ele mandou tirar)
+     não aparece aqui; o que ele reprova fica na coluna "Reprovados" (26/12). */
   const viewsDe = () => { const m = new Map(); for (const c of Store.list("canal")) for (const x of c.lista || []) { m.set("id:" + x.id, x.v || 0); m.set((c.nome || "") + "|" + normT(x.t), x.v || 0); } return m; };
   V.ehDaFabrica = v => !v.cliente && !!(v.arquivo || v.composicao || v.youtube || v.origem === "rotina" || v.conta === "ia" && Store.list("canal").some(c => c.nome === v.canal));
   /* Linha viva do quadro (26/12: "garanta que isso vai ser atualizado"): diz o que a fábrica faz agora, há quanto tempo o PC avisou
@@ -593,7 +594,7 @@
     const f = Store.list("fabrica")[0] || {}, P = f.postagem || {}, D = f.decisao, agora = Date.now(), M = viewsDe();
     const RY = (f.yt || {}).videos || {};   // como o YouTube respondeu, vídeo por vídeo: vale mais que a etapa gravada
     const ordem = f.proximos || [], idx = v => ordem.indexOf(v.id), quando = v => (RY[v.id] || {}).q || (v.youtube || {}).publicaEm || (v.youtube || {}).em || v.data || "";
-    const onde = v => v.revisao === "recusado" ? "recusado"
+    const onde = v => v.revisao === "recusado" ? (v.fora ? "fora" : "recusado")
       : RY[v.id] && (v.youtube || v.etapa === "Publicado") ? ({ public: "ar", agendado: "agendado" }[RY[v.id].s] || "ver")
       : v.etapa === "Publicado" ? "ar"
       : v.youtube ? (v.youtube.publicaEm && (Date.parse(v.youtube.publicaEm) > agora || !v.youtube.manual && !(P[v.id] || {}).noAr) ? "agendado" : "ar")
@@ -607,21 +608,19 @@
     const vw = v => { const id = (v.youtube || {}).id || (String(v.link || "").match(/(?:shorts\/|v=|youtu\.be\/)([\w-]{11})/) || [])[1]; return M.get("id:" + id) ?? M.get((v.canal || "") + "|" + normT(v.titulo)); };
     const sub = { madrugada: v => v.etapa === "Roteiro" ? "Roteiro pronto" : "Ideia: a rodada escreve e faz", revisar: v => v.versao > 1 ? `Versão ${v.versao}` : "Esperando você assistir",
       ajuste: v => `${f.agora && f.agora.modo === "ajuste" ? "A fábrica está fazendo os ajustes" : "Espera a vez: o PC olha a cada 10 min"}${v.pedido ? `. Você pediu: ${v.pedido}` : ""}`,
+      recusado: v => v.pedido ? `Motivo: ${v.pedido}` : "Você não escreveu o motivo",
       ver: v => ({ "nao-achei": "Está marcado como postado, mas não achei no canal", sumiu: "O YouTube não mostra mais esse vídeo", "nao-listado": "Está como não listado no YouTube" }[(RY[v.id] || {}).s] || "Está privado no YouTube"), postar: v => (P[v.id] || {}).estado === "postando" ? "Postando agora" : (P[v.id] || {}).estado === "falhou" ? "Falhou ao postar" : "O PC posta em até 10 min",
       agendado: v => Date.parse(quando(v)) <= agora ? "Saindo agora: confirmo no YouTube em até 10 min" : `Sai ${quandoTxt(quando(v))}`, ar: v => { const x = vw(v); return x == null ? "Views chegam às 7h" : `${n(x)} views`; } };
     const url = v => safeUrl((v.youtube || {}).url || (/youtu/.test(v.link || "") ? v.link : ""));
-    const cartao = k => v => `<article class="kc" data-qv="${v.id}" tabindex="0" role="button" aria-label="Abrir ${esc(v.titulo)}"><div class="t">${esc(v.titulo)}</div><small>${esc(v.canal || "")}</small><p class="q-sub${k === "ar" ? " num" : ""}">${esc(sub[k](v))}</p>${["ar", "agendado", "ver"].includes(k) && url(v) ? `<a class="linkb" href="${esc(url(v))}" target="_blank" rel="noopener">Ver no YouTube</a>` : ""}</article>`;
-    const cols = [...(por("ver").length ? [["ver", "Conferir no YouTube", ""]] : []), ["madrugada", "Próxima madrugada", "A rodada das 3h escolhe"], ["revisar", "Pra você revisar", "Nada esperando"], ["ajuste", "Ajustando", "Nenhum ajuste"], ["postar", "Na fila pra postar", "Fila vazia"], ["agendado", "Agendado", "Nada agendado"], ["ar", "No ar", "Nada no ar"]];
+    const cartao = k => v => `<article class="kc" data-qv="${v.id}" tabindex="0" role="button" aria-label="Abrir ${esc(v.titulo)}"><div class="t">${esc(v.titulo)}</div><small>${esc(v.canal || "")}</small><p class="q-sub${k === "ar" ? " num" : ""}">${esc(sub[k](v))}</p>${["ar", "agendado", "ver"].includes(k) && url(v) ? `<a class="linkb" href="${esc(url(v))}" target="_blank" rel="noopener">Ver no YouTube</a>` : ""}${k === "recusado" ? `<button type="button" class="ghost sm" data-volta="${v.id}">Desfazer</button>` : ""}</article>`;
+    const cols = [...(por("ver").length ? [["ver", "Conferir no YouTube", ""]] : []), ["madrugada", "Próxima madrugada", "A rodada das 3h escolhe"], ["revisar", "Pra você revisar", "Nada esperando"], ["ajuste", "Ajustando", "Nenhum ajuste"], ["postar", "Na fila pra postar", "Fila vazia"], ["agendado", "Agendado", "Nada agendado"], ["ar", "No ar", "Nada no ar"], ["recusado", "Reprovados", "Nenhum reprovado"]];
     const recentes = 12;
-    const col = ([k, nome, vazio]) => { const l = por(k), mostra = k === "ar" ? l.slice(0, recentes) : l;
-      return `<section class="col" aria-label="${nome}"><header><span>${nome}</span><small class="num">${l.length}</small></header><div class="col-l" tabindex="-1">${mostra.map(cartao(k)).join("") || `<p class="mute q-vazio">${vazio}</p>`}${l.length > mostra.length ? `<p class="mute q-vazio">Os outros ${l.length - mostra.length} estão em “Vídeos postados”.</p>` : ""}</div></section>`; };
+    const col = ([k, nome, vazio]) => { const l = por(k), mostra = k === "ar" || k === "recusado" ? l.slice(0, recentes) : l;
+      return `<section class="col" aria-label="${nome}"><header><span>${nome}</span><small class="num">${l.length}</small></header><div class="col-l" tabindex="-1">${mostra.map(cartao(k)).join("") || `<p class="mute q-vazio">${vazio}</p>`}${l.length > mostra.length ? `<p class="mute q-vazio">${k === "ar" ? `Os outros ${l.length - mostra.length} estão em “Vídeos postados”.` : `Mais ${l.length - mostra.length} antigos.`}</p>` : ""}</div></section>`; };
     const plano = D && D.canais ? D.canais.filter(c => !soCanal || c.nome === soCanal) : [];
     const planoHTML = plano.length ? `<details class="q-plano"><summary>O que a fábrica vai seguir nesta madrugada</summary><ul>${plano.map(c => `<li><b>${esc(c.nome)}</b> <span class="num">${c.vagas} vídeo${c.vagas === 1 ? "" : "s"}</span><small class="mute">${esc(c.fixo ? `Sempre ${c.fixo}` : c.teste ? `Procurando o campeão. Agora: ${c.teste.nome}. Depois: ${c.teste.nomeDepois}` : c.segue ? `Segue “${c.segue.titulo}”, ${n(c.segue.views)} views` : "Ainda sem vídeo medido")}</small></li>`).join("")}</ul></details>` : "";
-    const lista = (k, titulo, texto, linha) => por(k).length ? `<details class="q-extra"><summary>${titulo} <span class="num">${por(k).length}</span></summary><p class="mute rev-sub">${texto}</p><ul class="pv-l">${por(k).map(linha).join("")}</ul></details>` : "";
     return `<section class="q-fab" aria-labelledby="qfT"><div class="q-cab"><h2 id="qfT">Quadro da fábrica</h2><p class="mute rev-sub">Ele muda sozinho: cada cartão está onde o vídeo está de verdade.</p><p class="mute rev-sub q-sinal" role="status">${V.quadroSinal()}</p>${planoHTML}</div>
-      <div class="kan">${cols.map(col).join("")}</div>
-      ${lista("recusado", "Recusados", "Não vão pro canal. A fábrica lê o motivo pra não repetir.", v => `<li><button type="button" class="q-l" data-qv="${v.id}"><span class="t">${esc(v.titulo)}</span><small class="mute">${esc([v.canal, v.pedido].filter(Boolean).join(" · "))}</small></button><button type="button" class="ghost" data-volta="${v.id}">Desfazer</button></li>`)}
-      ${lista("guardada", "Ideias guardadas", "Fora da fila: a fábrica só usa se combinar com o que está dando view. Pode ignorar.", v => `<li><button type="button" class="q-l" data-qv="${v.id}"><span class="t">${esc(v.titulo)}</span><small class="mute">${esc([v.canal, v.etapa === "Roteiro" ? "com roteiro" : ""].filter(Boolean).join(" · "))}</small></button></li>`)}</section>`;
+      <div class="kan">${cols.map(col).join("")}</div></section>`;
   };
   /* O tempo também muda o quadro (um agendado chega na hora, o PC para de avisar): a cada 20 s confere a linha viva e, se algum cartão mudou de lugar, redesenha. */
   const semSinal = h => h.replace(/<p class="mute rev-sub q-sinal"[\s\S]*?<\/p>/, "");
@@ -636,7 +635,7 @@
     { const c = V.state.canal; V._qHTML = semSinal(V.quadroFabHTML(V.noEsp(Store.list("video")).filter(v => (!c || v.canal === c) && V.ehDaFabrica(v)), c)); V._qSinal = V.quadroSinal(); }
     root.querySelectorAll("[data-qv]").forEach(c => {
       const abrir = () => V.editVideo(Store.get(c.dataset.qv));
-      c.onclick = e => { if (!e.target.closest("a")) abrir(); };
+      c.onclick = e => { if (!e.target.closest("a,button[data-volta]")) abrir(); };
       if (c.tagName !== "BUTTON") c.onkeydown = e => { if ((e.key === "Enter" || e.key === " ") && e.target === c) { e.preventDefault(); abrir(); } };
     });
     root.querySelectorAll("[data-volta]").forEach(b => b.onclick = () => {
@@ -645,7 +644,7 @@
     });
     /* as listas fechadas continuam abertas quando a tela se redesenha */
     const ab = V.state.qAberto = V.state.qAberto || {};
-    root.querySelectorAll(".q-plano,.q-extra").forEach(d => { const k = d.className + d.querySelector("summary").firstChild.textContent.trim(); if (ab[k]) d.open = true; d.ontoggle = () => { ab[k] = d.open; }; });
+    root.querySelectorAll(".q-plano").forEach(d => { const k = d.className + d.querySelector("summary").firstChild.textContent.trim(); if (ab[k]) d.open = true; d.ontoggle = () => { ab[k] = d.open; }; });
   };
 
   V.views.videos = root => {
