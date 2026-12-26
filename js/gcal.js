@@ -1,5 +1,8 @@
 /* Google Agenda (só leitura) — várias contas, direto do navegador.
-   Só o ID do cliente fica no código (é público). O token de acesso dura 1 hora e fica só neste aparelho. */
+   Só o ID do cliente fica no código (é público). O acesso do Google dura 1 hora. Dois jeitos de renovar:
+   - config.js com agendaAuto: true → a função "agenda" do Supabase (supabase/functions/agenda) renova sozinha. A permissão permanente fica
+     cifrada ("selo") no registro "gconta", só a função consegue abrir, e a conta vale em todos os aparelhos;
+   - sem isso → janela do Google a cada hora, só neste aparelho. */
 (() => {
   const CLIENT_ID = "270161066992-bjc7mbo63lv30a0kv4pjjrs11tv3l2n6.apps.googleusercontent.com";
   const SCOPE = "https://www.googleapis.com/auth/calendar.readonly";
@@ -10,6 +13,7 @@
   let livres = ler("vida-gcal-livre", []); /* agendas que só mostram livre/ocupado (empresa que bloqueia apps) */
   let cache = ler(CACHE, {});           /* { "2026-12-19": { t: carimbo, ev: [...] } } */
   const buscando = {};
+  const cfg = window.VIDA_CONFIG || {}, AUTO = !!cfg.agendaAuto && Store.cloud;
 
   let gisP = null;
   const gis = () => window.google?.accounts?.oauth2 ? Promise.resolve() : gisP ||= new Promise((ok, erro) => {
@@ -28,7 +32,7 @@
   }));
 
   const api = (tok, path) => fetch("https://www.googleapis.com/calendar/v3/" + path, { headers: { Authorization: "Bearer " + tok } })
-    .then(r => { if (r.status === 401) throw Object.assign(new Error("expirou"), { exp: true }); if (!r.ok) throw new Error("Google respondeu " + r.status); return r.json(); });
+    .then(r => { if (r.status === 401) throw Object.assign(new Error("expirou"), { exp: true }); if (!r.ok) throw Object.assign(new Error("Google respondeu " + r.status), { status: r.status }); return r.json(); });
 
   const salvar = () => grava(KEY, contas);
   const valida = c => c.token && c.exp > Date.now() + 60e3;
@@ -39,7 +43,62 @@
   const vale = e => contas.some(c => c.email === e.conta) || livres.includes(e.conta);
   function mudaram() { versao++; for (const d in cache) cache[d] = { t: 0, ev: cache[d].ev.filter(vale) }; grava(CACHE, cache); }
 
+  /* ---------- renovação automática ---------- */
+  const VOLTA = location.origin + location.pathname.replace(/index\.html$/, ""), IDA = "vida-gcal-ida";
+  /* voltou da tela do Google: guarda o código e limpa o endereço antes de o app começar */
+  let volta = (() => {
+    const p = new URLSearchParams(location.search); if (!AUTO || !p.has("state") || !(p.has("code") || p.has("error"))) return null;
+    let ida = null; try { ida = JSON.parse(sessionStorage.getItem(IDA)); sessionStorage.removeItem(IDA); } catch (e) {}
+    history.replaceState(null, "", location.pathname + "#entregas");
+    if (!ida || ida.estado !== p.get("state")) return { erro: "O retorno do Google não bateu com o pedido. Tente de novo." };
+    return p.has("error") ? { erro: p.get("error") === "access_denied" ? "A permissão foi cancelada na tela do Google." : "O Google recusou: " + p.get("error") } : { code: p.get("code") };
+  })();
+  function irAoGoogle(email) {
+    const estado = [...crypto.getRandomValues(new Uint8Array(16))].map(x => x.toString(16).padStart(2, "0")).join("");
+    sessionStorage.setItem(IDA, JSON.stringify({ estado }));
+    location.assign("https://accounts.google.com/o/oauth2/v2/auth?" + new URLSearchParams({ client_id: CLIENT_ID, redirect_uri: VOLTA, response_type: "code", scope: SCOPE, access_type: "offline", prompt: email ? "consent" : "select_account consent", state: estado, ...(email ? { login_hint: email } : {}) }));
+    return new Promise(() => {}); /* a página vai embora */
+  }
+  async function servidor(corpo) {
+    const r = await fetch(cfg.supabaseUrl + "/functions/v1/agenda", { method: "POST", headers: { Authorization: "Bearer " + await Store.jwt(), apikey: cfg.supabaseKey, "Content-Type": "application/json" }, body: JSON.stringify(corpo) });
+    const j = await r.json().catch(() => ({})); if (!r.ok) throw Object.assign(new Error(j.erro || "A renovação das agendas não respondeu."), { servidor: true }); return j;
+  }
+  const doReg = (email, livre) => Store.list("gconta").find(r => r.email === email && !!r.livre === !!livre);
+  async function terminaIda() {
+    const v = volta; volta = null; if (v.erro) throw new Error(v.erro);
+    const r = await servidor({ acao: "trocar", code: v.code, volta: VOLTA }), nova = { email: r.email, selo: r.selo, token: r.token, exp: Date.now() + r.dura * 1000 }, i = contas.findIndex(c => c.email === r.email);
+    i < 0 ? contas.push(nova) : contas[i] = nova; salvar();
+    nova.reg = await Store.put("gconta", { email: r.email, selo: r.selo }, doReg(r.email)?.id);
+    salvar(); mapa.delete(r.email); mudaram(); return r.email;
+  }
+  /* as contas moram na nuvem: conectou num aparelho, vale em todos; tirou em um, sai de todos */
+  let assinatura = null, dentro = false;
+  function daNuvem() {
+    if (!AUTO || dentro) return false;
+    const rs = Store.list("gconta").sort((a, b) => a._criado < b._criado ? -1 : 1), as = rs.map(r => r.id + (r.selo || "")).join(); if (as === assinatura) return false; assinatura = as;
+    const antes = contas.map(c => c.email).join() + livres.join(), cs = [...new Map(rs.filter(r => !r.livre).map(r => [r.email, r])).values()];
+    contas = [...cs.map(r => { const c = contas.find(x => x.email === r.email) || { token: "", exp: 0 }; return { email: r.email, token: c.token, exp: c.exp, selo: r.selo, reg: r.id, ...(c.caiu && c.selo === r.selo ? { caiu: true } : {}) }; }),
+      ...contas.filter(c => !c.reg && !cs.some(r => r.email === c.email))];
+    const nuvem = rs.filter(r => r.livre).map(r => r.email);
+    if (!ler("vida-gcal-migrou", 0)) { /* 1ª vez: leva as "só ocupado" deste aparelho pra nuvem */
+      dentro = true; const faltam = livres.filter(x => !nuvem.includes(x)); nuvem.push(...faltam);
+      Promise.all(faltam.map(x => Store.put("gconta", { email: x, livre: true }))).then(() => grava("vida-gcal-migrou", 1)).catch(() => {}).finally(() => { dentro = false; assinatura = null; });
+    }
+    livres = [...new Set(nuvem)]; grava("vida-gcal-livre", livres); salvar();
+    if (contas.map(c => c.email).join() + livres.join() === antes) return false; mudaram(); return true;
+  }
+  let renovando = null;
+  async function garante() {
+    while (renovando) await renovando; /* a renovação que já saiu pode não incluir quem caiu agora */
+    const v = AUTO ? contas.filter(c => c.selo && !c.caiu && !valida(c)) : []; if (!v.length) return;
+    return renovando = servidor({ acao: "renovar", selos: v.map(c => c.selo) }).then(({ contas: rs }) => { rs.forEach((r, i) => {
+      const c = contas.find(x => x.selo === v[i].selo); if (!c) return;
+      if (r.token) { c.token = r.token; c.exp = Date.now() + r.dura * 1000; } else if (r.erro === "acesso") c.caiu = true;
+    }); salvar(); }).finally(() => { renovando = null; });
+  }
+
   async function conectar(email) {
+    if (AUTO) return irAoGoogle(email);
     const r = await pedirToken(email);
     if (r.scope != null && !r.scope.split(" ").includes(SCOPE)) throw new Error("Faltou marcar a permissão de ver a agenda na janela do Google. Tente de novo.");
     const lista = await api(r.access_token, "users/me/calendarList?minAccessRole=reader");
@@ -52,8 +111,9 @@
   }
   function desconectar(email) {
     const c = contas.find(x => x.email === email);
-    if (c && c.token && window.google?.accounts?.oauth2) try { google.accounts.oauth2.revoke(c.token); } catch (e) {}
+    if (c && c.token && !c.selo && window.google?.accounts?.oauth2) try { google.accounts.oauth2.revoke(c.token); } catch (e) {}
     contas = contas.filter(x => x.email !== email); salvar(); mudaram();
+    if (c && c.selo) { servidor({ acao: "sair", selos: [c.selo] }).catch(() => {}); return Store.del(c.reg); }
   }
 
   /* 26/12: busca um período de uma vez (o Cronograma mostra semana, mês e ano) e separa por dia. A tela Hoje usa a mesma busca, com um dia só. */
@@ -77,7 +137,7 @@
     const de = encodeURIComponent(zero(d0).toISOString()), ate = encodeURIComponent(zero(V.addDays(d1, 1)).toISOString());
     await Promise.all((await agendasDe(c)).map(async cal => {
       let pag = "";
-      do {
+      try { do {
         const r = await api(c.token, `calendars/${encodeURIComponent(cal.id)}/events?singleEvents=true&orderBy=startTime&maxResults=2500&timeMin=${de}&timeMax=${ate}&fields=${encodeURIComponent(CAMPOS)}${pag ? "&pageToken=" + encodeURIComponent(pag) : ""}`);
         for (const e of r.items || []) {
           if (e.status === "cancelled" || !e.start || !e.end) continue;
@@ -87,7 +147,7 @@
           else pedacos(new Date(e.start.dateTime), new Date(e.end.dateTime), d0, d1, (x, m0, m1) => poe(x, { ...base, dia: false, m0, m1 }));
         }
         pag = r.nextPageToken || "";
-      } while (pag);
+      } while (pag); } catch (e) { /* agenda assinada que sumiu ou fechou não derruba a conta inteira */ if (cal.primary || (e.status !== 403 && e.status !== 404)) throw e; console.warn("agenda sem acesso:", cal.id); }
     }));
   }
   const livreOcupado = (tok, ids, de, ate) => fetch("https://www.googleapis.com/calendar/v3/freeBusy", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
@@ -132,20 +192,30 @@
 
   /** busca de d0 a d1 em todas as contas; devolve true se mudou algo. Conta sem acesso (o do Google dura 1 hora) fica com o que já tinha */
   function carregarFaixa(d0, d1) {
-    const chave = d0 + "|" + d1; if (buscando[chave]) return buscando[chave];
-    const v0 = versao;
-    return buscando[chave] = (async () => {
+    const chave = d0 + "|" + d1, ja = Object.keys(buscando).find(k => { const [a, b] = k.split("|"); return a <= d0 && b >= d1 && buscando[k].v === versao; }); if (ja) return buscando[ja];
+    const v0 = versao, p = (async () => {
+      let semRenovar = ""; try { await garante(); } catch (e) { semRenovar = e.servidor ? "servidor" : "rede"; }
       const dias = []; for (let d = d0; d <= d1; d = V.addDays(d, 1)) dias.push(d);
       const novo = Object.fromEntries(dias.map(d => [d, []])), sem = new Set();
-      await Promise.all([...contas.map(async c => {
-        if (!valida(c)) return sem.add(c.email);
-        const meus = []; try { await eventosDaConta(c, d0, d1, (d, e) => meus.push([d, e])); for (const [d, e] of meus) novo[d].push(e); }
-        catch (e) { if (e.exp) c.token = ""; sem.add(c.email); }
-      }), (async () => {
+      const chaves = () => contas.map(c => c.token).join(), chaves0 = chaves();
+      const pContas = Promise.all(contas.map(async c => {
+        if (!valida(c)) { mapa.set(c.email, c.selo && !c.caiu ? semRenovar || "google" : "acesso"); return sem.add(c.email); }
+        const pega = async () => { const meus = []; await eventosDaConta(c, d0, d1, (d, e) => meus.push([d, e])); return meus; };
+        try {
+          /* o Google derrubou o acesso antes da hora: renova e tenta mais uma vez */
+          const meus = await pega().catch(async e => { if (!e.exp || !c.selo) throw e; c.token = ""; await garante(); if (!valida(c)) throw e; return pega(); });
+          for (const [d, e] of meus) novo[d].push(e); mapa.delete(c.email);
+        } catch (e) { if (e.exp) c.token = ""; mapa.set(c.email, e.exp && !c.selo ? "acesso" : e instanceof TypeError ? "rede" : "google"); sem.add(c.email); }
+      }));
+      await Promise.all([pContas, (async () => {
         if (!livres.length) return;
-        const meus = [], ruins = await ocupados(d0, d1, (d, e) => meus.push([d, e])); ruins.forEach(id => sem.add(id));
+        const le = async () => { const meus = []; return [meus, await ocupados(d0, d1, (d, e) => meus.push([d, e]))]; };
+        let [meus, ruins] = await le();
+        if (ruins.size) { await pContas; if (chaves() !== chaves0) [meus, ruins] = await le(); } /* o acesso foi renovado no meio: lê de novo com o novo */
+        ruins.forEach(id => sem.add(id));
         for (const [d, e] of meus) if (!ruins.has(e.conta)) novo[d].push(e);
       })()]);
+      const caiuConta = contas.some(c => sem.has(c.email)); for (const id of livres) sem.has(id) && !caiuConta ? mapa.set(id, "livre") : mapa.delete(id);
       salvar();
       let mudou = false;
       for (const d of dias) {
@@ -154,23 +224,57 @@
         cache[d] = { t: v0 === versao ? Date.now() : 0, ev };
       }
       guarda(); return mudou;
-    })().finally(() => setTimeout(() => delete buscando[chave], 0));
+    })();
+    p.v = v0; buscando[chave] = p; p.finally(() => setTimeout(() => { if (buscando[chave] === p) delete buscando[chave]; }, 0)).catch(() => {}); return p;
   }
   const carregar = d => carregarFaixa(d, d);
 
+  /* ---------- atualizar ao abrir e contar o que deu errado ---------- */
+  const mapa = new Map(); /* quem → acesso | rede | google | servidor | livre */
+  const precisaEntrar = c => !valida(c) && (!c.selo || c.caiu);
+  const falhas = () => [...contas.flatMap(c => precisaEntrar(c) ? [{ quem: c.email, motivo: "acesso" }] : mapa.has(c.email) ? [{ quem: c.email, motivo: mapa.get(c.email) }] : []),
+    ...livres.filter(x => mapa.has(x)).map(x => ({ quem: x, motivo: mapa.get(x) }))];
+  /** a falha em português: título, motivo e o nome do botão que resolve; null se está tudo certo */
+  function problema() {
+    const fs = falhas(); if (!fs.length) return null;
+    const m = ["acesso", "rede", "servidor", "google", "livre"].find(x => fs.some(f => f.motivo === x)), quem = fs.filter(f => f.motivo === m).map(f => f.quem).join(" e "), ok = ler("vida-gcal-ok", 0), q = new Date(ok), h = q.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
+    return { sig: fs.map(f => f.quem + f.motivo).join(), entrar: m === "acesso", tit: "Não foi possível atualizar o cronograma", botao: m === "acesso" ? "Entrar" : "Tentar de novo",
+      det: { acesso: `O Google pediu pra entrar de novo em ${quem}.`, rede: "Sem conexão com a internet.", servidor: "A renovação do acesso não respondeu.", google: `O Google não respondeu para ${quem}.`, livre: `A agenda ${quem} não deixou ver os horários.` }[m] + (ok ? ` Última atualização: ${diaDe(q) === V.today() ? "hoje" : V.fdate(diaDe(q))}, ${h}.` : "") };
+  }
+  /** Busca de ontem até daqui a 30 dias. Roda ao abrir o Vida, ao voltar pra ele e de 5 em 5 minutos */
+  async function atualiza() {
+    daNuvem(); if (!contas.length && !livres.length) return false;
+    const m = await carregarFaixa(V.addDays(V.today(), -1), V.addDays(V.today(), 30)); if (!falhas().length) grava("vida-gcal-ok", Date.now()); return m;
+  }
+  function vigia(aviso) {
+    let ult = 0, vez = 0;
+    const roda = async abrindo => { ult = Date.now(); const n = ++vez; let m = false; try { m = await atualiza(); } catch (e) { console.error(e); } if (n === vez) aviso(m, abrindo); };
+    Store.subscribe(() => { if (daNuvem()) roda(false); });
+    document.addEventListener("visibilitychange", () => { if (!document.hidden && Date.now() - ult > 60e3) roda(true); });
+    addEventListener("online", () => roda(false));
+    setInterval(() => { if (!document.hidden && Date.now() - ult > 5 * 60e3 - 1e3) roda(false); }, 30e3);
+    V.gcal.tentar = () => roda(true); return roda(true);
+  }
+
+  /* cor de cada agenda (pedido dele, 26/12): pessoal branco, empresa conectada laranja, empresa que só mostra ocupado azul. Uma segunda empresa conectada também fica azul */
+  const pessoal = e => /@(gmail|googlemail|hotmail|outlook|live|msn|yahoo|ymail|icloud|me|proton|protonmail|uol|bol|terra)\./i.test(e), dom = e => e.split("@")[1];
+  const cor = e => { if (livres.includes(e)) return "azul"; if (pessoal(e)) return "branco"; const p = contas.find(c => !pessoal(c.email)); return !p || dom(p.email) === dom(e) ? "laranja" : "azul"; };
+
   V.gcal = {
-    contas: () => contas.map(c => ({ email: c.email, ok: valida(c) })),
+    cor,
+    auto: AUTO, falhas, problema, vigia, terminaIda, voltou: () => !!volta,
+    contas: () => contas.map(c => ({ email: c.email, ok: !precisaEntrar(c), sozinha: !!c.selo })),
     ligado: () => contas.length > 0,
-    precisaRenovar: () => contas.some(c => !valida(c)),
+    precisaRenovar: () => contas.some(precisaEntrar),
     eventos: d => cache[d]?.ev || [],
     velho: (d, m = 5) => !cache[d] || Date.now() - cache[d].t > m * 60e3,
     livres: () => livres.slice(),
-    addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); mudaram(); },
-    rmLivre: id => { livres = livres.filter(x => x !== id); grava("vida-gcal-livre", livres); mudaram(); },
-    carregar, carregarFaixa, conectar, desconectar, confereLivre, prepara: () => gis().catch(() => {}),
+    addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); mudaram(); if (AUTO && !doReg(id, true)) return Store.put("gconta", { email: id, livre: true }); },
+    rmLivre: id => { const r = AUTO && doReg(id, true); livres = livres.filter(x => x !== id); grava("vida-gcal-livre", livres); mudaram(); if (r) return Store.del(r.id); },
+    carregar, carregarFaixa, conectar, desconectar, confereLivre, prepara: () => AUTO ? null : gis().catch(() => {}),
     /* uma conta de cada vez. O navegador costuma barrar a segunda janela do mesmo toque: aí fica com o que deu certo e devolve quem falta */
     renovar: async () => {
-      let feitas = 0; const falta = () => contas.filter(c => !valida(c)).map(c => c.email);
+      let feitas = 0; const falta = () => contas.filter(precisaEntrar).map(c => c.email);
       for (const em of falta()) try { await conectar(em); feitas++; } catch (e) { if (!feitas) throw e; break; }
       return falta();
     }

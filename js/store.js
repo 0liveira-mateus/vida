@@ -98,6 +98,8 @@ window.Store = (() => {
       if (!data.session) throw new Error("Conta criada. Confirme o e-mail que o Supabase enviou e entre de novo.");
       session = data.session; await startCloud();
     },
+    /** crachá de quem está logado, pra chamar as funções do Supabase (renova sozinho quando vence) */
+    async jwt() { const { data } = await sb.auth.getSession(); return data.session?.access_token || ""; },
     async signOut() { await sb.auth.signOut(); location.reload(); },
     subscribe(f) { subs.add(f); return () => subs.delete(f); },
     /** busca de novo na nuvem (quando a conexão ao vivo pode ter perdido algo) */

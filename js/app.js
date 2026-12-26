@@ -66,7 +66,10 @@
     Store.subscribe(avisoIphone);
     Store.subscribe(tirados); tirados();
     Store.subscribe(publicados); publicados(); setInterval(publicados, 60e3);
+    /* agendas do Google: atualiza toda vez que ele abre o Vida (pedido de 26/12). Começa antes do desenho, pra tela não pedir a mesma coisa de novo */
+    if (V.gcal) { V.gcal.vigia(avisoAgenda); addEventListener("hashchange", () => { if (V.route() === "entregas") tiraAvisoAgenda(); }); }
     V.refresh();
+    if (V.gcal?.voltou()) V.contasAgenda();
     avisoIphone();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
   }
@@ -105,6 +108,32 @@
     try { localStorage.setItem(K, ult); } catch (e) {}
     novos.slice(0, 3).reverse().forEach((l, i, arr) => avisoTopo(frasePix(l), i === arr.length - 1 && novos.length > 3 ? `+${novos.length - 3} outros` : ""));
   }
+
+  /** Cronograma não atualizou: cartão vermelho no topo, fica até resolver ou fechar. No próprio Cronograma quem avisa é a caixa em cima da grade. */
+  let agSig = "";
+  const tiraAvisoAgenda = () => { const el = document.getElementById("avAg"); if (el) { el.classList.remove("on"); el.classList.add("sai"); el.id = ""; setTimeout(() => el.remove(), 320); } };
+  function avisoAgenda(mudou, abrindo) {
+    const p = V.gcal.problema(), r = V.route(), sig = p ? p.sig : "", caixa = document.querySelector(".g-av")?.dataset.sig || "";
+    if ((r === "hoje" || r === "entregas") && (mudou || (r === "entregas" && sig !== caixa))) pintaQuieto();
+    if (!p || r === "entregas") { agSig = sig; return tiraAvisoAgenda(); }
+    if (sig === agSig && !abrindo) return; agSig = sig;
+    if (p.entrar) V.gcal.prepara();
+    document.getElementById("avAg")?.remove();
+    let box = document.getElementById("avisos"); if (!box) { box = document.createElement("div"); box.id = "avisos"; box.setAttribute("role", "status"); box.setAttribute("aria-live", "polite"); document.body.append(box); }
+    const el = document.createElement("div"); el.id = "avAg"; el.className = "aviso out ag"; el.setAttribute("role", "alert");
+    el.innerHTML = `<span class="av-ic" aria-hidden="true">!</span><span class="av-tx"><span class="av-t">${esc(p.tit)}</span><span class="av-d">${esc(p.det)}</span></span><button type="button" class="av-x2" aria-label="Fechar aviso">${icon("x")}</button><button type="button" class="av-b">${esc(p.botao)}</button>`;
+    el.querySelector(".av-x2").onclick = tiraAvisoAgenda; el.querySelector(".av-b").onclick = e => V.resolveAgenda(e.currentTarget);
+    box.prepend(el); requestAnimationFrame(() => requestAnimationFrame(() => el.classList.add("on")));
+  }
+  /* não redesenha por cima de um bloco sendo criado ou arrastado */
+  const pintaQuieto = () => document.querySelector(".rg-f") ? setTimeout(pintaQuieto, 800) : V.refresh();
+  /** botão do aviso: entra de novo no Google ou só tenta outra vez */
+  V.resolveAgenda = async b => {
+    const p = V.gcal.problema(), txt = b.textContent; b.disabled = true; b.textContent = p?.entrar ? "Esperando o Google…" : "Tentando…";
+    try { if (p?.entrar) await V.gcal.renovar(); await V.gcal.tentar(); V.refresh(); if (!V.gcal.problema()) V.toast("Agendas atualizadas."); }
+    catch (e) { V.toast(e.message); }
+    if (b.isConnected) { b.disabled = false; b.textContent = V.gcal.problema()?.botao || txt; }
+  };
 
   /** Vídeo que o Mateus mandou tirar do quadro pelo chat (26/12): o PC manda a lista "fora" e aqui ele sai de vez da tela (fora), uma vez só. O registro e o arquivo continuam guardados. */
   const tirando = new Set();

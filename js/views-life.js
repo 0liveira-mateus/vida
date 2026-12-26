@@ -472,10 +472,10 @@
     const agenda = TODOS.length ? `<div class="ag-sc" id="agSc" tabindex="0" aria-label="Agenda do dia"><div class="ag" style="height:${(H1 - H0) * PX}px">
         ${Array.from({ length: H1 - H0 }, (_, i) => `<div class="ag-r" style="top:${i * PX}px"><span class="mono">${String(H0 + i).padStart(2, "0")}:00</span></div>`).join("")}
         <div class="ag-ev">${gHora.map(e => { const hpx = (e.m1 - e.m0) / 60 * PX;
-          return `<a class="ev gc ${e.livre ? "livre" : ""} ${hpx < 36 ? "curto" : ""}" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : `role="note"`} aria-label="${esc(e.ini + " às " + e.fim + ": " + e.titulo + ", Google Agenda")}"
+          return `<a class="ev gc ag-${V.gcal.cor(e.conta)} ${e.livre ? "livre" : ""} ${hpx < 36 ? "curto" : ""}" ${e.link ? `href="${esc(e.link)}" target="_blank" rel="noopener"` : `role="note"`} aria-label="${esc(e.ini + " às " + e.fim + ": " + e.titulo + ", Google Agenda")}"
             style="top:${(e.m0 - H0 * 60) / 60 * PX + 1}px;height:${Math.max(22, hpx - 3)}px;left:calc(${e.c} * (100% / ${e.n}));width:calc(100% / ${e.n} - 4px)">
             <span class="ev-g mono" aria-hidden="true">G</span><b>${esc(e.titulo)}</b><small class="mono">${esc(e.ini)}–${esc(e.fim)} · ${esc(e.areaNome)}</small></a>`; }).join("")}${R.blocos.map(b => { const now = agoraB === b, hpx = (b.m1 - b.m0) / 60 * PX;
-          return `<button type="button" class="ev bl ${now ? "now" : ""} ${hpx < 44 ? "curto" : ""}" data-tb="${b.id}" data-occ="${b.occ}" aria-label="${esc(b.ini + " às " + b.fim + ": " + b.titulo)}"
+          return `<button type="button" class="ev bl ag-branco ${now ? "now" : ""} ${hpx < 44 ? "curto" : ""}" data-tb="${b.id}" data-occ="${b.occ}" aria-label="${esc(b.ini + " às " + b.fim + ": " + b.titulo)}"
             style="top:${(b.m0 - H0 * 60) / 60 * PX + 1}px;height:${Math.max(22, hpx - 3)}px;left:calc(${b.c} * (100% / ${b.n}));width:calc(100% / ${b.n} - 4px)">
             <b>${esc(b.titulo)}</b><small class="mono">${esc(b.ini)}–${esc(b.fim)}</small></button>`; }).join("")}</div>
         ${ehHoje && nowM >= H0 * 60 && nowM <= H1 * 60 ? `<i class="ag-now" style="top:${(nowM - H0 * 60) / 60 * PX}px"></i>` : ""}
@@ -543,8 +543,6 @@
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });
     root.querySelector("#gcAdd")?.addEventListener("click", () => V.gcal.conectar().then(em => { V.toast("Conectado: " + em); return V.gcal.carregar(dSel); }).then(() => V.refresh()).catch(e => V.toast(e.message)));
     root.querySelector("#gcRen")?.addEventListener("click", () => V.gcal.renovar().then(() => V.gcal.carregar(dSel)).then(() => V.refresh()).catch(e => V.toast(e.message)));
-    /* Google: busca de novo a cada 5 min enquanto o Hoje está aberto */
-    if (V.gcal && !V._gcTimer) V._gcTimer = setInterval(() => { if (location.hash.replace("#", "") === "hoje" && V.gcal.ligado() && !document.hidden) V.gcal.carregar(st.hojeD || V.today()).then(m => { if (m) V.refresh(); }).catch(() => {}); }, 5 * 60e3);
     root.querySelector("#verRot")?.addEventListener("click", () => { localStorage.setItem("vida-ver-rotina", verRot ? "0" : "1"); V.refresh(); });
     root.querySelector("#gcLiv")?.addEventListener("click", () => { const id = prompt("E-mail da agenda que compartilhou só livre/ocupado com você:"); if (!id) return; try { V.gcal.addLivre(id); V.gcal.carregar(dSel).then(() => V.refresh()); } catch (e) { V.toast(e.message); } });
     root.querySelectorAll("[data-gcl]").forEach(b => b.onclick = () => { V.gcal.rmLivre(b.dataset.gcl); V.refresh(); });

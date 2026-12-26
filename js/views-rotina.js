@@ -177,19 +177,19 @@
   const eventoHTML = t => {
     const { b } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.fimD < today() || (t.d === today() && t.m1 <= agoraM());
     return `<button type="button" class="rg-e ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" data-eb="${b.id}" data-occ="${t.dia}" ${t.resto || viraDia(b) ? "data-fixo" : ""} aria-label="${esc(`${b.titulo}, das ${mostra(b.ini)} às ${mostra(b.fim)}`)}"
-      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(b.titulo)}</b><small class="num">${mostra(b.ini)}${alto < 34 ? "" : ` – ${mostra(b.fim)}`}</small><i class="rg-alca" aria-hidden="true"></i></button>`;
+      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;--l:${Math.max(1, Math.floor((alto - 10) / 16.25))};left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(b.titulo)}</b><small class="num">${mostra(b.ini)}${alto < 34 ? "" : `<span> – ${mostra(b.fim)}</span>`}</small><i class="rg-alca" aria-hidden="true"></i></button>`;
   };
-  /* evento do Google: só leitura, com contorno em vez de cheio. Toque abre no Google Agenda; "Ocupado" não tem detalhe e deixa clicar por baixo */
+  /* evento do Google: só leitura, na cor da agenda. Toque abre no Google Agenda; "Ocupado" não tem detalhe e deixa clicar por baixo */
   const googleHTML = t => {
     const { g } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.d < today() || (t.d === today() && t.m1 <= agoraM()), link = g.link && V.safeUrl(g.link), h0 = hm(t.m0), h1 = hm(t.m1 % 1440), tag = link ? "a" : "span";
-    return `<${tag} class="rg-g ${g.livre ? "livre" : ""} ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" ${link ? `href="${esc(link)}" target="_blank" rel="noopener"` : `role="note"`} draggable="false" title="${esc(g.titulo)}" aria-label="${esc(`${g.titulo}, das ${h0} às ${h1}, Google Agenda`)}"
-      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(g.titulo)}</b><small class="num">${h0}${alto < 34 ? "" : ` – ${h1}`}</small></${tag}>`;
+    return `<${tag} class="rg-g ag-${V.gcal.cor(g.conta)} ${g.livre ? "livre" : ""} ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" ${link ? `href="${esc(link)}" target="_blank" rel="noopener"` : `role="note"`} draggable="false" title="${esc(g.titulo)}" aria-label="${esc(`${g.titulo}, das ${h0} às ${h1}, Google Agenda`)}"
+      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;--l:${Math.max(1, Math.floor((alto - 10) / 16.25))};left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(g.titulo)}</b><small class="num">${h0}${alto < 34 ? "" : `<span> – ${h1}</span>`}</small></${tag}>`;
   };
   const doGoogle = d => comG ? V.gcal.eventos(d) : [];
   let comG = false; /* a tela liga e desliga a cada desenho */
   const faixaHTML = (d, L, X) => {
     const es = doDia(d, L, X).filter(e => !e.h), cabe = es.length > 3 ? 2 : 3;
-    return `<div class="rg-t" data-td="${d}">${es.slice(0, cabe).map((e, k) => `<button type="button" class="rg-tc ${e.x ? "outro" : ""} ${d < today() ? "foi" : ""}" data-k="${k}">${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="rg-tc mais" data-lista>mais ${es.length - cabe}</button>` : ""}</div>`;
+    return `<div class="rg-t" data-td="${d}">${es.slice(0, cabe).map((e, k) => `<button type="button" class="rg-tc ${corDe(e)} ${d < today() ? "foi" : ""}" data-k="${k}">${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="rg-tc mais" data-lista>mais ${es.length - cabe}</button>` : ""}</div>`;
   };
   const gradeHTML = (dias, L, X) => {
     const t = today(), n = agoraM();
@@ -270,7 +270,8 @@
     ...X.filter(x => x.d === d).map(x => ({ x, t: x.t, h: "", m: -1, p: 0, abre: x.open })),
     ...doGoogle(d).map(g => ({ x: { k: "Google Agenda", g }, t: g.titulo, h: g.dia ? "" : hm(g.m0), m: g.dia ? -1 : g.m0, p: g.dia ? 0 : 2, abre: () => { const u = g.link && V.safeUrl(g.link); u ? window.open(u, "_blank", "noopener") : V.toast("Essa agenda só mostra que o horário está ocupado."); } }))
   ].sort((a, b) => a.p - b.p || a.m - b.m);
-  /** no ano: azul = marcado só nesse dia; ponto = se repete. O que é de quase todo dia não pinta o ano inteiro */
+  /** no ano: branco = marcado só nesse dia; ponto = se repete. O que é de quase todo dia não pinta o ano inteiro */
+  const corDe = e => !e.x ? "ag-branco" : e.x.g ? "ag-" + V.gcal.cor(e.x.g.conta) : "outro";
   const marca = e => e.x ? e.x.g && e.x.g.rep ? "" : "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
   const sugestao = () => {
     const v = vista(), d = st.calD || today(), t = today();
@@ -286,13 +287,13 @@
       <div class="cy-g" aria-hidden="true">${LETRA.map(l => `<i>${l}</i>`).join("")}${"<span></span>".repeat(dow(V.mYm(i) + "-01"))}${Array.from({ length: V.dim(i) }, (_, n) => {
         const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), ms = es.map(marca), tx = es.filter((_, j) => ms[j]).map(e => (e.h ? e.h + " " : "") + e.t).join("\n");
         return `<span class="cy-d ${x === t ? "hj" : x < t ? "foi" : ""} ${ms.includes("tem") ? "tem" : ""} ${ms.includes("ponto") ? "ponto" : ""}" data-d="${x}"${tx ? ` title="${esc(tx)}"` : ""}>${n + 1}</span>`; }).join("")}</div></section>`).join("")}</div>
-      <p class="mute cy-leg">Azul: marcado só nesse dia. Ponto: se repete${comG ? " ou é do Google" : ""}. O que é de quase todo dia aparece no Mês, na Semana e no Dia.</p>`;
+      <p class="mute cy-leg">Branco: marcado só nesse dia. Ponto: se repete${comG ? " ou é do Google" : ""}. O que é de quase todo dia aparece no Mês, na Semana e no Dia.</p>`;
   };
   const mesHTML = (d, L, X) => {
     const i = V.mIdx(d.slice(0, 7)), v = dow(V.mYm(i) + "-01"), t = today(), vazio = n => `<span class="cm-v"></span>`.repeat(n);
     return `<div class="cm"><div class="cm-s" aria-hidden="true">${DIAS.map(l => `<span>${l}</span>`).join("")}</div><div class="cm-g">${vazio(v)}${Array.from({ length: V.dim(i) }, (_, n) => {
-      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(e => marca(e) || (e.x ? "ponto" : "")).filter(Boolean).slice(0, 4);
-      return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.h ? "hora" : ""} ${e.x ? "outro" : ""}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
+      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(e => marca(e) || e.x ? corDe(e) : "").filter(Boolean).slice(0, 4);
+      return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.h ? "hora" : ""} ${corDe(e)}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
   };
 
   /** Google Agenda no Cronograma (26/12: "Mostra lá também"): busca só os dias na tela que estão velhos (5 min; no ano, 30) */
@@ -302,7 +303,7 @@
     const k = f[0] + f[f.length - 1]; if (st.calGk === k) return; st.calGk = k;
     /* espera se ele estiver criando ou arrastando um bloco */
     const pinta = () => { if (V.route() !== "entregas") return; document.querySelector(".rg-f") ? setTimeout(pinta, 800) : V.refresh(); };
-    V.gcal.carregarFaixa(f[0], f[f.length - 1]).then(m => { st.calGk = ""; if (m || V.gcal.precisaRenovar() !== !!document.getElementById("calRen")) pinta(); }, () => { st.calGk = ""; });
+    V.gcal.carregarFaixa(f[0], f[f.length - 1]).then(m => { st.calGk = ""; if (m || (V.gcal.problema()?.sig || "") !== (document.querySelector(".g-av")?.dataset.sig || "")) pinta(); }, () => { st.calGk = ""; });
   };
   /** Contas de agenda (26/12): ver as conectadas, adicionar, renovar o acesso e tirar, sem sair do Cronograma */
   const contasG = () => {
@@ -310,16 +311,16 @@
     const d = document.createElement("dialog"); d.id = "dlgCt"; d.className = "acoes ctg"; d.setAttribute("aria-labelledby", "ctT");
     let tira = "", empresa = false, ocupado = false, erro = "", ok = "";
     const fechar = () => { d.close(); d.remove(); };
-    const linha = (id, sub, venceu, livre) => tira === id ? `<li class="ct-r ct-tira"><span class="ct-n"><b>Tirar ${esc(id)}?</b><small>Os eventos dela somem do Vida. No Google nada muda.</small></span><span class="ct-b"><button type="button" class="sm ghost" data-nao>Cancelar</button><button type="button" class="sm" data-tirar="${esc(id)}" ${livre ? "data-livre" : ""}>Tirar</button></span></li>`
-      : `<li class="ct-r"><span class="ct-n"><b>${esc(id)}</b><small>${sub}</small></span><span class="ct-b">${venceu ? `<button type="button" class="sm" data-ren="${esc(id)}" ${ocupado ? "disabled" : ""}>Atualizar</button>` : ""}<button type="button" class="ico ghost" data-quer="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span></li>`;
+    const AUTO = V.gcal.auto, linha = (id, sub, botao, livre) => tira === id ? `<li class="ct-r ct-tira"><span class="ct-n"><b>Tirar ${esc(id)}?</b><small>Os eventos dela somem do Vida. No Google nada muda.</small></span><span class="ct-b"><button type="button" class="sm ghost" data-nao>Cancelar</button><button type="button" class="sm" data-tirar="${esc(id)}" ${livre ? "data-livre" : ""}>Tirar</button></span></li>`
+      : `<li class="ct-r"><i class="ct-c ag-${V.gcal.cor(id)}" aria-hidden="true"></i><span class="ct-n"><b>${esc(id)}</b><small>${sub}</small></span><span class="ct-b">${botao ? `<button type="button" class="sm" data-ren="${esc(id)}" ${ocupado ? "disabled" : ""}>${botao}</button>` : ""}<button type="button" class="ico ghost" data-quer="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span></li>`;
     const pinta = foco => {
       const cs = V.gcal.contas(), ls = V.gcal.livres();
       d.innerHTML = `<div class="dh"><strong id="ctT">Contas de agenda</strong><button type="button" class="ico ghost" aria-label="Fechar" data-x>${icon("x")}</button></div><div class="ct">
-        ${cs.length + ls.length ? `<ul class="ct-l">${cs.map(c => linha(c.email, c.ok ? "Conectada" : "O acesso venceu", !c.ok)).join("")}${ls.map(id => linha(id, "Só mostra os horários ocupados", false, true)).join("")}</ul>` : `<p class="mute">Nenhuma conta conectada neste aparelho.</p>`}
+        ${cs.length + ls.length ? `<ul class="ct-l">${cs.map(c => !c.ok ? linha(c.email, "O acesso venceu", "Entrar") : AUTO && !c.sozinha ? linha(c.email, "Conectada só por 1 hora", "Deixar fixa") : linha(c.email, c.sozinha ? "Conectada, atualiza sozinha" : "Conectada")).join("")}${ls.map(id => linha(id, "Só mostra os horários ocupados", "", true)).join("")}</ul>` : `<p class="mute">Nenhuma conta conectada neste aparelho.</p>`}
         ${erro ? `<p class="evd-er" role="alert">${esc(erro)}</p>` : ""}${ok ? `<p class="ct-ok" role="status">${esc(ok)}</p>` : ""}
         <button type="button" class="pri" data-add ${ocupado ? "disabled" : ""}>${ocupado === "google" ? "Esperando o Google…" : `${icon("plus")}Adicionar conta do Google`}</button>
         ${!cs.length ? "" : empresa ? `<form class="ct-e" novalidate><label for="ctE">E-mail da agenda da empresa</label><div><input id="ctE" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nome@empresa.com"><button type="submit" ${ocupado ? "disabled" : ""}>${ocupado === "empresa" ? "Conferindo…" : "Adicionar"}</button></div><small class="mute">Essa agenda precisa estar compartilhada com uma das contas acima. Aparece só como "Ocupado".</small></form>` : `<button type="button" class="ghost" data-emp>A empresa bloqueia o acesso?</button>`}
-        <p class="mute ct-p">As contas ficam salvas só neste aparelho. No celular e no computador, conecte em cada um.</p></div>`;
+        <p class="mute ct-p">${AUTO ? "O que você conectar aqui vale no celular e no computador." : "As contas ficam salvas só neste aparelho. No celular e no computador, conecte em cada um."}</p></div>`;
       if (foco) d.querySelector(foco)?.focus({ preventScroll: true });
     };
     const roda = async (tipo, f, bom) => { const txt = d.querySelector("#ctE")?.value; ocupado = tipo; erro = ok = ""; pinta(); if (txt && d.querySelector("#ctE")) d.querySelector("#ctE").value = txt;
@@ -332,24 +333,27 @@
       if (x.ren) return roda("google", () => V.gcal.conectar(x.ren), em => `${em} atualizada.`);
       if (x.quer) { tira = x.quer; erro = ok = ""; return pinta("[data-nao]"); }
       if ("nao" in x) { tira = ""; return pinta("[data-x]"); }
-      if (x.tirar) { "livre" in x ? V.gcal.rmLivre(x.tirar) : V.gcal.desconectar(x.tirar); tira = ""; ok = `${x.tirar} saiu do Vida.`; V.refresh(); return pinta("[data-x]"); }
+      if (x.tirar) { Promise.resolve("livre" in x ? V.gcal.rmLivre(x.tirar) : V.gcal.desconectar(x.tirar)).catch(er => { erro = "Não deu pra tirar: " + er.message; ok = ""; pinta(); }); tira = ""; ok = `${x.tirar} saiu do Vida.`; V.refresh(); return pinta("[data-x]"); }
       if ("emp" in x) { empresa = true; erro = ok = ""; return pinta("#ctE"); }
     });
     d.addEventListener("submit", e => { e.preventDefault(); const id = d.querySelector("#ctE").value.trim().toLowerCase();
       roda("empresa", async () => {
         if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("Digite o e-mail inteiro, como nome@empresa.com.");
         const deu = await V.gcal.confereLivre(id);
-        if (deu === null) throw new Error("O acesso das contas venceu. Toque em Atualizar em uma delas e tente de novo.");
+        if (deu === null) throw new Error("O acesso das contas venceu. Toque em Entrar em uma delas e tente de novo.");
         if (!deu) throw new Error("O Google não deixou ver essa agenda. Na conta da empresa, compartilhe a agenda com uma das contas conectadas aqui.");
-        V.gcal.addLivre(id); return id;
+        await V.gcal.addLivre(id); return id;
       }, em => `${em} adicionada.`); });
     d.addEventListener("cancel", e => { e.preventDefault(); tira ? (tira = "", pinta("[data-x]")) : fechar(); });
     pinta(); document.body.append(d); d.showModal();
+    /* acabou de voltar da tela do Google: termina de conectar com a janela aberta */
+    if (V.gcal.voltou()) roda("google", V.gcal.terminaIda, em => `${em} conectada. Daqui pra frente atualiza sozinha.`).then(() => V.gcal.tentar?.());
   };
-  /* acesso vencido (dura 1 hora): diz de quem é, senão a semana vazia parece agenda sem nada */
+  V.contasAgenda = contasG;
+  /* deu errado: caixa vermelha dizendo o motivo, senão a semana vazia parece agenda sem nada (pedido dele, 26/12) */
   const avisoG = () => {
-    const v = comG ? V.gcal.contas().filter(c => !c.ok).map(c => c.email) : []; if (!v.length) return ""; V.gcal.prepara();
-    return `<div class="g-av" role="status"><span><b>${v.length > 1 ? "Suas agendas do Google estão" : "Uma agenda do Google está"} sem acesso.</b><small>${esc(v.join(", "))}</small></span><button type="button" class="pri" id="calRen">Atualizar</button></div>`;
+    const p = comG && V.gcal.problema(); if (!p) return ""; if (p.entrar) V.gcal.prepara();
+    return `<div class="g-av" role="alert" data-sig="${esc(p.sig)}"><span><b>${esc(p.tit)}</b><small>${esc(p.det)}</small></span><button type="button" id="calRen">${esc(p.botao)}</button></div>`;
   };
   V.views.entregas = root => {
     const t = today(), v = vista();
@@ -399,8 +403,7 @@
     root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => vai(b.dataset.rv));
     root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ed), sugestao()[1]));
     root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = b.dataset.mais === "Google" ? m.Google === false : !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
-    if (Q("#calRen")) Q("#calRen").onclick = e => { const b = e.currentTarget; b.disabled = true; b.textContent = "Esperando o Google…";
-      V.gcal.renovar().then(falta => { V.refresh(); V.toast(falta.length ? `Falta ${falta.join(", ")}. Toque em Atualizar de novo.` : "Agendas atualizadas."); }, er => { V.refresh(); V.toast(er.message); }); };
+    if (Q("#calRen")) Q("#calRen").onclick = e => V.resolveAgenda(e.currentTarget);
     ["#calCon", "#rContas"].forEach(s => { if (Q(s)) Q(s).onclick = contasG; });
     if (grade) ligaHabitos(root, v === "dia" ? d : t);
   };
