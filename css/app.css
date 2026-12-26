@@ -1131,6 +1131,13 @@ dialog.vgm{width:min(680px,calc(100% - 24px))}dialog.cvm{width:min(860px,calc(10
 .rg-g.foi{border-color:#f4f2ee26;color:var(--mute)}
 .rg-g.livre{border-style:dashed;pointer-events:none}.rg-g.livre b{font-weight:400;color:var(--mute)}
 .rg-g:focus-visible{outline:2px solid var(--ink);outline-offset:-2px}
+/* contas de agenda */
+dialog.ctg{width:min(480px,calc(100% - 24px))}@media(max-width:600px){dialog.ctg{width:100%}}.ctg .dh strong{font-family:var(--f)}.ct{display:grid;gap:12px;padding:8px 20px 12px}.ct>p{margin:0}
+.ct-l{list-style:none;margin:0;padding:0}.ct-r{display:flex;gap:8px 12px;align-items:center;justify-content:space-between;min-height:64px;padding:8px 0;border-bottom:1px solid #ffffff14}
+.ct-n{min-width:0;flex:1 1 0}.ct-n b{display:block;font-weight:500;font-size:16px;overflow-wrap:anywhere}.ct-n small{display:block;font-size:13px;color:var(--mute);margin-top:2px}
+.ct-b{display:flex;gap:4px;align-items:center;flex:none}.ct-b button{min-height:44px}.ct-tira{flex-wrap:wrap}.ct-tira .ct-n{flex:1 1 100%}.ct-tira .ct-b{margin-left:auto}
+.ct-e label{display:block;font-size:14px;margin-bottom:6px}.ct-e>div{display:flex;gap:8px}.ct-e input{flex:1 1 0;min-width:0}.ct-e small{display:block;margin-top:8px;font-size:13px}
+.ct-ok{font-size:14px}.ct-p{font-size:13px}.ct [data-emp]{color:var(--mute)}
 .g-av{display:flex;flex-wrap:wrap;gap:4px 12px;align-items:center;margin:0 0 12px;color:var(--mute);font-size:14px}.g-av button{min-height:44px}
 @media(hover:hover) and (pointer:fine){.rg-g:hover{background:#17191f;z-index:2}}
 .rg-f{left:0;width:calc(100% - 3px);z-index:3;background:var(--acc);box-shadow:0 10px 30px -8px #000;pointer-events:none}
@@ -1213,6 +1220,7 @@ dialog.evd{width:min(560px,calc(100% - 24px))}
  .rot-nav>.chips{order:3;margin-left:0;flex:1 1 100%}.rot-nav>.chips button{flex:1 1 0;min-height:44px}.rot-d{font-size:16px}
  .rg-e.curto small,.rg-g.curto small{display:none}.rg-e{padding:3px 6px}.rg-g{padding:2px 5px}
  .rg{--ax:48px;height:calc(100dvh - 350px);min-height:320px}
+ .rot-ct{width:44px;padding:0}.rot-ct span{display:none}
  .head.rot-head{display:flex;flex-wrap:nowrap;align-items:flex-start;justify-content:space-between;gap:12px}.rot-head .tools{flex:none;width:auto;margin:0}
 }
 @media(prefers-reduced-motion:reduce){.rg-e,.cy-m,.cm-d,.evd-dias span{transition:none}}

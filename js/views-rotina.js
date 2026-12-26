@@ -304,6 +304,48 @@
     const pinta = () => { if (V.route() !== "entregas") return; document.querySelector(".rg-f") ? setTimeout(pinta, 800) : V.refresh(); };
     V.gcal.carregarFaixa(f[0], f[f.length - 1]).then(m => { st.calGk = ""; if (m || V.gcal.precisaRenovar() !== !!document.getElementById("calRen")) pinta(); }, () => { st.calGk = ""; });
   };
+  /** Contas de agenda (26/12): ver as conectadas, adicionar, renovar o acesso e tirar, sem sair do Cronograma */
+  const contasG = () => {
+    document.getElementById("dlgCt")?.remove(); V.gcal.prepara();
+    const d = document.createElement("dialog"); d.id = "dlgCt"; d.className = "acoes ctg"; d.setAttribute("aria-labelledby", "ctT");
+    let tira = "", empresa = false, ocupado = false, erro = "", ok = "";
+    const fechar = () => { d.close(); d.remove(); };
+    const linha = (id, sub, venceu, livre) => tira === id ? `<li class="ct-r ct-tira"><span class="ct-n"><b>Tirar ${esc(id)}?</b><small>Os eventos dela somem do Vida. No Google nada muda.</small></span><span class="ct-b"><button type="button" class="sm ghost" data-nao>Cancelar</button><button type="button" class="sm" data-tirar="${esc(id)}" ${livre ? "data-livre" : ""}>Tirar</button></span></li>`
+      : `<li class="ct-r"><span class="ct-n"><b>${esc(id)}</b><small>${sub}</small></span><span class="ct-b">${venceu ? `<button type="button" class="sm" data-ren="${esc(id)}" ${ocupado ? "disabled" : ""}>Atualizar</button>` : ""}<button type="button" class="ico ghost" data-quer="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span></li>`;
+    const pinta = foco => {
+      const cs = V.gcal.contas(), ls = V.gcal.livres();
+      d.innerHTML = `<div class="dh"><strong id="ctT">Contas de agenda</strong><button type="button" class="ico ghost" aria-label="Fechar" data-x>${icon("x")}</button></div><div class="ct">
+        ${cs.length + ls.length ? `<ul class="ct-l">${cs.map(c => linha(c.email, c.ok ? "Conectada" : "O acesso venceu", !c.ok)).join("")}${ls.map(id => linha(id, "Só mostra os horários ocupados", false, true)).join("")}</ul>` : `<p class="mute">Nenhuma conta conectada neste aparelho.</p>`}
+        ${erro ? `<p class="evd-er" role="alert">${esc(erro)}</p>` : ""}${ok ? `<p class="ct-ok" role="status">${esc(ok)}</p>` : ""}
+        <button type="button" class="pri" data-add ${ocupado ? "disabled" : ""}>${ocupado === "google" ? "Esperando o Google…" : `${icon("plus")}Adicionar conta do Google`}</button>
+        ${!cs.length ? "" : empresa ? `<form class="ct-e" novalidate><label for="ctE">E-mail da agenda da empresa</label><div><input id="ctE" type="email" inputmode="email" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="nome@empresa.com"><button type="submit" ${ocupado ? "disabled" : ""}>${ocupado === "empresa" ? "Conferindo…" : "Adicionar"}</button></div><small class="mute">Essa agenda precisa estar compartilhada com uma das contas acima. Aparece só como "Ocupado".</small></form>` : `<button type="button" class="ghost" data-emp>A empresa bloqueia o acesso?</button>`}
+        <p class="mute ct-p">As contas ficam salvas só neste aparelho. No celular e no computador, conecte em cada um.</p></div>`;
+      if (foco) d.querySelector(foco)?.focus({ preventScroll: true });
+    };
+    const roda = async (tipo, f, bom) => { const txt = d.querySelector("#ctE")?.value; ocupado = tipo; erro = ok = ""; pinta(); if (txt && d.querySelector("#ctE")) d.querySelector("#ctE").value = txt;
+      try { const r = await f(); ok = bom(r); if (tipo === "empresa") empresa = false; } catch (e) { erro = e.message; }
+      ocupado = false; V.refresh(); if (!d.isConnected) return erro && V.toast(erro); pinta(erro ? (tipo === "empresa" ? "#ctE" : "[data-add]") : "[data-x]"); if (erro && txt && d.querySelector("#ctE")) d.querySelector("#ctE").value = txt; };
+    d.addEventListener("click", e => {
+      if (e.target === d) return fechar(); const b = e.target.closest("button"); if (!b) return; const x = b.dataset;
+      if ("x" in x) return fechar();
+      if ("add" in x) return roda("google", () => V.gcal.conectar(), em => `${em} conectada.`);
+      if (x.ren) return roda("google", () => V.gcal.conectar(x.ren), em => `${em} atualizada.`);
+      if (x.quer) { tira = x.quer; erro = ok = ""; return pinta("[data-nao]"); }
+      if ("nao" in x) { tira = ""; return pinta("[data-x]"); }
+      if (x.tirar) { "livre" in x ? V.gcal.rmLivre(x.tirar) : V.gcal.desconectar(x.tirar); tira = ""; ok = `${x.tirar} saiu do Vida.`; V.refresh(); return pinta("[data-x]"); }
+      if ("emp" in x) { empresa = true; erro = ok = ""; return pinta("#ctE"); }
+    });
+    d.addEventListener("submit", e => { e.preventDefault(); const id = d.querySelector("#ctE").value.trim().toLowerCase();
+      roda("empresa", async () => {
+        if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("Digite o e-mail inteiro, como nome@empresa.com.");
+        const deu = await V.gcal.confereLivre(id);
+        if (deu === null) throw new Error("O acesso das contas venceu. Toque em Atualizar em uma delas e tente de novo.");
+        if (!deu) throw new Error("O Google não deixou ver essa agenda. Na conta da empresa, compartilhe a agenda com uma das contas conectadas aqui.");
+        V.gcal.addLivre(id); return id;
+      }, em => `${em} adicionada.`); });
+    d.addEventListener("cancel", e => { e.preventDefault(); tira ? (tira = "", pinta("[data-x]")) : fechar(); });
+    pinta(); document.body.append(d); d.showModal();
+  };
   V.views.entregas = root => {
     const t = today(), v = vista();
     /* quem está em "hoje" acompanha a virada do dia, mesmo com o app aberto a noite toda */
@@ -316,7 +358,7 @@
     const per = v === "dia" ? V.dataLonga(d) : v === "mes" ? V.mName(mi) : v === "ano" ? `${mc(ai)} – ${mc(ai + 11)}` : `${parse(seg).getDate()}${MES(seg) !== MES(dias[6]) ? " " + MES(seg) : ""} – ${p6.getDate()} ${MES(dias[6])} ${p6.getFullYear()}`;
     const [antes, depois] = { dia: ["Dia anterior", "Próximo dia"], semana: ["Semana anterior", "Próxima semana"], mes: ["Mês anterior", "Próximo mês"], ano: ["12 meses antes", "Próximos 12 meses"] }[v];
     const semDia = L.filter(b => !b.data && !(b.dias || []).length);
-    root.innerHTML = `<div class="head rot-head"><div><h1>Cronograma</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools"><button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
+    root.innerHTML = `<div class="head rot-head"><div><h1>Cronograma</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools">${V.gcal ? `<button type="button" class="rot-ct" id="rContas" aria-label="Contas de agenda" title="Contas de agenda">${icon("users")}<span>Contas</span></button>` : ""}<button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
       <div class="tools rot-nav"><button type="button" class="sm" id="rHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="rPrev" aria-label="${antes}">${icon("left")}</button><button type="button" class="ico sm ghost" id="rNext" aria-label="${depois}">${icon("right")}</button></span>
         <strong class="rot-d">${esc(per)}</strong><div class="chips" role="group" aria-label="Ver">${VISTAS.map(([k, l]) => `<button type="button" data-rv="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div></div>
       ${comG && V.gcal.precisaRenovar() ? `<p class="g-av"><span>O Google parou de atualizar.</span><button type="button" class="sm" id="calRen">Atualizar</button></p>` : ""}
@@ -354,7 +396,7 @@
     root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = b.dataset.mais === "Google" ? m.Google === false : !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
     const google = f => f().then(() => V.refresh()).catch(e => V.toast(e.message));
     if (Q("#calRen")) Q("#calRen").onclick = () => google(V.gcal.renovar);
-    if (Q("#calCon")) Q("#calCon").onclick = () => google(() => V.gcal.conectar());
+    ["#calCon", "#rContas"].forEach(s => { if (Q(s)) Q(s).onclick = contasG; });
     if (grade) ligaHabitos(root, v === "dia" ? d : t);
   };
 

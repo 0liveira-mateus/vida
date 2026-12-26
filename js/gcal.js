@@ -11,9 +11,10 @@
   let cache = ler(CACHE, {});           /* { "2026-12-19": { t: carimbo, ev: [...] } } */
   const buscando = {};
 
-  const gis = () => window.google?.accounts?.oauth2 ? Promise.resolve() : new Promise((ok, erro) => {
+  let gisP = null;
+  const gis = () => window.google?.accounts?.oauth2 ? Promise.resolve() : gisP ||= new Promise((ok, erro) => {
     const s = document.createElement("script"); s.src = "https://accounts.google.com/gsi/client"; s.async = true;
-    s.onload = ok; s.onerror = () => erro(new Error("Não deu pra carregar o login do Google.")); document.head.appendChild(s);
+    s.onload = ok; s.onerror = () => { gisP = null; s.remove(); erro(new Error("Não deu pra carregar o login do Google.")); }; document.head.appendChild(s);
   });
 
   /* pede um token (abre a janelinha do Google). email = renovar essa conta */
@@ -32,21 +33,27 @@
   const salvar = () => grava(KEY, contas);
   const valida = c => c.token && c.exp > Date.now() + 60e3;
 
+  /* mudou a lista de agendas: tira na hora os eventos de quem saiu e marca o resto como velho, sem apagar
+     (uma conta com acesso vencido continua com o que já tinha). versao: busca que estava no meio não conta como atual */
+  let versao = 0;
+  const vale = e => contas.some(c => c.email === e.conta) || livres.includes(e.conta);
+  function mudaram() { versao++; for (const d in cache) cache[d] = { t: 0, ev: cache[d].ev.filter(vale) }; grava(CACHE, cache); }
+
   async function conectar(email) {
     const r = await pedirToken(email);
+    if (r.scope != null && !r.scope.split(" ").includes(SCOPE)) throw new Error("Faltou marcar a permissão de ver a agenda na janela do Google. Tente de novo.");
     const lista = await api(r.access_token, "users/me/calendarList?minAccessRole=reader");
     const prim = (lista.items || []).find(x => x.primary);
     const em = prim ? prim.id : (email || "conta " + (contas.length + 1));
-    contas = contas.filter(c => c.email !== em);
-    contas.push({ email: em, token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 });
-    /* marca tudo como velho sem apagar: a outra conta, se ainda estiver sem acesso, continua com o que tinha */
-    salvar(); for (const d in cache) cache[d].t = 0; grava(CACHE, cache);
+    const nova = { email: em, token: r.access_token, exp: Date.now() + (r.expires_in || 3600) * 1000 }, i = contas.findIndex(c => c.email === em);
+    i < 0 ? contas.push(nova) : contas[i] = nova;
+    salvar(); mudaram();
     return em;
   }
   function desconectar(email) {
     const c = contas.find(x => x.email === email);
     if (c && c.token && window.google?.accounts?.oauth2) try { google.accounts.oauth2.revoke(c.token); } catch (e) {}
-    contas = contas.filter(x => x.email !== email); salvar(); cache = {}; grava(CACHE, cache);
+    contas = contas.filter(x => x.email !== email); salvar(); mudaram();
   }
 
   /* 26/12: busca um período de uma vez (o Cronograma mostra semana, mês e ano) e separa por dia. A tela Hoje usa a mesma busca, com um dia só. */
@@ -83,14 +90,27 @@
       } while (pag);
     }));
   }
-  /* agendas só livre/ocupado: consulta com qualquer conta válida, de 60 em 60 dias (o Google recusa período grande) */
-  async function ocupados(tok, d0, d1, poe) {
+  const livreOcupado = (tok, ids, de, ate) => fetch("https://www.googleapis.com/calendar/v3/freeBusy", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
+    body: JSON.stringify({ timeMin: zero(de).toISOString(), timeMax: zero(V.addDays(ate, 1)).toISOString(), items: ids.map(id => ({ id })) }) }).then(x => x.json()).catch(() => ({}));
+  /* agendas só livre/ocupado: cada uma foi compartilhada com UMA das contas, então tenta conta por conta; devolve as que nenhuma conseguiu ler */
+  async function ocupados(d0, d1, poe) {
+    let falta = livres.slice();
+    for (const c of contas.filter(valida)) { if (!falta.length) break; falta = [...await ocupadosPor(c.token, falta, d0, d1, poe)]; }
+    return new Set(falta);
+  }
+  /** true: dá pra ler; false: nenhuma conta conectada consegue; null: não tem conta com acesso pra testar */
+  async function confereLivre(id) {
+    const cs = contas.filter(valida); if (!cs.length) return null;
+    for (const c of cs) { const k = (await livreOcupado(c.token, [id], V.today(), V.today())).calendars?.[id]; if (k && !k.errors) return true; }
+    return false;
+  }
+  /* de 60 em 60 dias (o Google recusa período grande) */
+  async function ocupadosPor(tok, ids, d0, d1, poe) {
     const partes = []; for (let a = d0; a <= d1; a = V.addDays(a, 60)) { const b = V.addDays(a, 59); partes.push([a, b < d1 ? b : d1]); }
     const ruins = new Set();
     await Promise.all(partes.map(async ([a, b]) => {
-      const r = await fetch("https://www.googleapis.com/calendar/v3/freeBusy", { method: "POST", headers: { Authorization: "Bearer " + tok, "Content-Type": "application/json" },
-        body: JSON.stringify({ timeMin: zero(a).toISOString(), timeMax: zero(V.addDays(b, 1)).toISOString(), items: livres.map(id => ({ id })) }) }).then(x => x.json()).catch(() => ({}));
-      for (const id of livres) {
+      const r = await livreOcupado(tok, ids, a, b);
+      for (const id of ids) {
         const k = r.calendars?.[id]; if (!k || k.errors) { ruins.add(id); continue; }
         for (const o of k.busy || []) pedacos(new Date(o.start), new Date(o.end), a, b, (x, m0, m1) => poe(x, { id: "f" + id + o.start, titulo: "Ocupado · " + id.split("@")[1].split(".")[0].replace(/^./, c => c.toUpperCase()), dia: false, m0, m1, conta: id, cal: id, link: "", livre: true, rep: true }));
       }
@@ -113,6 +133,7 @@
   /** busca de d0 a d1 em todas as contas; devolve true se mudou algo. Conta sem acesso (o do Google dura 1 hora) fica com o que já tinha */
   function carregarFaixa(d0, d1) {
     const chave = d0 + "|" + d1; if (buscando[chave]) return buscando[chave];
+    const v0 = versao;
     return buscando[chave] = (async () => {
       const dias = []; for (let d = d0; d <= d1; d = V.addDays(d, 1)) dias.push(d);
       const novo = Object.fromEntries(dias.map(d => [d, []])), sem = new Set();
@@ -121,16 +142,16 @@
         const meus = []; try { await eventosDaConta(c, d0, d1, (d, e) => meus.push([d, e])); for (const [d, e] of meus) novo[d].push(e); }
         catch (e) { if (e.exp) c.token = ""; sem.add(c.email); }
       }), (async () => {
-        if (!livres.length) return; const base = contas.find(valida); if (!base) return livres.forEach(id => sem.add(id));
-        const meus = [], ruins = await ocupados(base.token, d0, d1, (d, e) => meus.push([d, e])); ruins.forEach(id => sem.add(id));
+        if (!livres.length) return;
+        const meus = [], ruins = await ocupados(d0, d1, (d, e) => meus.push([d, e])); ruins.forEach(id => sem.add(id));
         for (const [d, e] of meus) if (!ruins.has(e.conta)) novo[d].push(e);
       })()]);
       salvar();
       let mudou = false;
       for (const d of dias) {
-        const antes = cache[d]?.ev || [], ev = limpa([...novo[d], ...antes.filter(e => sem.has(e.conta))]);
+        const antes = cache[d]?.ev || [], ev = limpa([...novo[d], ...antes.filter(e => sem.has(e.conta))].filter(vale));
         if (JSON.stringify(antes) !== JSON.stringify(ev)) mudou = true;
-        cache[d] = { t: Date.now(), ev };
+        cache[d] = { t: v0 === versao ? Date.now() : 0, ev };
       }
       guarda(); return mudou;
     })().finally(() => setTimeout(() => delete buscando[chave], 0));
@@ -144,9 +165,9 @@
     eventos: d => cache[d]?.ev || [],
     velho: (d, m = 5) => !cache[d] || Date.now() - cache[d].t > m * 60e3,
     livres: () => livres.slice(),
-    addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); cache = {}; grava(CACHE, cache); },
-    rmLivre: id => { livres = livres.filter(x => x !== id); grava("vida-gcal-livre", livres); cache = {}; grava(CACHE, cache); },
-    carregar, carregarFaixa, conectar, desconectar,
+    addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); mudaram(); },
+    rmLivre: id => { livres = livres.filter(x => x !== id); grava("vida-gcal-livre", livres); mudaram(); },
+    carregar, carregarFaixa, conectar, desconectar, confereLivre, prepara: () => gis().catch(() => {}),
     renovar: async () => { for (const c of contas.filter(x => !valida(x))) await conectar(c.email); }
   };
 })();
