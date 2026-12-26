@@ -29,7 +29,7 @@
       case "novos": return Store.list("cliente").filter(c => inR(c._criado && V.ymd(new Date(c._criado)))).length;
       case "contatados": return Store.list("cliente").filter(c => inR(c.contatado)).length;
       case "fechados": return Store.list("cliente").filter(c => V.FUNIL.GANHO.includes(c.estagio) && inR(c.fechado)).length;
-      case "entregues": return Store.list("entrega").filter(e => e.status === "Entregue" && inR(e.entregue || e.prazo)).length;
+      case "entregues": return [...Store.list("entrega"), ...Store.list("bloco")].filter(e => e.status === "Entregue" && inR(e.entregue || e.prazo || e.data)).length;
       case "publicados": return Store.list("video").filter(v => v.etapa === "Publicado" && inR(v.data)).length;
       case "curtos": case "longos": return Store.list("video").filter(v => v.etapa === "Publicado" && inR(v.data) && (v.formato || "Curto") === (m.auto === "curtos" ? "Curto" : "Longo")).length;
       case "postados": return V.canalDelta(a, b, 2);
@@ -335,7 +335,7 @@
   };
 
   /* ---------- HOJE ---------- */
-  const FILTROS = [["tudo", "Tudo"], ["atrasado", "Atrasados"], ["Cliente", "Clientes"], ["Entrega", "Entregas"], ["Vídeo", "Vídeos"]];
+  const FILTROS = [["tudo", "Tudo"], ["atrasado", "Atrasados"], ["Cliente", "Clientes"], ["Agenda", "Agenda"], ["Vídeo", "Vídeos"]];
   /* Ontem nos canais (21/12): views, comentários e curtidas dos vídeos postados ontem, inscritos ganhos e views do dia em cada canal.
      Os números vêm do n8n "Atualizar canais" (todo dia às 7h): cada canal guarda hist[dia] = [inscritos, views, vídeos]. */
   V.ontemCanaisHTML = () => {
@@ -448,7 +448,7 @@
     }
     /* rotina na agenda: escondida por padrão até ajustar os horários (só as agendas reais do Google aparecem) */
     const verRot = localStorage.getItem("vida-ver-rotina") === "1";
-    const dSel = st.hojeD || t, R0 = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], habitos: [], temRotina: false }, R = verRot ? R0 : { ...R0, blocos: [] };
+    const dSel = st.hojeD || t, R0 = V.rotinaDia ? V.rotinaDia(dSel) : { blocos: [], diaTodo: [], habitos: [], temRotina: false }, R = verRot ? R0 : { ...R0, blocos: [], diaTodo: [] };
     const nowM = h * 60 + new Date().getMinutes(), ehHoje = dSel === t;
     const agoraB = ehHoje ? R.blocos.find(b => b.m0 <= nowM && nowM < b.m1) : null, proxB = ehHoje ? R.blocos.find(b => b.m0 > nowM) : null;
     const prazosDia = V.agenda().filter(x => !x.done && (x.d === dSel || (ehHoje && x.d < t)) && x.k !== "Cliente").sort((a, b) => a.d.localeCompare(b.d));
@@ -500,8 +500,8 @@
       <div class="hoje-c">
       ${ehHoje && h < 12 ? V.ontemCanaisHTML() : ""}
       <section class="card">
-        <div class="sect"><h2>Agenda do dia</h2><span class="tools" style="gap:8px"><a class="btn sm" href="#rotina">Rotina</a><span class="mono mute">${TODOS.length} no dia</span></span></div>
-        ${gDia.length ? `<div class="allday"><span class="mono ad-l">dia todo</span><div class="tbl">${gDia.map(e => `<a class="tr" href="${esc(e.link)}" target="_blank" rel="noopener"><span class="mono tk">Google</span><span class="tt">${esc(e.titulo)}</span><span class="ts mono">${esc(e.cal)}</span></a>`).join("")}</div></div>` : ""}
+        <div class="sect"><h2>Agenda do dia</h2><span class="tools" style="gap:8px"><a class="btn sm" href="#rotina">Rotina</a><span class="mono mute">${TODOS.length + R.diaTodo.length + gDia.length} no dia</span></span></div>
+        ${gDia.length || R.diaTodo.length ? `<div class="allday"><span class="mono ad-l">dia todo</span><div class="tbl">${R.diaTodo.map(b => `<button type="button" class="tr" data-tb="${b.id}" data-occ="${dSel}"><span class="mono tk">Agenda</span><span class="tt">${esc(b.titulo)}</span><span></span></button>`).join("")}${gDia.map(e => `<a class="tr" href="${esc(e.link)}" target="_blank" rel="noopener"><span class="mono tk">Google</span><span class="tt">${esc(e.titulo)}</span><span class="ts mono">${esc(e.cal)}</span></a>`).join("")}</div></div>` : ""}
         ${agenda}
         <div class="gc-bar">${V.gcal ? `<span class="mono gc-l">Google Agenda</span>${V.gcal.contas().map(c => `<span class="gc-c ${c.ok ? "" : "off"}">${esc(c.email)}<button type="button" class="gc-x" data-gcx="${esc(c.email)}" aria-label="Desconectar ${esc(c.email)}">${icon("x")}</button></span>`).join("")}${V.gcal.livres().map(id => `<span class="gc-c">${esc(id)} <span class="mono mute" style="font-size:11px;margin-left:4px">só ocupado</span><button type="button" class="gc-x" data-gcl="${esc(id)}" aria-label="Tirar ${esc(id)}">${icon("x")}</button></span>`).join("")}${V.gcal.precisaRenovar() ? `<button type="button" class="btn sm" id="gcRen">Atualizar acesso</button>` : ""}<button type="button" class="btn sm" id="gcAdd">${icon("plus")} ${V.gcal.ligado() ? "Outra conta" : "Conectar"}</button>${V.gcal.ligado() ? `<button type="button" class="btn sm ghost" id="gcLiv">Agenda da empresa (só ocupado)</button>` : ""}<button type="button" class="btn sm ghost" id="verRot" aria-pressed="${verRot}">${verRot ? "Esconder rotina" : "Mostrar rotina"}</button>` : ""}</div>
         <p class="mute nota">${verRot ? `Toque num bloco da rotina pra mudar. ` : ""}Eventos do Google abrem no Google Agenda e atualizam a cada 5 minutos.</p>
@@ -524,7 +524,7 @@
           const dd = x.d, dias = Math.round((V.parse(dd) - V.parse(t)) / 864e5), q = dias < 0 ? `${-dias}d atraso` : dias === 0 ? "hoje" : dias === 1 ? "amanhã" : `${DS[V.parse(dd).getDay()]} ${V.parse(dd).getDate()}`;
           return x.grupo
             ? `<button type="button" class="tr" data-grp="${i}"><span class="mono tk">cliente</span><span class="tt">${x.itens.length > 1 ? `Falar com ${x.itens.length} clientes` : esc(x.itens[0].t)}</span><span class="ts mono ${dias < 0 ? "late" : ""}">${q}</span></button>`
-            : `<button type="button" class="tr" data-ag="${i}"><span class="mono tk">${esc(x.k)}</span><span class="tt">${esc(x.t)}</span><span class="ts mono ${dias < 0 ? "late" : ""}">${q}</span></button>`; }).join("")
+            : `<button type="button" class="tr" data-ag="${i}"><span class="mono tk">${esc(x.k)}</span><span class="tt">${esc(x.t)}</span><span class="ts mono ${dias < 0 ? "late" : ""}">${q}${x.h ? ` ${x.h}` : ""}</span></button>`; }).join("")
           || `<p class="mute" style="padding:12px 0;margin:0">${st.agF === "tudo" ? "Nada marcado. Semana livre para prospectar." : "Nada com esse filtro."}</p>`}</div></section>
       ${fin ? `<section class="card"><div class="sect"><h2>Contas a vencer</h2><a class="btn sm" href="#financas">Finanças</a></div>${(() => { const cs = fin.contas.filter(c => !c.pago && c.due <= V.addDays(t, 10));
         return cs.length ? `<div class="tbl">${cs.map(c => { const dias = Math.round((V.parse(c.due) - V.parse(t)) / 864e5); return `<div class="tr" style="cursor:default"><span class="mono tk">${dias < 0 ? `${-dias}d atraso` : dias === 0 ? "hoje" : `em ${dias}d`}</span><span class="tt">${esc(c.desc)}</span><span class="ts mono">${esc(brl(c.valor))}</span></div>`; }).join("")}</div>` : `<p class="mute" style="margin:0">Nenhuma conta nos próximos 10 dias.</p>`; })()}</section>` : ""}
@@ -539,7 +539,7 @@
     /* rola a agenda até agora (ou até o primeiro bloco) */
     const sc = root.querySelector("#agSc");
     if (sc) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - 90 : ((TODOS[0] ? TODOS[0].m0 : 8 * 60) - H0 * 60) / 60 * PX - 20; sc.scrollTop = Math.max(0, alvo); }
-    root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.editBloco(Store.get(b.dataset.tb), b.dataset.occ));
+    root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.tb), b.dataset.occ));
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });
     root.querySelector("#gcAdd")?.addEventListener("click", () => V.gcal.conectar().then(em => { V.toast("Conectado: " + em); return V.gcal.carregar(dSel); }).then(() => V.refresh()).catch(e => V.toast(e.message)));
     root.querySelector("#gcRen")?.addEventListener("click", () => V.gcal.renovar().then(() => V.gcal.carregar(dSel)).then(() => V.refresh()).catch(e => V.toast(e.message)));

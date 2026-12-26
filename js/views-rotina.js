@@ -1,7 +1,9 @@
-/* Rotina: agenda de horários no jeito do Google Agenda (26/12/2026, pedido dele) e hábitos do dia.
+/* Rotina e Cronograma: um calendário só, no jeito do Google Agenda (26/12/2026, pedido dele), e os hábitos do dia.
    Registros: "bloco" {titulo, ini, fim, data}                         → um dia só
               "bloco" {titulo, ini, fim, dias[0-6], desde, ate, menos[]} → repete ("menos" = dias tirados da repetição)
               "habito" {titulo, meta (vezes no dia), dias[], feitos{data:n}}
+   todo: true = dia inteiro (sem ini/fim). Opcionais: cliente, link, notas, status "Entregue" + entregue (só com cliente; conta nas metas).
+   Registro "entrega" antigo entra no mesmo calendário (prazo = data; "fora" = saiu da tela).
    fim "24:00" = meia-noite; fim menor que o começo = termina no dia seguinte.
    XP, nível, área e "feito" do bloco saíram da tela em 26/12: ele só quer saber o dia e a hora de começar. Os campos antigos continuam guardados. */
 (() => {
@@ -15,13 +17,20 @@
   const agoraM = () => new Date().getHours() * 60 + new Date().getMinutes();
   const st = V.state;
 
+  /* ---------- itens do calendário: blocos + entregas antigas, tudo com a mesma cara ---------- */
+  const ehEnt = b => b._tipo === "entrega", deEnt = e => ({ ...e, data: e.prazo, todo: !e.ini });
+  V.entregas = () => Store.list("entrega").filter(e => !e.fora);
+  V.itens = () => [...Store.list("bloco"), ...V.entregas().map(deEnt)];
+  V.item = id => { const r = Store.get(id); return r && ehEnt(r) ? deEnt(r) : r; };
+
   /* ---------- quando cada bloco acontece ---------- */
   const cai = (b, d) => b.data ? b.data === d : (b.dias || []).includes(dow(d)) && (!b.desde || b.desde <= d) && (!b.ate || d <= b.ate) && !(b.menos || []).includes(d);
   const viraDia = b => min(b.fim) <= min(b.ini);
   /** pedaços que aparecem no dia: o que começa nele e o que sobrou da noite anterior. dia = dia em que o bloco começou */
   const trechos = d => {
     const out = [], ontem = addDays(d, -1);
-    for (const b of Store.list("bloco")) {
+    for (const b of V.itens()) {
+      if (b.todo) continue;
       if (cai(b, d)) out.push({ b, dia: d, m0: min(b.ini), m1: viraDia(b) ? 1440 : min(b.fim) });
       if (viraDia(b) && min(b.fim) > 0 && cai(b, ontem)) out.push({ b, dia: ontem, m0: 0, m1: min(b.fim), resto: true });
     }
@@ -54,22 +63,28 @@
   });
 
   /* ---------- gravar: num bloco que repete, pergunta como o Google (só este, este e os próximos, todos) ---------- */
-  const campos = b => ({ titulo: b.titulo, ini: b.ini, fim: b.fim, data: b.data || null, dias: b.dias || [], desde: b.desde || null, ate: b.ate || null, menos: b.menos || [] });
-  const desfazer = (b, novoId) => async () => { try { if (b) await Store.put("bloco", campos(b), b.id); if (novoId) await Store.del(novoId); } catch (e) { V.fail(e); } };
-  /** alvo: {titulo, ini, fim, data, dias (vazio = não repete), ate, movido (arrastou: a repetição é a mesma)}. dia = o dia do bloco que ele abriu */
+  const TX = ["titulo", "ini", "fim", "todo", "cliente", "link", "notas", "status"];
+  const campos = b => ({ ...Object.fromEntries([...TX, "entregue", "data", "desde", "ate"].map(k => [k, b[k] || null])), dias: b.dias || [], menos: b.menos || [] });
+  const paraEnt = ({ data, dias, desde, ate, menos, ...r }) => ({ ...r, prazo: data });
+  const cheios = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== "" && v !== false));
+  const novoBloco = o => Store.put("bloco", cheios(o));
+  const desfazer = (b, novoId) => async () => { try { if (b) await (ehEnt(b) ? Store.put("entrega", { ...paraEnt(campos(b)), fora: null }, b.id) : Store.put("bloco", campos(b), b.id)); if (novoId) await Store.del(novoId); } catch (e) { V.fail(e); } };
+  /** alvo: {titulo, ini, fim, todo, cliente, link, notas, status (o que faltar fica como está), data, dias (vazio = não repete), ate, movido (arrastou: a repetição é a mesma)}. dia = o dia do bloco que ele abriu */
   function gravar(b, dia, alvo, pronto = () => {}) {
-    const rep = alvo.dias.length > 0, base = { titulo: alvo.titulo, ini: alvo.ini, fim: alvo.fim };
+    const rep = alvo.dias.length > 0, base = Object.fromEntries(TX.map(k => [k, (alvo[k] !== undefined ? alvo[k] : b[k]) || null]));
+    base.entregue = base.status === "Entregue" ? b.entregue || today() : null;
     const inteiro = { ...base, data: rep ? null : alvo.data, dias: alvo.dias, desde: rep ? alvo.data : null, ate: rep ? alvo.ate || null : null, menos: [] };
     const faz = async (f, msg) => { try { const id = await f(); pronto(); V.toast(msg, desfazer(b.id ? b : null, id)); } catch (e) { V.fail(e); } };
-    if (!b.id) return faz(() => Store.put("bloco", inteiro), "Salvo.");
+    if (!b.id) return faz(() => novoBloco(inteiro), "Salvo.");
+    if (ehEnt(b)) return faz(async () => { if (!rep) { await Store.put("entrega", paraEnt(inteiro), b.id); return; } const id = await novoBloco(inteiro); await Store.put("entrega", { fora: today() }, b.id); return id; }, "Salvo.");
     if (!(b.dias || []).length || b.data) return faz(async () => { await Store.put("bloco", inteiro, b.id); }, "Salvo.");
     const mudouDia = alvo.data !== dia, soSemana = tipoRep(b) === "sem" && rep && alvo.dias.length === 1 && !alvo.ate && alvo.dias[0] === dow(alvo.data);
     const mesmaRep = alvo.movido || soSemana || (rep && [...alvo.dias].sort().join() === [...b.dias].sort().join() && (alvo.ate || null) === (b.ate || null)), antes = temAntes(b, dia);
-    if (mesmaRep && !mudouDia && ["titulo", "ini", "fim"].every(k => base[k] === b[k])) return pronto();
+    if (mesmaRep && !mudouDia && TX.every(k => base[k] === (b[k] || null))) return pronto();
     const itens = [];
-    if (mesmaRep) itens.push({ l: "Só este dia", fn: () => faz(async () => { const id = await Store.put("bloco", { ...base, data: alvo.data, dias: [] }); await Store.put("bloco", { menos: [...(b.menos || []), dia] }, b.id); return id; }, "Mudou só nesse dia.") });
+    if (mesmaRep) itens.push({ l: "Só este dia", fn: () => faz(async () => { const id = await novoBloco({ ...base, data: alvo.data, dias: [] }); await Store.put("bloco", { menos: [...(b.menos || []), dia] }, b.id); return id; }, "Mudou só nesse dia.") });
     const todoDia = alvo.movido && mudouDia && b.dias.length === 7; /* repete todo dia: mudar de dia só faz sentido num dia só */
-    if (antes && !todoDia) itens.push({ l: "Este e os próximos", fn: () => faz(async () => { const id = await Store.put("bloco", { ...inteiro, menos: (b.menos || []).filter(x => x > dia) }); await Store.put("bloco", { ate: addDays(dia, -1) }, b.id); return id; }, "Mudou desse dia em diante.") });
+    if (antes && !todoDia) itens.push({ l: "Este e os próximos", fn: () => faz(async () => { const id = await novoBloco({ ...inteiro, menos: (b.menos || []).filter(x => x > dia) }); await Store.put("bloco", { ate: addDays(dia, -1) }, b.id); return id; }, "Mudou desse dia em diante.") });
     if (!todoDia && (!antes || !mudouDia || soSemana || alvo.movido)) itens.push({ l: "Todos", fn: () => faz(async () => { await Store.put("bloco", { ...inteiro, desde: !rep ? null : antes ? b.desde || null : alvo.data, menos: b.menos || [] }, b.id); }, "Mudou em todos os dias.") });
     V.acoes({ titulo: "Mudar o quê?", sub: "Esse bloco se repete.", itens });
   }
@@ -85,33 +100,44 @@
   /* ---------- janela do bloco ---------- */
   /** b: bloco (vazio = novo, com data/ini/fim de onde ele tocou). dia: em qual dia da repetição ele tocou */
   V.editBloco = (b = {}, dia, aoFechar) => {
+    if (ehEnt(b)) b = deEnt(b);
     const novo = !b.id, h = Math.min(23, new Date().getHours() + 1);
-    let data = dia || b.data || st.rotD || today(), ini = min(b.ini || hm(h * 60)), dur = b.fim ? (min(b.fim) - ini + 1440) % 1440 || 1440 : 60;
+    let todo = !!b.todo, data = dia || b.data || st.calD || today(), ini = min(b.ini || hm(h * 60)), dur = b.fim ? (min(b.fim) - ini + 1440) % 1440 || 1440 : 60;
     let tipo = tipoRep(b), ate = b.ate || ""; const per = b.dias && b.dias.length ? [...b.dias] : [dow(data)];
     const tempo = n => n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60}` : ""}`;
     const opI = () => [...new Set([...Array.from({ length: 96 }, (_, i) => i * 15), ini])].sort((x, y) => x - y).map(m => `<option value="${m}" ${m === ini ? "selected" : ""}>${hm(m)}</option>`).join("");
     const opF = () => [...new Set([...Array.from({ length: 95 }, (_, i) => (i + 1) * 15), dur])].sort((x, y) => x - y).map(n => `<option value="${n}" ${n === dur ? "selected" : ""}>${hm((ini + n) % 1440)} (${tempo(n)})</option>`).join("");
     const opR = () => opcoesRep(data).map(([k, l]) => `<option value="${k}" ${k === tipo ? "selected" : ""}>${esc(l)}</option>`).join("");
-    const alvo = titulo => ({ titulo, data, ini: hm(ini), fim: ini + dur === 1440 ? "24:00" : hm((ini + dur) % 1440), dias: diasDe(tipo, data, per), ate: tipo === "per" ? ate : "" });
+    const clis = Store.list("cliente").map(c => [c.id, c.nome || "Sem nome"]).sort((x, y) => x[1].localeCompare(y[1])), feito = b.status === "Entregue", link = b.link && V.safeUrl(b.link);
+    const val = id => document.getElementById(id).value.trim();
+    const alvo = titulo => ({ titulo, data, todo, ini: todo ? null : hm(ini), fim: todo ? null : ini + dur === 1440 ? "24:00" : hm((ini + dur) % 1440), cliente: val("evC"), link: val("evL"), notas: val("evO"), status: val("evC") && tipo === "nao" && document.getElementById("evE").checked ? "Entregue" : feito ? "A fazer" : b.status || null, dias: diasDe(tipo, data, per), ate: tipo === "per" ? ate : "" });
     V.evDlg({
       nome: novo ? "Novo bloco" : "Editar bloco", titulo: b.titulo || "", onClose: aoFechar,
       linhas: [
-        { ic: "clock", html: `<div class="evd-q">${V.dataHTML("evD", data, "Dia")}<span class="evd-h"><select id="evI" aria-label="Começa">${opI()}</select><span aria-hidden="true">–</span><select id="evF" aria-label="Termina">${opF()}</select></span></div>` },
+        { ic: "clock", html: `<div class="evd-q">${V.dataHTML("evD", data, "Dia")}<span class="evd-h" id="evH"><select id="evI" aria-label="Começa">${opI()}</select><span aria-hidden="true">–</span><select id="evF" aria-label="Termina">${opF()}</select></span></div><label class="evd-v"><input type="checkbox" id="evG" ${todo ? "checked" : ""}><span>Dia inteiro</span></label>` },
         { ic: "volta", html: `<select id="evR" class="evd-s" aria-label="Repetição">${opR()}</select><div id="evP" class="evd-p">${bolinhas(per)}
-          <div class="evd-ate"><span>Termina</span><select id="evN" aria-label="Quando a repetição termina"><option value="">Nunca</option><option value="1" ${ate ? "selected" : ""}>Em um dia</option></select><span id="evA">${V.dataHTML("evU", ate || addDays(data, 30), "Último dia")}</span></div></div><p class="evd-n" id="evS" role="status"></p>` }
+          <div class="evd-ate"><span>Termina</span><select id="evN" aria-label="Quando a repetição termina"><option value="">Nunca</option><option value="1" ${ate ? "selected" : ""}>Em um dia</option></select><span id="evA">${V.dataHTML("evU", ate || addDays(data, 30), "Último dia")}</span></div></div><p class="evd-n" id="evS" role="status"></p>` },
+        { html: `<details class="evd-m" ${b.cliente || b.link || b.notas ? "open" : ""}><summary>Mais opções</summary><div>
+          <label>Cliente<select id="evC"><option value="">Sem cliente</option>${clis.map(([k, l]) => `<option value="${esc(k)}" ${k === b.cliente ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label>
+          <label class="evd-v" id="evEl"><input type="checkbox" id="evE" ${feito ? "checked" : ""}><span>Já entreguei pro cliente</span></label>
+          <label>Link<input id="evL" value="${esc(b.link || "")}" placeholder="Prévia, pasta ou arquivo" autocomplete="off" inputmode="url"></label>${link ? `<a class="btn sm" href="${esc(link)}" target="_blank" rel="noopener">Abrir link</a>` : ""}
+          <label>Anotações<textarea id="evO" rows="3">${esc(b.notas || "")}</textarea></label></div></details>` }
       ],
       liga: dlg => {
         const $ = s => dlg.querySelector(s);
         const pinta = () => {
-          $("#evP").hidden = tipo !== "per"; $("#evA").hidden = !ate;
+          $("#evP").hidden = tipo !== "per"; $("#evA").hidden = !ate; $("#evH").hidden = todo; $("#evEl").hidden = !$("#evC").value || tipo !== "nao";
+          const as = todo ? "" : `, às ${hm(ini)}`;
           const ds = diasDe(tipo, data, per); let d1 = data; for (let k = 0; ds.length && !ds.includes(dow(d1)) && k < 7; k++) d1 = addDays(d1, 1);
-          $("#evS").textContent = ds.length && novo ? `Começa ${V.dataLonga(d1).toLowerCase()}, às ${hm(ini)}${tipo === "per" ? `. Repete ${listaDias(ds)}` : ""}.` : tipo === "per" ? `Repete ${listaDias(ds)}, às ${hm(ini)}.` : "";
+          $("#evS").textContent = ds.length && novo ? `Começa ${V.dataLonga(d1).toLowerCase()}${as}${tipo === "per" ? `. Repete ${listaDias(ds)}` : ""}.` : tipo === "per" ? `Repete ${listaDias(ds)}${as}.` : "";
           $("#evS").hidden = !$("#evS").textContent;
         };
         V.dataLiga(dlg, "evD", v => { if (tipo !== "per" && per.length === 1) per[0] = dow(v); data = v; $("#evR").innerHTML = opR(); dlg.querySelectorAll("[data-dia]").forEach(x => x.setAttribute("aria-pressed", per.includes(+x.dataset.dia))); pinta(); });
         V.dataLiga(dlg, "evU", v => { ate = v < data ? data : v; pinta(); });
         $("#evI").onchange = e => { ini = +e.target.value; $("#evF").innerHTML = opF(); pinta(); };
         $("#evF").onchange = e => { dur = +e.target.value; };
+        $("#evG").onchange = e => { todo = e.target.checked; pinta(); };
+        $("#evC").onchange = pinta;
         $("#evR").onchange = e => { tipo = e.target.value; pinta(); };
         $("#evN").onchange = e => { ate = e.target.value ? $("#evU").value : ""; pinta(); };
         ligaBolinhas($("#evP"), per, pinta); pinta();
@@ -150,10 +176,14 @@
     return `<button type="button" class="rg-e ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" data-eb="${b.id}" data-occ="${t.dia}" ${t.resto || viraDia(b) ? "data-fixo" : ""} aria-label="${esc(`${b.titulo}, das ${mostra(b.ini)} às ${mostra(b.fim)}`)}"
       style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(b.titulo)}</b><small class="num">${mostra(b.ini)}${alto < 34 ? "" : ` – ${mostra(b.fim)}`}</small><i class="rg-alca" aria-hidden="true"></i></button>`;
   };
-  const gradeHTML = dias => {
+  const faixaHTML = (d, L, X) => {
+    const es = doDia(d, L, X).filter(e => !e.h), cabe = es.length > 3 ? 2 : 3;
+    return `<div class="rg-t" data-td="${d}">${es.slice(0, cabe).map((e, k) => `<button type="button" class="rg-tc ${e.x ? "outro" : ""} ${d < today() ? "foi" : ""}" data-k="${k}">${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="rg-tc mais" data-lista>mais ${es.length - cabe}</button>` : ""}</div>`;
+  };
+  const gradeHTML = (dias, L, X) => {
     const t = today(), n = agoraM();
     return `<div class="rg" id="rotG" tabindex="0" aria-label="Horários" style="--n:${dias.length};--px:${PX}px">
-      <div class="rg-top"><span class="rg-q"></span>${dias.map(d => `<button type="button" class="rg-d ${d === t ? "hj" : ""}" data-gd="${d}" aria-label="${esc(V.dataLonga(d))}"><small>${DIAS[dow(d)]}</small><b class="num">${parse(d).getDate()}</b></button>`).join("")}</div>
+      <div class="rg-top"><span class="rg-q"></span>${dias.map(d => `<button type="button" class="rg-d ${d === t ? "hj" : ""}" data-gd="${d}" aria-label="${esc(V.dataLonga(d))}"><small>${DIAS[dow(d)]}</small><b class="num">${parse(d).getDate()}</b></button>`).join("")}<span class="rg-q rg-tl">dia<br>todo</span>${dias.map(d => faixaHTML(d, L, X)).join("")}</div>
       <div class="rg-m"><div class="rg-ax" aria-hidden="true">${Array.from({ length: 23 }, (_, i) => `<span class="num" style="top:${(i + 1) * PX}px">${V.pad(i + 1)}:00</span>`).join("")}</div>
       ${dias.map(d => `<div class="rg-c ${d === t ? "hj" : ""}" data-col="${d}">${arruma(trechos(d)).map(x => eventoHTML({ ...x, d, fimD: d })).join("")}${d === t ? `<i class="rg-now" style="top:${n / 60 * PX}px"></i>` : ""}</div>`).join("")}</div></div>`;
   };
@@ -176,7 +206,7 @@
     let toque = false, engole = false;
     g.addEventListener("click", e => {
       if (engole) { engole = false; e.stopPropagation(); e.preventDefault(); return; }
-      const ev = e.target.closest("[data-eb]"); if (ev) return V.editBloco(Store.get(ev.dataset.eb), ev.dataset.occ);
+      const ev = e.target.closest("[data-eb]"); if (ev) return V.editBloco(V.item(ev.dataset.eb), ev.dataset.occ);
       const c = e.target.closest(".rg-c"); if (c && toque) { const m = Math.min(1380, Math.floor(emMin(c, e.clientY) / 30) * 30); criar(c, m, m + 60); }
     }, true);
     g.addEventListener("pointerdown", e => {
@@ -185,7 +215,7 @@
       const ev = e.target.closest("[data-eb]"), x0 = e.clientX, y0 = e.clientY, p0 = emMin(c, y0);
       if (ev && ev.hasAttribute("data-fixo")) return;
       if (!ev) e.preventDefault();
-      const b = ev && Store.get(ev.dataset.eb), i0 = b ? min(b.ini) : Math.floor(p0 / 15) * 15, d0 = b ? min(b.fim) - i0 : 0, puxa = !!e.target.closest(".rg-alca");
+      const b = ev && V.item(ev.dataset.eb), i0 = b ? min(b.ini) : Math.floor(p0 / 15) * 15, d0 = b ? min(b.fim) - i0 : 0, puxa = !!e.target.closest(".rg-alca");
       let andou = false, m0 = i0, m1 = i0 + (d0 || 60), alvoC = c;
       const move = a => {
         if (!andou && Math.hypot(a.clientX - x0, a.clientY - y0) < 5) return;
@@ -211,53 +241,123 @@
     g.scrollTop = st.rotTopo; g.addEventListener("scroll", () => { if (g.isConnected) st.rotTopo = g.scrollTop; }, { passive: true });
   }
 
-  V.views.rotina = root => {
-    const t = today(); st.rotD = st.rotD || t; st.rotV = st.rotV || (matchMedia("(max-width:700px)").matches ? "dia" : "semana");
-    const d = st.rotD, dia = st.rotV === "dia", hs = habitosDo(d), seg = addDays(d, -dow(d)), dias = dia ? [d] : Array.from({ length: 7 }, (_, i) => addDays(seg, i));
-    const semDia = Store.list("bloco").filter(b => !b.data && !(b.dias || []).length), tudo = Store.list("bloco").length + Store.list("habito").length;
-    const MES = x => parse(x).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), p0 = parse(dias[0]), p6 = parse(dias[dias.length - 1]);
-    const per = dia ? V.dataLonga(d) : `${p0.getDate()}${MES(dias[0]) !== MES(dias[6]) ? " " + MES(dias[0]) : ""} – ${p6.getDate()} ${MES(dias[6])} ${p6.getFullYear()}`;
+  /* ---------- calendário único (26/12/2026: "vincule as duas abas pra que elas funcionem da mesma forma") ----------
+     Rotina e Cronograma são a mesma tela, com os mesmos itens, a mesma janela e a mesma data. Só muda a visão em que cada aba abre. */
+  const VISTAS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"], ["ano", "Ano"]], EXTRAS = [["Vídeo", "Vídeos"], ["Cliente", "Falar com clientes"]];
+  const vistas = () => st.calV ??= { rotina: matchMedia("(max-width:700px)").matches ? "dia" : "semana", entregas: "ano" };
+  const extrasOn = () => { try { return JSON.parse(localStorage.getItem("vida-cron-mais")) || {}; } catch (e) { return {}; } };
+  /** ano: 12 meses a partir do mês atual, andando de 12 em 12 */
+  const iniAno = d => { const a = V.mIdx(today().slice(0, 7)); return a + 12 * Math.floor((V.mIdx(d.slice(0, 7)) - a) / 12); };
+  const doMes = i => V.mYm(i) === today().slice(0, 7) ? today() : V.mYm(i) + "-01";
+  /** tudo que cai num dia. ordem: dia inteiro, marcado só nesse dia, o que se repete */
+  const doDia = (d, L, X = []) => [
+    ...L.filter(b => cai(b, d)).map(b => ({ b, t: b.titulo, h: b.todo ? "" : mostra(b.ini), m: b.todo ? -1 : min(b.ini), p: b.todo ? 0 : b.data ? 1 : 2, abre: () => V.editBloco(b, d) })),
+    ...X.filter(x => x.d === d).map(x => ({ x, t: x.t, h: "", m: -1, p: 0, abre: x.open }))
+  ].sort((a, b) => a.p - b.p || a.m - b.m);
+  /** no ano: azul = marcado só nesse dia; ponto = se repete. O que é de quase todo dia não pinta o ano inteiro */
+  const marca = e => e.x ? "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
+  const sugestao = () => {
+    const v = vistas()[V.route()] || "semana", d = st.calD || today(), t = today();
+    if (v === "dia") return [{}, d];
+    if (v === "semana") { const s = addDays(d, -dow(d)); return [{}, t >= s && t <= addDays(s, 6) ? t : s]; }
+    return [{ todo: true }, v === "mes" ? doMes(V.mIdx(d.slice(0, 7))) : t];
+  };
+  V.calNovo = () => V.editBloco(...sugestao());
+
+  const anoHTML = (d, L, X) => {
+    const ini = iniAno(d), t = today(), nome = i => V.mName(i).split(" ")[0];
+    return `<div class="cy">${Array.from({ length: 12 }, (_, k) => ini + k).map(i => `<section class="cy-m ${V.mYm(i) === t.slice(0, 7) ? "hj" : ""}" data-mes="${V.mYm(i)}"><button type="button" class="cy-h" aria-label="Abrir ${esc(V.mName(i))}"><b>${esc(nome(i))}</b><small class="num">${V.mYm(i).slice(0, 4)}</small></button>
+      <div class="cy-g" aria-hidden="true">${LETRA.map(l => `<i>${l}</i>`).join("")}${"<span></span>".repeat(dow(V.mYm(i) + "-01"))}${Array.from({ length: V.dim(i) }, (_, n) => {
+        const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), ms = es.map(marca), tx = es.filter((_, j) => ms[j]).map(e => (e.h ? e.h + " " : "") + e.t).join("\n");
+        return `<span class="cy-d ${x === t ? "hj" : x < t ? "foi" : ""} ${ms.includes("tem") ? "tem" : ""} ${ms.includes("ponto") ? "ponto" : ""}" data-d="${x}"${tx ? ` title="${esc(tx)}"` : ""}>${n + 1}</span>`; }).join("")}</div></section>`).join("")}</div>
+      <p class="mute cy-leg">Azul: marcado só nesse dia. Ponto: se repete. O que é de quase todo dia aparece no Mês, na Semana e no Dia.</p>`;
+  };
+  const mesHTML = (d, L, X) => {
+    const i = V.mIdx(d.slice(0, 7)), v = dow(V.mYm(i) + "-01"), t = today(), vazio = n => `<span class="cm-v"></span>`.repeat(n);
+    return `<div class="cm"><div class="cm-s" aria-hidden="true">${DIAS.map(l => `<span>${l}</span>`).join("")}</div><div class="cm-g">${vazio(v)}${Array.from({ length: V.dim(i) }, (_, n) => {
+      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(marca).filter(Boolean).slice(0, 4);
+      return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.x ? "outro" : e.h ? "hora" : ""}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
+  };
+
+  const calendario = aba => root => {
+    const t = today(), v = vistas()[aba], d = st.calD ||= t, L = V.itens(), mais = extrasOn(), X = V.agenda().filter(x => mais[x.k]), rotina = aba === "rotina";
+    const seg = addDays(d, -dow(d)), dias = v === "dia" ? [d] : Array.from({ length: 7 }, (_, i) => addDays(seg, i)), mi = V.mIdx(d.slice(0, 7)), ai = iniAno(d), grade = v === "dia" || v === "semana";
+    const MES = x => parse(x).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), p6 = parse(addDays(seg, 6)), mc = i => `${V.mTiny(i)} ${V.mYm(i).slice(0, 4)}`;
+    const per = v === "dia" ? V.dataLonga(d) : v === "mes" ? V.mName(mi) : v === "ano" ? `${mc(ai)} – ${mc(ai + 11)}` : `${parse(seg).getDate()}${MES(seg) !== MES(dias[6]) ? " " + MES(seg) : ""} – ${p6.getDate()} ${MES(dias[6])} ${p6.getFullYear()}`;
+    const [antes, depois] = { dia: ["Dia anterior", "Próximo dia"], semana: ["Semana anterior", "Próxima semana"], mes: ["Mês anterior", "Próximo mês"], ano: ["12 meses antes", "Próximos 12 meses"] }[v];
+    const semDia = L.filter(b => !b.data && !(b.dias || []).length);
+    root.innerHTML = `<div class="head rot-head"><div><h1>${rotina ? "Rotina" : "Cronograma"}</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools"><button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
+      <div class="tools rot-nav"><button type="button" class="sm" id="rHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="rPrev" aria-label="${antes}">${icon("left")}</button><button type="button" class="ico sm ghost" id="rNext" aria-label="${depois}">${icon("right")}</button></span>
+        <strong class="rot-d">${esc(per)}</strong><div class="chips" role="group" aria-label="Ver">${VISTAS.map(([k, l]) => `<button type="button" data-rv="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div></div>
+      ${grade ? `<div class="rg-w">${gradeHTML(dias, L, X)}</div>` : v === "mes" ? mesHTML(d, L, X) : anoHTML(d, L, X)}
+      ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-ed="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}
+      <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
+      ${rotina ? habitosHTML(v === "dia" ? d : t) : ""}`;
+
+    const Q = s => root.querySelector(s), vai = (vista, dia) => { vistas()[aba] = vista; if (dia) st.calD = dia; V.refresh(); };
+    const lista = x => {
+      const es = doDia(x, L, X).sort((a, b) => a.m - b.m); if (!es.length) return V.editBloco({ todo: true }, x);
+      V.acoes({ titulo: V.dataLonga(x), itens: [...es.map(e => ({ l: e.t, sub: e.x ? e.x.k : e.h ? `${e.h} – ${mostra(e.b.fim)}` : "Dia inteiro", fn: e.abre })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editBloco({ todo: true }, x) }, { l: "Abrir o dia", ic: "cal", fn: () => vai("dia", x) }] });
+    };
+    if (grade) {
+      ligaGrade(Q("#rotG"));
+      root.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => vai("dia", b.dataset.gd));
+      root.querySelectorAll(".rg-t").forEach(c => c.onclick = e => {
+        const k = e.target.closest("[data-k]"), x = c.dataset.td; if (k) return doDia(x, L, X).filter(y => !y.h)[+k.dataset.k].abre();
+        e.target.closest("[data-lista]") ? lista(x) : V.editBloco({ todo: true }, x);
+      });
+    }
+    const pequeno = matchMedia("(max-width:700px)").matches, dedo = matchMedia("(pointer:coarse)").matches;
+    root.querySelectorAll(".cm-d").forEach(c => c.onclick = e => {
+      const x = c.dataset.d, k = e.target.closest("[data-k]"); if (pequeno || e.target.closest("[data-lista]")) return lista(x);
+      k ? doDia(x, L, X)[+k.dataset.k].abre() : e.target.closest("[data-n]") ? vai("dia", x) : V.editBloco({ todo: true }, x);
+    });
+    /* no ano: com o mouse o dia abre direto; com o dedo o dia é pequeno demais, então o toque abre o mês */
+    root.querySelectorAll(".cy-m").forEach(s => s.onclick = e => { const x = e.target.closest("[data-d]"); if (x && !dedo) return lista(x.dataset.d); vai("mes", doMes(V.mIdx(s.dataset.mes))); scrollTo(0, 0); });
+    const anda = n => { st.calD = v === "dia" ? addDays(d, n) : v === "semana" ? addDays(d, 7 * n) : doMes(mi + (v === "mes" ? n : 12 * n)); V.refresh(); };
+    Q("#rPrev").onclick = () => anda(-1); Q("#rNext").onclick = () => anda(1);
+    Q("#rHoje").onclick = () => { st.calD = t; st.rotTopo = null; if (grade) Q("#rotG").scrollTop = 0; V.refresh(); };
+    Q("#rBloco").onclick = () => V.calNovo();
+    root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => vai(b.dataset.rv));
+    root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ed), sugestao()[1]));
+    root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
+    if (rotina) ligaHabitos(root, v === "dia" ? d : t);
+  };
+  V.views.rotina = calendario("rotina");
+  V.views.entregas = calendario("entregas");
+
+  /* hábitos: só na aba Rotina */
+  const habitosHTML = d => {
+    const hs = habitosDo(d), tem = Store.list("bloco").some(b => !b.data) || Store.list("habito").length;
     const rowH = h => {
       const v = +(h.feitos && h.feitos[d]) || 0, m = +h.meta || 1, ok = v >= m;
       return `<div class="row rh ${ok ? "ok" : ""}"><span><button type="button" class="t" data-eh="${h.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(h.titulo)}</button>
         ${m > 1 ? `<small class="num">${v} de ${m}</small><span class="hdots" aria-hidden="true">${Array.from({ length: m }, (_, i) => `<i class="${i < v ? "on" : ""}"></i>`).join("")}</span>` : ""}</span>
         <span class="hact">${m > 1 ? `<button type="button" class="ico sm" data-hm="${h.id}" aria-label="Tirar 1: ${esc(h.titulo)}" ${v ? "" : "disabled"}>−</button><button type="button" class="ico sm ${ok ? "" : "pri"}" data-hp="${h.id}" aria-label="Mais 1: ${esc(h.titulo)}" ${ok ? "disabled" : ""}>${icon("plus")}</button>` : `<button type="button" class="ckb" data-hp1="${h.id}" aria-pressed="${ok}" aria-label="${ok ? "Desmarcar" : "Marcar feito"}: ${esc(h.titulo)}">${icon("check")}</button>`}</span></div>`;
     };
-    root.innerHTML = `<div class="head rot-head"><div><h1>Rotina</h1><p class="sub">Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.</p></div><div class="tools"><button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
-      <div class="tools rot-nav"><button type="button" class="sm" id="rHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="rPrev" aria-label="${dia ? "Dia anterior" : "Semana anterior"}">${icon("left")}</button><button type="button" class="ico sm ghost" id="rNext" aria-label="${dia ? "Próximo dia" : "Próxima semana"}">${icon("right")}</button></span>
-        <strong class="rot-d">${esc(per)}</strong><div class="chips" role="group" aria-label="Ver">${[["dia", "Dia"], ["semana", "Semana"]].map(([k, l]) => `<button type="button" data-rv="${k}" aria-pressed="${st.rotV === k}">${l}</button>`).join("")}</div></div>
-      <div class="rg-w">${gradeHTML(dias)}</div>
-      ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-ed="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}
-      <section class="card" style="margin-top:16px"><div class="sect"><h2>Hábitos</h2><span class="tools"><button type="button" class="sm" id="rHab">${icon("plus")}Hábito</button></span></div><div class="list">${hs.map(rowH).join("") || `<p class="mute" style="margin:0">Nenhum hábito neste dia.</p>`}</div></section>
-      ${tudo ? `<p class="rot-limpa"><button type="button" class="btn sm ghost" id="rotLimpa">${icon("x")}Limpar rotina</button></p>` : ""}`;
-
+    return `<section class="card"><div class="sect"><h2>Hábitos</h2><span class="tools"><button type="button" class="sm" id="rHab">${icon("plus")}Hábito</button></span></div><div class="list">${hs.map(rowH).join("") || `<p class="mute" style="margin:0">Nenhum hábito neste dia.</p>`}</div></section>
+      ${tem ? `<p class="rot-limpa"><button type="button" class="btn sm ghost" id="rotLimpa">${icon("x")}Limpar rotina</button></p>` : ""}`;
+  };
+  const ligaHabitos = (root, d) => {
     const Q = s => root.querySelector(s);
-    /* 22/12: limpar a rotina inteira (pedido dele). Apaga todos os blocos e hábitos. */
+    /* 22/12: limpar a rotina (pedido dele). Desde 26/12 o calendário é um só, então o que foi marcado num dia só fica. */
     if (Q("#rotLimpa")) Q("#rotLimpa").onclick = async () => {
-      const bl = Store.list("bloco"), hb = Store.list("habito");
-      if (!confirm(`Apagar a rotina inteira? São ${bl.length} blocos e ${hb.length} hábitos. Não dá pra desfazer (só pelo backup).`)) return;
+      const bl = Store.list("bloco").filter(b => !b.data), hb = Store.list("habito");
+      if (!confirm(`Apagar a rotina? São ${bl.length} ${bl.length === 1 ? "bloco que se repete" : "blocos que se repetem"} e ${hb.length} ${hb.length === 1 ? "hábito" : "hábitos"}. O que você marcou num dia só continua. Não dá pra desfazer (só pelo backup).`)) return;
       try { for (const r of [...bl, ...hb]) await Store.del(r.id); V.toast("Rotina limpa."); } catch (e) { V.fail(e); }
     };
-    ligaGrade(Q("#rotG"));
-    const anda = n => { st.rotD = addDays(d, n * (dia ? 1 : 7)); V.refresh(); };
-    Q("#rPrev").onclick = () => anda(-1); Q("#rNext").onclick = () => anda(1);
-    Q("#rHoje").onclick = () => { st.rotD = t; st.rotTopo = null; Q("#rotG").scrollTop = 0; V.refresh(); };
-    const sugere = dia ? d : dias.includes(t) ? t : dias[0];
-    Q("#rBloco").onclick = () => V.editBloco({}, sugere);
     Q("#rHab").onclick = () => V.editHabito();
-    root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => { st.rotV = b.dataset.rv; V.refresh(); });
-    root.querySelectorAll("[data-gd]").forEach(b => b.onclick = () => { st.rotD = b.dataset.gd; st.rotV = "dia"; V.refresh(); });
-    root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(Store.get(b.dataset.ed), sugere));
     root.querySelectorAll("[data-eh]").forEach(b => b.onclick = () => V.editHabito(Store.get(b.dataset.eh)));
     root.querySelectorAll("[data-hp]").forEach(b => b.onclick = () => V.rotinaMarcar(b.dataset.hp, d, 1).catch(V.fail));
     root.querySelectorAll("[data-hm]").forEach(b => b.onclick = () => V.rotinaMarcar(b.dataset.hm, d, -1).catch(V.fail));
     root.querySelectorAll("[data-hp1]").forEach(b => b.onclick = () => V.rotinaMarcar(b.dataset.hp1, d, hFeito(Store.get(b.dataset.hp1), d) ? -1 : 1).catch(V.fail));
   };
 
-  /** para a aba Hoje: blocos (com o dia em que começaram, pra abrir o certo) e hábitos de um dia */
+  /** para a aba Hoje: blocos com hora (e o dia em que começaram, pra abrir o certo), os de dia inteiro e os hábitos */
   V.rotinaDia = d => ({
     blocos: trechos(d).map(t => ({ ...t.b, occ: t.dia, ini: mostra(t.b.ini), fim: mostra(t.b.fim), m0: t.m0, m1: t.m1, acaba: !t.resto && viraDia(t.b) ? 1440 + min(t.b.fim) : t.m1 })),
+    diaTodo: V.itens().filter(b => b.todo && cai(b, d)),
     habitos: habitosDo(d).map(h => ({ ...h, v: +(h.feitos && h.feitos[d]) || 0, m: +h.meta || 1, ok: hFeito(h, d) })),
-    temRotina: !!Store.list("bloco").length
+    temRotina: !!V.itens().length
   });
 })();

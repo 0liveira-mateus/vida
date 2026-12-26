@@ -110,8 +110,8 @@
     "Prévia pronta": "Prévia pronta. Próximo: mandar a mensagem com o link.",
     "Contatado": "Você já mandou a mensagem ou a prévia. Agora é esperar e cobrar o retorno na data marcada.",
     "Negociando": "Respondeu. Vocês estão conversando sobre pacote e preço.",
-    "Fechado": "Disse sim. Próximo: combinar pagamento e criar as entregas na aba Projeto.",
-    "Em produção": "Você está fazendo o trabalho de verdade. As entregas e prazos estão na aba Projeto.",
+    "Fechado": "Disse sim. Próximo: combinar pagamento e marcar as datas na aba Projeto.",
+    "Em produção": "Você está fazendo o trabalho de verdade. As datas estão na aba Projeto.",
     "No ar": "Entregue e publicado. Agora é manter e receber a mensalidade.",
     "Perdido": "Não quis agora. Dá para tentar de novo daqui a alguns meses."
   };
@@ -121,7 +121,7 @@
     if (!c) { root.innerHTML = `<div class="card empty"><b>Cliente não encontrado.</b><a class="btn sm" href="#clientes">Voltar para Clientes</a></div>`; return; }
     const est = c.estagio || "Lead", idx = ETAPAS_CLI.indexOf(est), save = (o, msg) => Store.put("cliente", o, c.id).then(() => msg && V.toast(msg)).catch(V.fail);
     const tarefas = c.tarefas || [], hist = [...(c.historico || [])].sort((a, b) => b.d.localeCompare(a.d)), feitas = tarefas.filter(t => t.ok).length;
-    const ents = V.entregas().filter(e => e.cliente === c.id).sort((a, b) => (a.prazo || "").localeCompare(b.prazo || ""));
+    const ents = V.itens().filter(e => e.cliente === c.id).sort((a, b) => (a.data || "9").localeCompare(b.data || "9"));
     const vids = Store.list("video").filter(v => v.cliente === c.id);
     const links = parseLinks(c.links), capa = capaOk(c.capa), previa = links.find(l => /prévia|previa/i.test(l.label));
     const aberto = !ENCERRADO.includes(est);
@@ -156,9 +156,9 @@
           <form class="addline" id="addLog"><label class="sr" for="lgIn">O que aconteceu</label><input id="lgIn" placeholder="O que aconteceu?" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Registrar</button></form>
           <ol class="tl">${hist.map(h => `<li><time datetime="${esc(h.d)}">${esc(fdate(h.d))}</time><span>${esc(h.t)}</span><button type="button" class="ico sm ghost" data-hx="${esc(h.d + "|" + h.t)}" aria-label="Apagar registro">${icon("x")}</button></li>`).join("") || `<li class="mute" style="grid-template-columns:1fr">Nada registrado ainda.</li>`}</ol></section>`,
       projeto: `<div class="grid g2">
-        <section class="card"><div class="sect"><h2>Entregas</h2><button type="button" class="sm" id="addEnt">${icon("plus")}Entrega</button></div>
-          ${info("Entrega é um trabalho com prazo que você faz para este cliente: o site no ar, um vídeo, uma automação, um material. Cada uma aparece na Agenda no dia do prazo.")}
-          <div class="list">${ents.map(e => `<button type="button" class="row" data-ent="${e.id}"><span class="dot" style="--c:var(--acc)">${icon("box")}</span><span><span class="t">${esc(e.titulo)}</span><small>${esc([e.tipo, e.status || "A fazer"].filter(Boolean).join(" · "))}</small></span><span class="r">${e.status === "Entregue" ? `<span class="chip ok">Entregue</span>` : e.prazo ? V.dueChip(e.prazo) : ""}</span></button>`).join("") || `<p class="mute" style="margin:0">Nenhuma entrega ainda. Quando fechar, crie uma para cada coisa que vai entregar.</p>`}</div></section>
+        <section class="card"><div class="sect"><h2>No calendário</h2><button type="button" class="sm" id="addEnt">${icon("plus")}Adicionar</button></div>
+          ${info("O que você marcar aqui pra este cliente aparece na Rotina e no Cronograma, no dia certo.")}
+          <div class="list">${ents.map(e => `<button type="button" class="row" data-ent="${e.id}"><span class="dot" style="--c:var(--acc)">${icon("box")}</span><span><span class="t">${esc(e.titulo)}</span><small>${esc(e.data ? V.dataLonga(e.data) + (e.todo ? "" : ", às " + e.ini) : "Se repete" + (e.todo ? "" : ", às " + e.ini))}</small></span><span class="r">${e.status === "Entregue" ? `<span class="chip ok">Entregue</span>` : ""}</span></button>`).join("") || `<p class="mute" style="margin:0">Nada marcado pra este cliente.</p>`}</div></section>
         <section class="card"><div class="sect"><h2>Valores e vídeos</h2></div>
           ${info("Quanto o projeto custa e quanto ele paga por mês. Os vídeos ligados a este cliente aparecem aqui também.")}
           <div class="grid g2 keep"><button type="button" class="kpi kbtn" id="edVal3"><small>Projeto</small><b class="num">${c.valor ? esc(brl(c.valor)) : "—"}</b></button><button type="button" class="kpi kbtn" id="edVal4"><small>Mensalidade</small><b class="num">${c.mensal ? esc(brl(c.mensal)) : "—"}</b></button></div>
@@ -200,95 +200,18 @@
     root.querySelectorAll("[data-hx]").forEach(b => b.onclick = () => { const old = c.historico || [], k = b.dataset.hx, i = old.findIndex(h => h.d + "|" + h.t === k); Store.put("cliente", { historico: old.filter((_, j) => j !== i) }, c.id).then(() => V.toast("Registro apagado.", () => Store.put("cliente", { historico: old }, c.id))).catch(V.fail); });
     $("#pxIn")?.addEventListener("change", e => save({ proximo: e.target.value }, e.target.value ? "Retorno marcado." : "Retorno tirado."));
     root.querySelectorAll("[data-px]").forEach(b => b.onclick = () => { const n = +b.dataset.px; save({ proximo: n ? V.addDays(today(), n) : "" }, n ? `Retorno em ${fdate(V.addDays(today(), n))}.` : "Retorno tirado."); });
-    if ($("#addEnt")) $("#addEnt").onclick = () => V.editEntrega({ cliente: c.id, tipo: "Site" });
-    root.querySelectorAll("[data-ent]").forEach(b => b.onclick = () => V.editEntrega(Store.get(b.dataset.ent)));
+    if ($("#addEnt")) $("#addEnt").onclick = () => V.editBloco({ cliente: c.id, todo: true }, today());
+    root.querySelectorAll("[data-ent]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ent)));
     root.querySelectorAll("[data-vid]").forEach(b => b.onclick = () => V.editVideo(Store.get(b.dataset.vid)));
   };
 
-  /* ---------- CRONOGRAMA: o ano inteiro (26/12/2026, pedido dele: nada de "próximas 2 semanas") ----------
-     Ano = 12 meses a partir do mês atual; tocar num mês abre o mês; tocar num dia anota nele.
-     Registro "entrega" {titulo, prazo, status, cliente, link, notas, conta}. "fora" = saiu da tela (não é apagado). */
-  V.entregas = () => Store.list("entrega").filter(e => !e.fora);
-  V.editEntrega = (x = {}) => {
-    const feito = x.status === "Entregue", esp = V.espCampo("entrega", x);
-    let prazo = x.prazo || today();
-    V.evDlg({
-      nome: x.id ? "Editar entrega" : "Nova entrega", titulo: x.titulo || "", ph: "O que entregar",
-      linhas: [
-        { ic: "cal", html: `<div class="evd-q">${V.dataHTML("enD", prazo, "Dia da entrega")}</div>` },
-        { ic: "users", html: `<select id="enC" class="evd-s" aria-label="Cliente">${cliOpts().map(([k, l]) => `<option value="${esc(k)}" ${k === (x.cliente || "") ? "selected" : ""}>${k ? esc(l) : "Sem cliente"}</option>`).join("")}</select>` },
-        ...(x.id ? [{ ic: "check", html: `<label class="evd-v"><input type="checkbox" id="enF" ${feito ? "checked" : ""}><span>Já entreguei</span></label>` }] : []),
-        { html: `<details class="evd-m"><summary>Mais opções</summary><div><label>Link<input id="enL" value="${esc(x.link || "")}" placeholder="Onde está o arquivo ou a prévia" autocomplete="off"></label><label>Anotações<textarea id="enN" rows="3">${esc(x.notas || "")}</textarea></label>
-          <label>Espaço<select id="enE">${esp.opts.map(([k, l]) => `<option value="${k}" ${k === esp.def ? "selected" : ""}>${esc(l)}</option>`).join("")}</select></label></div></details>` }
-      ],
-      liga: dlg => V.dataLiga(dlg, "enD", v => { prazo = v; }),
-      onSave: async (titulo, fechar) => {
-        const q = i => document.getElementById(i), ja = q("enF") ? q("enF").checked : false;
-        await Store.put("entrega", { titulo, prazo, cliente: q("enC").value, link: q("enL").value.trim(), notas: q("enN").value.trim(), conta: q("enE").value, tipo: x.tipo || "Site", status: ja ? "Entregue" : feito || !x.status ? "A fazer" : x.status, ...(ja && !feito ? { entregue: today() } : {}) }, x.id);
-        fechar(); V.toast("Entrega salva.");
-      },
-      onDelete: x.id ? fechar => { fechar(); V.remove(x.id, "Entrega"); } : null
-    });
-  };
-
-  /** tudo que tem data: entregas, vídeos com publicação marcada e retornos de clientes */
+  /** tudo que tem data: o que ele marcou no calendário (Rotina e Cronograma, em views-rotina.js), vídeos com publicação marcada e retornos de clientes */
   V.agenda = () => {
     const ev = [];
-    for (const e of V.entregas()) if (e.prazo) ev.push({ id: e.id, d: e.prazo, t: e.titulo, k: "Entrega", done: e.status === "Entregue", open: () => V.editEntrega(Store.get(e.id)), feito: () => Store.put("entrega", { status: "Entregue", entregue: today() }, e.id), c: "var(--acc)", esp: V.espDe(e) });
+    for (const b of V.itens()) if (b.data) ev.push({ id: b.id, d: b.data, t: b.titulo, h: b.todo ? "" : b.ini, k: "Agenda", done: b.status === "Entregue" || b.data < today(), open: () => V.editBloco(V.item(b.id), b.data), c: "var(--acc)", esp: V.espDe(b) });
     for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), feito: () => Store.put("video", { etapa: "Publicado" }, v.id), c: "var(--warn)", esp: V.espDe(v) });
     for (const c of Store.list("cliente")) if (c.proximo && !ENCERRADO.includes(c.estagio)) ev.push({ d: c.proximo, t: "Falar com " + c.nome, k: "Cliente", done: false, open: () => V.abrirCliente(c.id), c: "var(--teal)", esp: V.espDe(c) });
     return ev.sort((a, b) => a.d.localeCompare(b.d));
-  };
-
-  V.views.entregas = root => {
-    const t0 = today(), st = V.state, esp = V.esp();
-    let mais = {}; try { mais = JSON.parse(localStorage.getItem("vida-cron-mais")) || {}; } catch (e) {}
-    const ev = V.agenda().filter(x => (esp === "tudo" || x.esp === esp) && (x.k === "Entrega" || mais[x.k])), porDia = {};
-    for (const x of ev) (porDia[x.d] ??= []).push(x);
-    const mes = st.cronM, ini = V.mIdx(st.cronA || t0.slice(0, 7)), nomeM = i => V.mName(i).split(" ")[0], anoM = i => V.mYm(i).slice(0, 4), curto = i => `${V.mTiny(i)} ${anoM(i)}`;
-    const atrasada = x => x.k === "Entrega" && !x.done && x.d < t0;
-    const semana = ["D", "S", "T", "Q", "Q", "S", "S"], vazios = i => V.parse(V.mYm(i) + "-01").getDay(), dia = (i, n) => `${V.mYm(i)}-${V.pad(n)}`;
-    const mini = i => {
-      const n = Array.from({ length: V.dim(i) }, (_, k) => porDia[dia(i, k + 1)] || []).flat().length;
-      return `<section class="cy-m ${V.mYm(i) === t0.slice(0, 7) ? "hj" : ""}" data-mes="${V.mYm(i)}"><button type="button" class="cy-h" data-abre="${V.mYm(i)}" aria-label="Abrir ${esc(V.mName(i))}${n ? `, ${n} marcados` : ""}"><b>${esc(nomeM(i))}</b><small class="num">${anoM(i)}</small></button>
-        <div class="cy-g" aria-hidden="true">${semana.map(l => `<i>${l}</i>`).join("")}${"<span></span>".repeat(vazios(i))}${Array.from({ length: V.dim(i) }, (_, k) => {
-          const d = dia(i, k + 1), es = porDia[d] || [], meu = es.filter(x => x.k === "Entrega");
-          return `<span class="cy-d ${d === t0 ? "hj" : d < t0 ? "foi" : ""} ${meu.some(atrasada) ? "late" : meu.some(x => !x.done) ? "tem" : meu.length ? "ok" : ""} ${es.length > meu.length ? "outro" : ""}" data-d="${d}"${es.length ? ` title="${esc(es.map(x => x.t).join("\n"))}"` : ""}>${k + 1}</span>`; }).join("")}</div></section>`;
-    };
-    const grande = i => `<div class="cm"><div class="cm-s" aria-hidden="true">${["dom", "seg", "ter", "qua", "qui", "sex", "sáb"].map(l => `<span>${l}</span>`).join("")}</div><div class="cm-g">${"<span class=\"cm-v\"></span>".repeat(vazios(i))}${Array.from({ length: V.dim(i) }, (_, k) => {
-      const d = dia(i, k + 1), es = porDia[d] || [];
-      return `<div class="cm-d ${d === t0 ? "hj" : d < t0 ? "foi" : ""}" data-d="${d}"><button type="button" class="cm-n num" data-n="${d}" aria-label="${esc(V.dataLonga(d))}${es.length ? `, ${es.length} no dia` : ""}">${k + 1}</button>${es.slice(0, 3).map(x => `<button type="button" class="cm-e ${x.k === "Entrega" ? "" : "outro"} ${x.done ? "done" : ""} ${atrasada(x) ? "late" : ""}" data-ev="${ev.indexOf(x)}">${esc(x.t)}</button>`).join("")}${es.length > 3 ? `<button type="button" class="cm-e mais" data-n="${d}">mais ${es.length - 3}</button>` : ""}${es.length ? `<i class="cm-p" aria-hidden="true">${es.slice(0, 4).map(x => `<u class="${atrasada(x) ? "late" : x.k === "Entrega" && !x.done ? "tem" : ""}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${"<span class=\"cm-v\"></span>".repeat((7 - (vazios(i) + V.dim(i)) % 7) % 7)}</div></div>`;
-    const row = (e, i) => `<div class="row" data-id="${e.id}" style="--i:${Math.min(i, 12)};cursor:default"><button type="button" class="tick" aria-pressed="${e.status === "Entregue"}" data-tick="${e.id}" aria-label="Marcar ${esc(e.titulo)} como entregue">${icon("check")}</button>
-      <button type="button" class="t" data-open="${e.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(e.titulo)}${e.cliente ? `<small style="font-weight:400">${esc(cliName(e.cliente))}</small>` : ""}</button>
-      <span class="r">${dueChip(e.prazo, e.status === "Entregue")}${e.link && safeUrl(e.link) ? `<a href="${esc(safeUrl(e.link))}" target="_blank" rel="noopener" class="mute" style="font-size:13px">abrir</a>` : ""}</span></div>`;
-    const todas = V.noEsp(V.entregas()).filter(e => !mes || (e.prazo || "").startsWith(mes)).sort((a, b) => (a.prazo || "9").localeCompare(b.prazo || "9"));
-    const falta = todas.filter(e => e.status !== "Entregue"), prontas = todas.filter(e => e.status === "Entregue").reverse();
-    const m = mes ? V.mIdx(mes) : 0;
-    root.innerHTML = `<div class="head rot-head"><div><h1>Cronograma</h1><p class="sub">O que você tem pra entregar, no ano inteiro. Toque num dia pra anotar.</p></div><div class="tools"><button type="button" class="pri" id="addEnt">${icon("plus")}Adicionar</button></div></div>
-      <div class="tools rot-nav"><button type="button" class="sm" id="cHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="cPrev" aria-label="${mes ? "Mês anterior" : "12 meses antes"}">${icon("left")}</button><button type="button" class="ico sm ghost" id="cNext" aria-label="${mes ? "Próximo mês" : "Próximos 12 meses"}">${icon("right")}</button></span>
-        <strong class="rot-d">${esc(mes ? V.mName(m) : `${curto(ini)} – ${curto(ini + 11)}`)}</strong><div class="chips" role="group" aria-label="Ver"><button type="button" data-cv="mes" aria-pressed="${!!mes}">Mês</button><button type="button" data-cv="ano" aria-pressed="${!mes}">Ano</button></div></div>
-      ${mes ? grande(m) : `<div class="cy">${Array.from({ length: 12 }, (_, k) => mini(ini + k)).join("")}</div>`}
-      <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${[["Vídeo", "Vídeos"], ["Cliente", "Falar com clientes"]].map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
-      ${falta.length ? `<div class="card"><div class="sect"><h2>${mes ? "Falta entregar neste mês" : "Falta entregar"}</h2><span class="chip num">${falta.length}</span></div><div class="list">${falta.map(row).join("")}</div></div>` : ""}
-      ${prontas.length ? `<details class="card" style="margin-top:16px"><summary style="cursor:pointer;font-weight:600;min-height:44px;display:flex;align-items:center">Entregues (${prontas.length})</summary><div class="list">${prontas.map(row).join("")}</div></details>` : ""}`;
-
-    const Q = s => root.querySelector(s), dedo = matchMedia("(pointer:coarse)").matches;
-    const abreMes = x => { st.cronM = x; V.refresh(); scrollTo(0, 0); };
-    const abreDia = d => {
-      const es = porDia[d] || []; if (!es.length) return V.editEntrega({ prazo: d });
-      V.acoes({ titulo: V.dataLonga(d), itens: [...es.map(x => ({ l: x.t, sub: x.k === "Entrega" ? (x.done ? "Entregue" : atrasada(x) ? "Atrasada" : "") : x.k, fn: () => x.open() })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editEntrega({ prazo: d }) }] });
-    };
-    Q("#addEnt").onclick = () => V.editEntrega(mes && mes !== t0.slice(0, 7) ? { prazo: mes + "-01" } : {});
-    const anda = n => { if (mes) st.cronM = V.mYm(m + n); else st.cronA = V.mYm(ini + 12 * n); V.refresh(); };
-    Q("#cPrev").onclick = () => anda(-1); Q("#cNext").onclick = () => anda(1);
-    Q("#cHoje").onclick = () => { if (mes) st.cronM = t0.slice(0, 7); else st.cronA = ""; V.refresh(); };
-    root.querySelectorAll("[data-cv]").forEach(b => b.onclick = () => abreMes(b.dataset.cv === "ano" ? "" : mes || (st.cronA && st.cronA !== t0.slice(0, 7) ? st.cronA : t0.slice(0, 7))));
-    /* no ano: com o mouse o dia abre direto; com o dedo o dia é pequeno demais, então o toque abre o mês */
-    root.querySelectorAll(".cy-m").forEach(s => s.onclick = e => { const d = e.target.closest("[data-d]"); if (d && !dedo) abreDia(d.dataset.d); else abreMes(s.dataset.mes); });
-    root.querySelectorAll(".cm-d").forEach(c => c.onclick = e => { const x = e.target.closest("[data-ev]"); if (x && getComputedStyle(x).display !== "none") ev[+x.dataset.ev].open(); else abreDia(c.dataset.d); });
-    root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { mais[b.dataset.mais] = !mais[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(mais)); } catch (e) {} V.refresh(); });
-    root.querySelectorAll("[data-open]").forEach(b => b.onclick = () => V.editEntrega(Store.get(b.dataset.open)));
-    root.querySelectorAll("[data-tick]").forEach(b => b.onclick = () => { const e = Store.get(b.dataset.tick), s = e.status === "Entregue" ? "A fazer" : "Entregue"; Store.put("entrega", { status: s, ...(s === "Entregue" ? { entregue: today() } : {}) }, e.id).then(() => V.toast(s === "Entregue" ? "Entregue. Boa!" : "Voltou pra lista.")).catch(V.fail); });
   };
 
   /* ---------- VÍDEOS ---------- */
