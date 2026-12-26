@@ -1,4 +1,4 @@
-/* Rotina e Cronograma: um calendário só, no jeito do Google Agenda (26/12/2026, pedido dele), e os hábitos do dia.
+/* Cronograma: o calendário do app, no jeito do Google Agenda, e os hábitos do dia (26/12/2026: Rotina e Cronograma viraram esta aba só, pedido dele).
    Registros: "bloco" {titulo, ini, fim, data}                         → um dia só
               "bloco" {titulo, ini, fim, dias[0-6], desde, ate, menos[]} → repete ("menos" = dias tirados da repetição)
               "habito" {titulo, meta (vezes no dia), dias[], feitos{data:n}}
@@ -241,10 +241,10 @@
     g.scrollTop = st.rotTopo; g.addEventListener("scroll", () => { if (g.isConnected) st.rotTopo = g.scrollTop; }, { passive: true });
   }
 
-  /* ---------- calendário único (26/12/2026: "vincule as duas abas pra que elas funcionem da mesma forma") ----------
-     Rotina e Cronograma são a mesma tela, com os mesmos itens, a mesma janela e a mesma data. Só muda a visão em que cada aba abre. */
+  /* ---------- calendário único (26/12/2026: "Junta em uma") ----------
+     Abre na semana (no celular, no dia); Mês e Ano a um toque. Hábitos e "Limpar rotina" ficam embaixo do Dia e da Semana. */
   const VISTAS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"], ["ano", "Ano"]], EXTRAS = [["Vídeo", "Vídeos"], ["Cliente", "Falar com clientes"]];
-  const vistas = () => st.calV ??= { rotina: matchMedia("(max-width:700px)").matches ? "dia" : "semana", entregas: "ano" };
+  const vista = () => st.calV ??= matchMedia("(max-width:700px)").matches ? "dia" : "semana";
   const extrasOn = () => { try { return JSON.parse(localStorage.getItem("vida-cron-mais")) || {}; } catch (e) { return {}; } };
   /** ano: 12 meses a partir do mês atual, andando de 12 em 12 */
   const iniAno = d => { const a = V.mIdx(today().slice(0, 7)); return a + 12 * Math.floor((V.mIdx(d.slice(0, 7)) - a) / 12); };
@@ -257,7 +257,7 @@
   /** no ano: azul = marcado só nesse dia; ponto = se repete. O que é de quase todo dia não pinta o ano inteiro */
   const marca = e => e.x ? "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
   const sugestao = () => {
-    const v = vistas()[V.route()] || "semana", d = st.calD || today(), t = today();
+    const v = vista(), d = st.calD || today(), t = today();
     if (v === "dia") return [{}, d];
     if (v === "semana") { const s = addDays(d, -dow(d)); return [{}, t >= s && t <= addDays(s, 6) ? t : s]; }
     return [{ todo: true }, v === "mes" ? doMes(V.mIdx(d.slice(0, 7))) : t];
@@ -279,22 +279,22 @@
       return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.x ? "outro" : e.h ? "hora" : ""}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
   };
 
-  const calendario = aba => root => {
-    const t = today(), v = vistas()[aba], d = st.calD ||= t, L = V.itens(), mais = extrasOn(), X = V.agenda().filter(x => mais[x.k]), rotina = aba === "rotina";
+  V.views.entregas = root => {
+    const t = today(), v = vista(), d = st.calD ||= t, L = V.itens(), mais = extrasOn(), X = V.agenda().filter(x => mais[x.k]);
     const seg = addDays(d, -dow(d)), dias = v === "dia" ? [d] : Array.from({ length: 7 }, (_, i) => addDays(seg, i)), mi = V.mIdx(d.slice(0, 7)), ai = iniAno(d), grade = v === "dia" || v === "semana";
     const MES = x => parse(x).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), p6 = parse(addDays(seg, 6)), mc = i => `${V.mTiny(i)} ${V.mYm(i).slice(0, 4)}`;
     const per = v === "dia" ? V.dataLonga(d) : v === "mes" ? V.mName(mi) : v === "ano" ? `${mc(ai)} – ${mc(ai + 11)}` : `${parse(seg).getDate()}${MES(seg) !== MES(dias[6]) ? " " + MES(seg) : ""} – ${p6.getDate()} ${MES(dias[6])} ${p6.getFullYear()}`;
     const [antes, depois] = { dia: ["Dia anterior", "Próximo dia"], semana: ["Semana anterior", "Próxima semana"], mes: ["Mês anterior", "Próximo mês"], ano: ["12 meses antes", "Próximos 12 meses"] }[v];
     const semDia = L.filter(b => !b.data && !(b.dias || []).length);
-    root.innerHTML = `<div class="head rot-head"><div><h1>${rotina ? "Rotina" : "Cronograma"}</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools"><button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
+    root.innerHTML = `<div class="head rot-head"><div><h1>Cronograma</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools"><button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
       <div class="tools rot-nav"><button type="button" class="sm" id="rHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="rPrev" aria-label="${antes}">${icon("left")}</button><button type="button" class="ico sm ghost" id="rNext" aria-label="${depois}">${icon("right")}</button></span>
         <strong class="rot-d">${esc(per)}</strong><div class="chips" role="group" aria-label="Ver">${VISTAS.map(([k, l]) => `<button type="button" data-rv="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div></div>
       ${grade ? `<div class="rg-w">${gradeHTML(dias, L, X)}</div>` : v === "mes" ? mesHTML(d, L, X) : anoHTML(d, L, X)}
       ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-ed="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}
       <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
-      ${rotina ? habitosHTML(v === "dia" ? d : t) : ""}`;
+      ${grade ? habitosHTML(v === "dia" ? d : t) : ""}`;
 
-    const Q = s => root.querySelector(s), vai = (vista, dia) => { vistas()[aba] = vista; if (dia) st.calD = dia; V.refresh(); };
+    const Q = s => root.querySelector(s), vai = (nova, dia) => { st.calV = nova; if (dia) st.calD = dia; V.refresh(); };
     const lista = x => {
       const es = doDia(x, L, X).sort((a, b) => a.m - b.m); if (!es.length) return V.editBloco({ todo: true }, x);
       V.acoes({ titulo: V.dataLonga(x), itens: [...es.map(e => ({ l: e.t, sub: e.x ? e.x.k : e.h ? `${e.h} – ${mostra(e.b.fim)}` : "Dia inteiro", fn: e.abre })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editBloco({ todo: true }, x) }, { l: "Abrir o dia", ic: "cal", fn: () => vai("dia", x) }] });
@@ -321,12 +321,10 @@
     root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => vai(b.dataset.rv));
     root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ed), sugestao()[1]));
     root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
-    if (rotina) ligaHabitos(root, v === "dia" ? d : t);
+    if (grade) ligaHabitos(root, v === "dia" ? d : t);
   };
-  V.views.rotina = calendario("rotina");
-  V.views.entregas = calendario("entregas");
 
-  /* hábitos: só na aba Rotina */
+  /* hábitos: embaixo do Dia e da Semana */
   const habitosHTML = d => {
     const hs = habitosDo(d), tem = Store.list("bloco").some(b => !b.data) || Store.list("habito").length;
     const rowH = h => {

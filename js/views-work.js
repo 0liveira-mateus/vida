@@ -157,7 +157,7 @@
           <ol class="tl">${hist.map(h => `<li><time datetime="${esc(h.d)}">${esc(fdate(h.d))}</time><span>${esc(h.t)}</span><button type="button" class="ico sm ghost" data-hx="${esc(h.d + "|" + h.t)}" aria-label="Apagar registro">${icon("x")}</button></li>`).join("") || `<li class="mute" style="grid-template-columns:1fr">Nada registrado ainda.</li>`}</ol></section>`,
       projeto: `<div class="grid g2">
         <section class="card"><div class="sect"><h2>No calendário</h2><button type="button" class="sm" id="addEnt">${icon("plus")}Adicionar</button></div>
-          ${info("O que você marcar aqui pra este cliente aparece na Rotina e no Cronograma, no dia certo.")}
+          ${info("O que você marcar aqui pra este cliente aparece no Cronograma, no dia certo.")}
           <div class="list">${ents.map(e => `<button type="button" class="row" data-ent="${e.id}"><span class="dot" style="--c:var(--acc)">${icon("box")}</span><span><span class="t">${esc(e.titulo)}</span><small>${esc(e.data ? V.dataLonga(e.data) + (e.todo ? "" : ", às " + e.ini) : "Se repete" + (e.todo ? "" : ", às " + e.ini))}</small></span><span class="r">${e.status === "Entregue" ? `<span class="chip ok">Entregue</span>` : ""}</span></button>`).join("") || `<p class="mute" style="margin:0">Nada marcado pra este cliente.</p>`}</div></section>
         <section class="card"><div class="sect"><h2>Valores e vídeos</h2></div>
           ${info("Quanto o projeto custa e quanto ele paga por mês. Os vídeos ligados a este cliente aparecem aqui também.")}
@@ -205,7 +205,7 @@
     root.querySelectorAll("[data-vid]").forEach(b => b.onclick = () => V.editVideo(Store.get(b.dataset.vid)));
   };
 
-  /** tudo que tem data: o que ele marcou no calendário (Rotina e Cronograma, em views-rotina.js), vídeos com publicação marcada e retornos de clientes */
+  /** tudo que tem data: o que ele marcou no Cronograma (views-rotina.js), vídeos com publicação marcada e retornos de clientes */
   V.agenda = () => {
     const ev = [];
     for (const b of V.itens()) if (b.data) ev.push({ id: b.id, d: b.data, t: b.titulo, h: b.todo ? "" : b.ini, k: "Agenda", done: b.status === "Entregue" || b.data < today(), open: () => V.editBloco(V.item(b.id), b.data), c: "var(--acc)", esp: V.espDe(b) });

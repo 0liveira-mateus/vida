@@ -210,10 +210,10 @@ window.V = (() => {
   };
 
   /* rotas */
-  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Cronograma", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
+  const NAV = [["hoje", "Hoje", "home"], ["entregas", "Cronograma", "cal"], ["clientes", "Clientes", "users"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
 
-  /* espaços: cada registro pertence a um (campo "conta"). Hoje e Rotina mostram tudo junto;
+  /* espaços: cada registro pertence a um (campo "conta"). Hoje e Cronograma mostram tudo junto;
      as outras abas mostram só o espaço escolhido no topo (guardado neste aparelho). */
   V.ESP = [["pessoal", "Pessoal"], ["trabalho", "Trabalho"], ["estudio", "Estúdio · Sites"], ["ia", "Projetos de IA"]];
   V.ESP_NOME = Object.fromEntries(V.ESP);
@@ -235,7 +235,8 @@ window.V = (() => {
   V.noEsp = arr => { const e = V.esp(); return e === "tudo" ? arr : arr.filter(x => V.espDe(x) === e); };
   /** campo "Espaço" dos formulários: registro novo nasce no espaço aberto */
   V.espCampo = (tipo, x = {}) => ({ k: "conta", l: "Espaço", t: "select", opts: V.ESP, def: x.id ? V.espDe(x) : V.esp() !== "tudo" ? V.esp() : V.espDe({ ...x, _tipo: tipo }) });
-  V.route = () => (location.hash.replace("#", "") || "hoje").split("?")[0];
+  /* 26/12: Rotina e Cronograma viraram uma aba só ("Junta em uma"). Link antigo pra #rotina abre o Cronograma. */
+  V.route = () => { const r = (location.hash.replace("#", "") || "hoje").split("?")[0]; return r === "rotina" ? "entregas" : r; };
   V.go = r => { location.hash = r; };
   /* Cards recolhíveis (pedido dele, 21/12): todo card com título (h2) ganha o mesmo botão de abrir/fechar no canto do cabeçalho.
      Fica lembrado por tela + título, neste aparelho. Tocar no título também abre e fecha. */

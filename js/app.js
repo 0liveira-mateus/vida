@@ -1,11 +1,11 @@
 /* Monta a casca (menu, abas do celular, botão +) e liga tudo. */
 (() => {
   const { esc, icon } = V;
-  const SHORT = { hoje: "Hoje", rotina: "Rotina", clientes: "Clientes", entregas: "Cronograma", videos: "Vídeos", metas: "Metas", financas: "Grana", vagas: "Vagas", notas: "Notas", metricas: "Métricas" };
-  const QUICK = { rotina: () => V.calNovo(), hoje: () => V.editMeta({ periodo: "mes", ref: V.today().slice(0, 7) }), clientes: () => V.editCliente(), cliente: () => V.editCliente(), entregas: () => V.calNovo(), videos: () => V.editVideo(), metas: () => V.editMeta(), financas: () => V.editLanc(), vagas: () => V.state.vgTab === "cv" ? V.novoCurriculo() : V.editVaga(), notas: () => V.editNota(), metricas: () => V.editSite() };
+  const SHORT = { hoje: "Hoje", entregas: "Cronograma", clientes: "Clientes", videos: "Vídeos", metas: "Metas", financas: "Grana", vagas: "Vagas", notas: "Notas", metricas: "Métricas" };
+  const QUICK = { hoje: () => V.editMeta({ periodo: "mes", ref: V.today().slice(0, 7) }), clientes: () => V.editCliente(), cliente: () => V.editCliente(), entregas: () => V.calNovo(), videos: () => V.editVideo(), metas: () => V.editMeta(), financas: () => V.editLanc(), vagas: () => V.state.vgTab === "cv" ? V.novoCurriculo() : V.editVaga(), notas: () => V.editNota(), metricas: () => V.editSite() };
 
   /* Celular: 4 abas fixas + "Mais" (folha de baixo com o resto). Com 9 abas a barra passava da tela e o iPhone afastava o zoom. */
-  const TAB = ["hoje", "rotina", "videos", "financas"];
+  const TAB = ["hoje", "entregas", "videos", "financas"];
   const MAIS_IC = `<svg class="i" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>`;
   function abrirMais() {
     let d = document.getElementById("dlgMais");
@@ -24,7 +24,7 @@
     <div class="app entra">
       <header class="top"><a class="brand" href="#hoje">vida<i>.</i></a>
         <nav class="nav" aria-label="Seções">${V.nav.map(([k, l, ic], i) => `<a href="#${k}" data-nav="${k}" style="--i:${i}" title="${esc(l)}">${icon(ic)}<span class="nl">${esc(SHORT[k] || l)}</span></a>`).join("")}</nav>
-        <label class="esp" title="Espaço: Hoje e Rotina mostram tudo junto"><span class="sr">Espaço</span><select id="esp">${[["tudo", "Tudo"], ...V.ESP].map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
+        <label class="esp" title="Espaço: Hoje e Cronograma mostram tudo junto"><span class="sr">Espaço</span><select id="esp">${[["tudo", "Tudo"], ...V.ESP].map(([k, l]) => `<option value="${k}">${esc(l)}</option>`).join("")}</select></label>
         <details class="conta"><summary aria-label="Conta e backup">M</summary><div class="conta-m"><span id="mode"></span>
           <button class="sm ghost" id="bak">Baixar backup</button><label class="btn sm ghost" style="display:inline-flex;font-weight:500;color:var(--ink)">Importar<input type="file" id="imp" accept=".json,application/json" class="sr" multiple></label>
           <button class="sm ghost hide" id="pushLocal">Enviar dados locais para a nuvem</button>
