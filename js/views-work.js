@@ -215,8 +215,26 @@
   };
 
   /* ---------- VÍDEOS ---------- */
-  V.editVideo = (x = {}) => V.form({
-    title: x.id ? "Vídeo" : "Novo vídeo", values: x,
+  /* Thumbnail (26/12/2026: "vinculadas aos vídeos nos detalhes deles"). A capa vem no próprio vídeo (campo capa) ou, pros antigos e pras refeitas,
+     na lista `capas` que o PC manda junto do resumo da fábrica: { id: caminho na pasta privada }. A da lista é sempre a mais nova. */
+  V.capaVid = v => ((Store.list("fabrica")[0] || {}).capas || {})[v.id] || v.capa || "";
+  V.capaUrl = async v => {
+    const arq = V.capaVid(v), urls = V.state.revUrl = V.state.revUrl || {}, k = "capa:" + v.id, u = urls[k];
+    if (u && u.arq === arq && u.ate > Date.now()) return u.url;
+    const url = await Store.arquivoUrl(arq); urls[k] = { url, arq, ate: Date.now() + 50 * 60e3 }; return url;
+  };
+  const thumbHTML = v => {
+    if (!v.id || !V.ehDaFabrica(v)) return "";
+    if (!V.capaVid(v)) return `<p class="mute vthumb-n">${v.arquivo ? "Este vídeo ainda está sem thumbnail." : "A thumbnail é feita junto com o vídeo, na rodada das 3h."}</p>`;
+    return `<section class="vthumb" aria-label="Thumbnail"><a class="vthumb-i" id="vtI" target="_blank" rel="noopener" aria-label="Abrir a thumbnail inteira"><img alt="Thumbnail de ${esc(v.titulo)}" hidden></a><div><b>Thumbnail</b><p class="mute" id="vtS" role="status">Carregando…</p><a class="btn sm ghost" id="vtA" target="_blank" rel="noopener" hidden>Ver inteira</a></div></section>`;
+  };
+  const thumbLiga = v => {
+    const a = document.getElementById("vtI"); if (!a) return;
+    const s = document.getElementById("vtS"), b = document.getElementById("vtA"), img = a.querySelector("img"), falhou = () => { s.textContent = "Não consegui carregar. Feche e abra de novo."; };
+    V.capaUrl(v).then(url => { img.onload = () => { img.hidden = false; s.textContent = "A capa deste vídeo."; a.href = b.href = url; b.hidden = false; }; img.onerror = falhou; img.src = url; }).catch(falhou);
+  };
+  V.editVideo = (x = {}) => { V.form({
+    title: x.id ? "Vídeo" : "Novo vídeo", values: x, topo: thumbHTML(x),
     fields: [
       { k: "titulo", l: "Título ou ideia", req: true, full: true },
       { k: "canal", l: "Canal / projeto", list: [...new Set(Store.list("video").map(v => v.canal).filter(Boolean))], ph: "Canal dark, cliente, TikTok…" },
@@ -230,7 +248,7 @@
     ],
     onSave: o => Store.put("video", o, x.id).then(() => V.toast("Vídeo salvo.")),
     onDelete: x.id ? () => V.remove(x.id, "Vídeo") : null
-  });
+  }); thumbLiga(x); };
 
   /* Fábrica: o vídeo (ou o roteiro) chega com revisao "pendente". O Mateus assiste aqui, aprova ou pede ajuste.
      Aprovar = postar (pedido dele em 21/12/2026): o PC (fabrica/youtube.mjs, a cada 10 min) sobe o original e marca "postado".
@@ -262,9 +280,9 @@
       <p class="mute rev-sub">Aprovou: o PC posta em até 10 minutos. Pediu ajuste: a fábrica refaz e manda de novo. Reprovou: não vai pro canal.</p>
       ${canais.length > 1 ? `<div class="chips rev-canais" role="group" aria-label="Filtrar a revisão por canal">${chip("", todos.length)}${canais.map(c => chip(c, todos.filter(v => (v.canal || "Sem canal") === c).length)).join("")}</div>` : ""}
       <div class="rev-lista">${fila.map(v => `<article class="rev-it" data-rev="${v.id}">
-        ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${v.capa ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${v.capa ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
-        <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", v.capa ? "com capa" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
-        ${v.capa ? `<a class="rev-capa-link hide" data-capa-link="${v.id}" target="_blank" rel="noopener">Ver a capa inteira</a>` : ""}
+        ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${V.capaVid(v) ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${V.capaVid(v) ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
+        <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", V.capaVid(v) ? "com thumbnail" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
+        ${V.capaVid(v) ? `<a class="rev-capa-link hide" data-capa-link="${v.id}" target="_blank" rel="noopener">Ver a thumbnail inteira</a>` : ""}
         ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
         <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button><button type="button" class="ghost rec" data-rec="${v.id}">Reprovar</button></div>
         <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
@@ -427,15 +445,15 @@
     const buscarDe = (k, arq) => Store.arquivoUrl(arq).then(url => (urls[k] = { url, arq, ate: Date.now() + 50 * 60e3 }, url));
     const fresca = v => frescaDe(v.id, v.arquivo), buscar = v => buscarDe(v.id, v.arquivo);
     /* capa (thumbnail): aparece no botão Assistir e vira o pôster do vídeo */
-    const capaDe = v => v.capa ? frescaDe("capa:" + v.id, v.capa) : null;
+    const capaDe = v => V.capaVid(v) ? frescaDe("capa:" + v.id, V.capaVid(v)) : null;
     const mostrarCapa = (id, url) => {
       root.querySelectorAll(`[data-capa="${id}"]`).forEach(i => { if (i.getAttribute("src") !== url) i.src = url; i.hidden = false; });
       root.querySelectorAll(`[data-capa-link="${id}"]`).forEach(a => { a.href = url; a.classList.remove("hide"); });
     };
     root.querySelectorAll("[data-capa]").forEach(img => {
-      const v = Store.get(img.dataset.capa); if (!v || !v.capa) return;
+      const v = Store.get(img.dataset.capa); if (!v || !V.capaVid(v)) return;
       const pronta = capaDe(v);
-      if (pronta) mostrarCapa(v.id, pronta); else buscarDe("capa:" + v.id, v.capa).then(u => mostrarCapa(v.id, u)).catch(() => {});
+      if (pronta) mostrarCapa(v.id, pronta); else V.capaUrl(v).then(u => mostrarCapa(v.id, u)).catch(() => {});
     });
     const abrir = (box, id, url, tocar) => {
       const el = document.createElement("video");

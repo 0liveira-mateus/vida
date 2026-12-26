@@ -100,7 +100,7 @@ window.V = (() => {
     const n = (parseInt(el.value.replace(/\D/g, "").slice(0, 11)) || 0) / 100;
     el.value = n ? brl(n) : ""; el.setSelectionRange(el.value.length, el.value.length);
   });
-  V.form = ({ title, fields, values = {}, onSave, onDelete, saveLabel = "Salvar", extra }) => {
+  V.form = ({ title, fields, values = {}, onSave, onDelete, saveLabel = "Salvar", topo, extra }) => {
     let dlg = $("#dlg"); if (dlg) dlg.remove();
     dlg = document.createElement("dialog"); dlg.id = "dlg"; dlg.setAttribute("aria-labelledby", "dlgT");
     const val = f => values[f.k] ?? f.def ?? (f.t === "check" ? false : "");
@@ -116,7 +116,7 @@ window.V = (() => {
       return `<label class="${cls}" data-k="${f.k}"><span>${esc(f.l)}${f.req ? " *" : ""}</span>${ctl}${f.hint ? `<small style="font-weight:400">${esc(f.hint)}</small>` : ""}</label>`;
     };
     dlg.innerHTML = `<form method="dialog" id="dform"><div class="dh"><strong id="dlgT">${esc(title)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" id="dx">${V.icon("x")}</button></div>
-      <div class="db">${fields.map(fieldHtml).join("")}${extra || ""}
+      <div class="db">${topo || ""}${fields.map(fieldHtml).join("")}${extra || ""}
       <div class="da">${onDelete ? `<button type="button" class="danger" id="ddel">Excluir</button>` : ""}<button type="button" id="dcan">Cancelar</button><button type="submit" class="pri" id="dsav">${esc(saveLabel)}</button></div></div></form>`;
     document.body.append(dlg);
     const read = () => {
