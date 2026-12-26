@@ -179,6 +179,14 @@
     return `<button type="button" class="rg-e ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" data-eb="${b.id}" data-occ="${t.dia}" ${t.resto || viraDia(b) ? "data-fixo" : ""} aria-label="${esc(`${b.titulo}, das ${mostra(b.ini)} às ${mostra(b.fim)}`)}"
       style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(b.titulo)}</b><small class="num">${mostra(b.ini)}${alto < 34 ? "" : ` – ${mostra(b.fim)}`}</small><i class="rg-alca" aria-hidden="true"></i></button>`;
   };
+  /* evento do Google: só leitura, com contorno em vez de cheio. Toque abre no Google Agenda; "Ocupado" não tem detalhe e deixa clicar por baixo */
+  const googleHTML = t => {
+    const { g } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.d < today() || (t.d === today() && t.m1 <= agoraM()), link = g.link && V.safeUrl(g.link), h0 = hm(t.m0), h1 = hm(t.m1 % 1440), tag = link ? "a" : "span";
+    return `<${tag} class="rg-g ${g.livre ? "livre" : ""} ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" ${link ? `href="${esc(link)}" target="_blank" rel="noopener"` : `role="note"`} draggable="false" title="${esc(g.titulo)}" aria-label="${esc(`${g.titulo}, das ${h0} às ${h1}, Google Agenda`)}"
+      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(g.titulo)}</b><small class="num">${h0}${alto < 34 ? "" : ` – ${h1}`}</small></${tag}>`;
+  };
+  const doGoogle = d => comG ? V.gcal.eventos(d) : [];
+  let comG = false; /* a tela liga e desliga a cada desenho */
   const faixaHTML = (d, L, X) => {
     const es = doDia(d, L, X).filter(e => !e.h), cabe = es.length > 3 ? 2 : 3;
     return `<div class="rg-t" data-td="${d}">${es.slice(0, cabe).map((e, k) => `<button type="button" class="rg-tc ${e.x ? "outro" : ""} ${d < today() ? "foi" : ""}" data-k="${k}">${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="rg-tc mais" data-lista>mais ${es.length - cabe}</button>` : ""}</div>`;
@@ -188,7 +196,7 @@
     return `<div class="rg" id="rotG" tabindex="0" aria-label="Horários" style="--n:${dias.length};--px:${PX}px">
       <div class="rg-top"><span class="rg-q"></span>${dias.map(d => `<button type="button" class="rg-d ${d === t ? "hj" : ""}" data-gd="${d}" aria-label="${esc(V.dataLonga(d))}"><small>${DIAS[dow(d)]}</small><b class="num">${parse(d).getDate()}</b></button>`).join("")}<span class="rg-q rg-tl">dia<br>todo</span>${dias.map(d => faixaHTML(d, L, X)).join("")}</div>
       <div class="rg-m"><div class="rg-ax" aria-hidden="true">${Array.from({ length: 23 }, (_, i) => `<span class="num" style="top:${(i + 1) * PX}px">${V.pad(i + 1)}:00</span>`).join("")}</div>
-      ${dias.map(d => `<div class="rg-c ${d === t ? "hj" : ""}" data-col="${d}">${arruma(trechos(d)).map(x => eventoHTML({ ...x, d, fimD: d })).join("")}${d === t ? `<i class="rg-now" style="top:${n / 60 * PX}px"></i>` : ""}</div>`).join("")}</div></div>`;
+      ${dias.map(d => `<div class="rg-c ${d === t ? "hj" : ""}" data-col="${d}">${arruma([...trechos(d), ...doGoogle(d).filter(g => !g.dia).map(g => ({ g, m0: g.m0, m1: g.m1 }))].sort((x, y) => x.m0 - y.m0 || y.m1 - x.m1)).map(x => x.g ? googleHTML({ ...x, d }) : eventoHTML({ ...x, d, fimD: d })).join("")}${d === t ? `<i class="rg-now" style="top:${n / 60 * PX}px"></i>` : ""}</div>`).join("")}</div></div>`;
   };
 
   /* mouse: clicar ou arrastar no vazio cria; arrastar um bloco muda o horário ou o dia; puxar a borda de baixo muda a duração.
@@ -209,12 +217,13 @@
     let toque = false, engole = false;
     g.addEventListener("click", e => {
       if (engole) { engole = false; e.stopPropagation(); e.preventDefault(); return; }
+      if (e.target.closest(".rg-g")) return;
       const ev = e.target.closest("[data-eb]"); if (ev) return V.editBloco(V.item(ev.dataset.eb), ev.dataset.occ);
       const c = e.target.closest(".rg-c"); if (c && toque) { const m = Math.min(1380, Math.floor(emMin(c, e.clientY) / 30) * 30); criar(c, m, m + 60); }
     }, true);
     g.addEventListener("pointerdown", e => {
       toque = e.pointerType === "touch"; engole = false;
-      const c = e.target.closest(".rg-c"); if (toque || e.button || !c) return;
+      const c = e.target.closest(".rg-c"); if (toque || e.button || !c || e.target.closest(".rg-g")) return;
       const ev = e.target.closest("[data-eb]"), x0 = e.clientX, y0 = e.clientY, p0 = emMin(c, y0);
       if (ev && ev.hasAttribute("data-fixo")) return;
       if (!ev) e.preventDefault();
@@ -240,8 +249,9 @@
       addEventListener("pointermove", move); addEventListener("pointerup", solta); addEventListener("pointercancel", para); addEventListener("keydown", esc_);
     });
     /* abre perto da hora atual e depois guarda onde ele deixou */
-    if (st.rotTopo == null) { const ms = [...g.querySelectorAll(".rg-e")].map(e => e.offsetTop), alvo = g.querySelector(".rg-now") ? (agoraM() / 60 - 1.5) * PX : ms.length ? Math.min(...ms) - PX / 2 : 6.5 * PX; st.rotTopo = Math.max(0, alvo); }
-    g.scrollTop = st.rotTopo; g.addEventListener("scroll", () => { if (g.isConnected) st.rotTopo = g.scrollTop; }, { passive: true });
+    if (st.rotTopo == null) { const ms = [...g.querySelectorAll(".rg-e,.rg-g")].map(e => e.offsetTop), alvo = g.querySelector(".rg-now") ? (agoraM() / 60 - 1.5) * PX : ms.length ? Math.min(...ms) - PX / 2 : 6.5 * PX; st.rotTopo = Math.max(0, alvo); }
+    g.scrollTop = st.rotTopo; const col0 = cols[0].dataset.col + cols.length; if (st.rotLado && st.rotLado[0] === col0) g.scrollLeft = st.rotLado[1];
+    g.addEventListener("scroll", () => { if (g.isConnected) { st.rotTopo = g.scrollTop; st.rotLado = [col0, g.scrollLeft]; } }, { passive: true });
   }
 
   /* ---------- calendário único (26/12/2026: "Junta em uma") ----------
@@ -257,10 +267,11 @@
   /** tudo que cai num dia. ordem: dia inteiro, marcado só nesse dia, o que se repete */
   const doDia = (d, L, X = []) => [
     ...L.filter(b => cai(b, d)).map(b => ({ b, t: b.titulo, h: b.todo ? "" : mostra(b.ini), m: b.todo ? -1 : min(b.ini), p: b.todo ? 0 : b.data ? 1 : 2, abre: () => V.editBloco(b, d) })),
-    ...X.filter(x => x.d === d).map(x => ({ x, t: x.t, h: "", m: -1, p: 0, abre: x.open }))
+    ...X.filter(x => x.d === d).map(x => ({ x, t: x.t, h: "", m: -1, p: 0, abre: x.open })),
+    ...doGoogle(d).map(g => ({ x: { k: "Google Agenda", g }, t: g.titulo, h: g.dia ? "" : hm(g.m0), m: g.dia ? -1 : g.m0, p: g.dia ? 0 : 2, abre: () => { const u = g.link && V.safeUrl(g.link); u ? window.open(u, "_blank", "noopener") : V.toast("Essa agenda só mostra que o horário está ocupado."); } }))
   ].sort((a, b) => a.p - b.p || a.m - b.m);
   /** no ano: azul = marcado só nesse dia; ponto = se repete. O que é de quase todo dia não pinta o ano inteiro */
-  const marca = e => e.x ? "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
+  const marca = e => e.x ? e.x.g && e.x.g.rep ? "" : "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
   const sugestao = () => {
     const v = vista(), d = st.calD || today(), t = today();
     if (v === "dia") return [{}, d];
@@ -275,22 +286,32 @@
       <div class="cy-g" aria-hidden="true">${LETRA.map(l => `<i>${l}</i>`).join("")}${"<span></span>".repeat(dow(V.mYm(i) + "-01"))}${Array.from({ length: V.dim(i) }, (_, n) => {
         const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), ms = es.map(marca), tx = es.filter((_, j) => ms[j]).map(e => (e.h ? e.h + " " : "") + e.t).join("\n");
         return `<span class="cy-d ${x === t ? "hj" : x < t ? "foi" : ""} ${ms.includes("tem") ? "tem" : ""} ${ms.includes("ponto") ? "ponto" : ""}" data-d="${x}"${tx ? ` title="${esc(tx)}"` : ""}>${n + 1}</span>`; }).join("")}</div></section>`).join("")}</div>
-      <p class="mute cy-leg">Azul: marcado só nesse dia. Ponto: se repete. O que é de quase todo dia aparece no Mês, na Semana e no Dia.</p>`;
+      <p class="mute cy-leg">Azul: marcado só nesse dia. Ponto: se repete${comG ? " ou é do Google" : ""}. O que é de quase todo dia aparece no Mês, na Semana e no Dia.</p>`;
   };
   const mesHTML = (d, L, X) => {
     const i = V.mIdx(d.slice(0, 7)), v = dow(V.mYm(i) + "-01"), t = today(), vazio = n => `<span class="cm-v"></span>`.repeat(n);
     return `<div class="cm"><div class="cm-s" aria-hidden="true">${DIAS.map(l => `<span>${l}</span>`).join("")}</div><div class="cm-g">${vazio(v)}${Array.from({ length: V.dim(i) }, (_, n) => {
-      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(marca).filter(Boolean).slice(0, 4);
-      return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.x ? "outro" : e.h ? "hora" : ""}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
+      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(e => marca(e) || (e.x ? "ponto" : "")).filter(Boolean).slice(0, 4);
+      return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.h ? "hora" : ""} ${e.x ? "outro" : ""}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
   };
 
+  /** Google Agenda no Cronograma (26/12: "Mostra lá também"): busca só os dias na tela que estão velhos (5 min; no ano, 30) */
+  const puxaG = () => {
+    if (!st.calG || !V.gcal) return; const [a, b] = st.calG, vs = []; for (let d = a; d <= b; d = addDays(d, 1)) vs.push(d);
+    const f = vs.filter(d => V.gcal.velho(d, vs.length > 60 ? 30 : 5)); if (!f.length) return;
+    const k = f[0] + f[f.length - 1]; if (st.calGk === k) return; st.calGk = k;
+    /* espera se ele estiver criando ou arrastando um bloco */
+    const pinta = () => { if (V.route() !== "entregas") return; document.querySelector(".rg-f") ? setTimeout(pinta, 800) : V.refresh(); };
+    V.gcal.carregarFaixa(f[0], f[f.length - 1]).then(m => { st.calGk = ""; if (m || V.gcal.precisaRenovar() !== !!document.getElementById("calRen")) pinta(); }, () => { st.calGk = ""; });
+  };
   V.views.entregas = root => {
     const t = today(), v = vista();
     /* quem está em "hoje" acompanha a virada do dia, mesmo com o app aberto a noite toda */
     if (!st.calD || st.calD === st.calT) st.calD = t; st.calT = t;
-    V._viraCal ??= setInterval(() => { if (!document.hidden && V.route() === "entregas" && st.calT !== today() && !document.querySelector("dialog[open]")) V.refresh(); }, 20e3);
-    const d = st.calD, L = V.itens(), mais = extrasOn(), X = V.agenda().filter(x => mais[x.k]);
+    V._viraCal ??= setInterval(() => { if (document.hidden || V.route() !== "entregas") return; if (st.calT !== today() && !document.querySelector("dialog[open]")) V.refresh(); else puxaG(); }, 20e3);
+    const d = st.calD, L = V.itens(), mais = extrasOn(), G = V.gcal && V.gcal.ligado(), X = V.agenda().filter(x => mais[x.k]);
     const seg = iniSem(d), dias = v === "dia" ? [d] : Array.from({ length: 7 }, (_, i) => addDays(seg, i)), mi = V.mIdx(d.slice(0, 7)), ai = iniAno(d), grade = v === "dia" || v === "semana";
+    comG = !!G && mais.Google !== false; st.calG = !comG ? null : grade ? [dias[0], dias[dias.length - 1]] : v === "mes" ? [V.mYm(mi) + "-01", addDays(V.mYm(mi + 1) + "-01", -1)] : [V.mYm(ai) + "-01", addDays(V.mYm(ai + 12) + "-01", -1)]; puxaG();
     const MES = x => parse(x).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), p6 = parse(addDays(seg, 6)), mc = i => `${V.mTiny(i)} ${V.mYm(i).slice(0, 4)}`;
     const per = v === "dia" ? V.dataLonga(d) : v === "mes" ? V.mName(mi) : v === "ano" ? `${mc(ai)} – ${mc(ai + 11)}` : `${parse(seg).getDate()}${MES(seg) !== MES(dias[6]) ? " " + MES(seg) : ""} – ${p6.getDate()} ${MES(dias[6])} ${p6.getFullYear()}`;
     const [antes, depois] = { dia: ["Dia anterior", "Próximo dia"], semana: ["Semana anterior", "Próxima semana"], mes: ["Mês anterior", "Próximo mês"], ano: ["12 meses antes", "Próximos 12 meses"] }[v];
@@ -298,15 +319,16 @@
     root.innerHTML = `<div class="head rot-head"><div><h1>Cronograma</h1><p class="sub">${grade ? `Toque num horário vazio pra adicionar${matchMedia("(pointer:fine)").matches ? ". Arraste um bloco pra mudar a hora ou o dia" : ""}.` : v === "ano" && matchMedia("(pointer:coarse)").matches ? "Toque num mês pra abrir." : "Toque num dia pra adicionar."}</p></div><div class="tools"><button type="button" class="pri" id="rBloco">${icon("plus")}Adicionar</button></div></div>
       <div class="tools rot-nav"><button type="button" class="sm" id="rHoje">Hoje</button><span class="rot-s"><button type="button" class="ico sm ghost" id="rPrev" aria-label="${antes}">${icon("left")}</button><button type="button" class="ico sm ghost" id="rNext" aria-label="${depois}">${icon("right")}</button></span>
         <strong class="rot-d">${esc(per)}</strong><div class="chips" role="group" aria-label="Ver">${VISTAS.map(([k, l]) => `<button type="button" data-rv="${k}" aria-pressed="${v === k}">${l}</button>`).join("")}</div></div>
+      ${comG && V.gcal.precisaRenovar() ? `<p class="g-av"><span>O Google parou de atualizar.</span><button type="button" class="sm" id="calRen">Atualizar</button></p>` : ""}
       ${grade ? `<div class="rg-w">${gradeHTML(dias, L, X)}</div>` : v === "mes" ? mesHTML(d, L, X) : anoHTML(d, L, X)}
       ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-ed="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}
-      <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
+      <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${!V.gcal ? "" : G ? `<button type="button" class="sm ghost" data-mais="Google" aria-pressed="${comG}">${comG ? icon("check") : ""}Google Agenda</button>` : `<button type="button" class="sm ghost" id="calCon">${icon("plus")}Conectar Google Agenda</button>`}${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
       ${grade ? habitosHTML(v === "dia" ? d : t) : ""}`;
 
     const Q = s => root.querySelector(s), vai = (nova, dia) => { st.calV = nova; if (dia) st.calD = dia; V.refresh(); };
     const lista = x => {
       const es = doDia(x, L, X).sort((a, b) => a.m - b.m); if (!es.length) return V.editBloco({ todo: true }, x);
-      V.acoes({ titulo: V.dataLonga(x), itens: [...es.map(e => ({ l: e.t, sub: e.x ? e.x.k : e.h ? `${e.h} – ${mostra(e.b.fim)}` : "Dia inteiro", fn: e.abre })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editBloco({ todo: true }, x) }, { l: "Abrir o dia", ic: "cal", fn: () => vai("dia", x) }] });
+      V.acoes({ titulo: V.dataLonga(x), itens: [...es.map(e => ({ l: e.t, sub: e.x ? (e.x.g && !e.x.g.dia ? `${e.h} – ${hm(e.x.g.m1 % 1440)} · ` : "") + e.x.k : e.h ? `${e.h} – ${mostra(e.b.fim)}` : "Dia inteiro", fn: e.abre })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editBloco({ todo: true }, x) }, { l: "Abrir o dia", ic: "cal", fn: () => vai("dia", x) }] });
     };
     if (grade) {
       ligaGrade(Q("#rotG"));
@@ -329,7 +351,10 @@
     Q("#rBloco").onclick = () => V.calNovo();
     root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => vai(b.dataset.rv));
     root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ed), sugestao()[1]));
-    root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
+    root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = b.dataset.mais === "Google" ? m.Google === false : !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
+    const google = f => f().then(() => V.refresh()).catch(e => V.toast(e.message));
+    if (Q("#calRen")) Q("#calRen").onclick = () => google(V.gcal.renovar);
+    if (Q("#calCon")) Q("#calCon").onclick = () => google(() => V.gcal.conectar());
     if (grade) ligaHabitos(root, v === "dia" ? d : t);
   };
 
