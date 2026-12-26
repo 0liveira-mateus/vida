@@ -166,7 +166,8 @@ window.V = (() => {
     dlg.addEventListener("click", e => { if (e.target === dlg) fechar(); });
     if (onDelete) dlg.querySelector("[data-del]").onclick = () => onDelete(fechar);
     dlg.querySelector("form").addEventListener("submit", async e => {
-      e.preventDefault(); const b = dlg.querySelector("button[type=submit]"); b.disabled = true;
+      e.preventDefault(); const ruim = [...dlg.querySelectorAll("[data-dg]")].find(i => i.getClientRects().length && !i.ok()); if (ruim) return ruim.focus();
+      const b = dlg.querySelector("button[type=submit]"); b.disabled = true;
       try { await onSave(dlg.querySelector("#evT").value.trim() || "(Sem título)", fechar); } catch (er) { V.fail(er); } finally { b.disabled = false; }
     });
     liga && liga(dlg);
@@ -176,12 +177,70 @@ window.V = (() => {
   };
   /** data por extenso que abre o calendário do aparelho ao tocar */
   V.dataLonga = d => { const p = parse(d), o = { weekday: "short", day: "numeric", month: "long" }; if (p.getFullYear() !== new Date().getFullYear()) o.year = "numeric"; const t = p.toLocaleDateString("pt-BR", o).replace(".", ""); return t[0].toUpperCase() + t.slice(1); };
-  V.dataHTML = (id, d, rot) => `<label class="evd-d"><span>${esc(V.dataLonga(d))}</span><input type="date" id="${id}" value="${esc(d)}" aria-label="${esc(rot)}" required></label>`;
+  /* ---------- hora e data de digitar (26/12/2026: "deixe poder digitar") ---------- */
+  /** "14", "1430", "14:30", "14h30", "9h", "meio-dia" → minutos do dia. null = não entendi */
+  V.leHora = s => {
+    s = String(s).trim().toLowerCase(); if (/^meio[ -]?dia$/.test(s)) return 720; if (/^meia[ -]?noite$/.test(s)) return 0;
+    const m = s.match(/^(\d{1,2})\s*(?:h|hs|hrs?|horas?)?$/) || s.match(/^(\d{1,2})\s*(?:[:.,h]|hs|\s)\s*(\d{2})\s*(?:h|m|min)?$/) || s.match(/^(\d{1,2})(\d{2})\s*h?$/); if (!m) return null;
+    const h = +m[1], n = +(m[2] || 0); return h === 24 && !n ? 0 : h > 23 || n > 59 ? null : h * 60 + n;
+  };
+  /** "28/12", "28", "28 de dezembro", "5/1/27", "amanhã", "segunda" → AAAA-MM-DD. Sem ano: o mais perto de hoje (já passou faz tempo = ano que vem) */
+  V.leData = s => {
+    s = String(s).trim().toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/[.,]/g, " ").replace(/\s+/g, " ").trim();
+    const t = today(), SEM = ["dom", "seg", "ter", "qua", "qui", "sex", "sab"], MES = ["jan", "fev", "mar", "abr", "mai", "jun", "jul", "ago", "set", "out", "nov", "dez"];
+    const fixo = { hoje: 0, amanha: 1, "depois de amanha": 2, ontem: -1 }[s]; if (fixo != null) return addDays(t, fixo);
+    const nome = s.match(/^(dom(?:ingo)?|seg(?:unda)?|ter(?:ca)?|qua(?:rta)?|qui(?:nta)?|sex(?:ta)?|sab(?:ado)?)(?:[ -]feira)?(?: (?=\d)|$)/);
+    if (nome) { s = s.slice(nome[0].length); if (!s) return addDays(t, (SEM.indexOf(nome[1].slice(0, 3)) - parse(t).getDay() + 7) % 7); }
+    const faz = (a, m, d) => { const x = `${a}-${pad(m)}-${pad(d)}`; return m >= 1 && m <= 12 && d >= 1 && ymd(parse(x)) === x ? x : null; };
+    const semAno = (m, d) => { const a = +t.slice(0, 4), x = faz(a, m, d); return x && x >= addDays(t, -60) ? x : faz(a + 1, m, d) || x; };
+    let m = s.match(/^(\d{1,2})$/); if (m) { for (let k = 0, a = +t.slice(0, 4), b = +t.slice(5, 7); k < 12; k++, b++) { if (b > 12) { b = 1; a++; } const x = faz(a, b, +m[1]); if (x && x >= t) return x; } return null; }
+    m = s.match(/^(\d{1,2})[\/ -](\d{1,2})(?:[\/ -](\d{4}|\d{2}))?$/); if (m) return m[3] ? faz(+m[3] + (m[3].length === 2 ? 2000 : 0), +m[2], +m[1]) : semAno(+m[2], +m[1]);
+    m = s.match(/^(\d{1,2})o? (?:de )?([a-z]{3,9})(?: (?:de )?(\d{4}))?$/); const n = m ? MES.indexOf(m[2].slice(0, 3)) + 1 : 0; if (!n) return null;
+    return m[3] ? faz(+m[3], n, +m[1]) : semAno(n, +m[1]);
+  };
+  /** campo de texto que entende o que ele digitou quando sai do campo ou aperta Enter. Não entendeu: avisa embaixo e não deixa salvar.
+      le(texto) → valor ou null; escreve() → texto do valor atual; muda(valor); ex: exemplo do aviso; lista() → [{v, chave (ordem), l, sub, on}] sugestões; chave(valor) → posição dele nessa ordem */
+  V.digita = (i, { le, escreve, muda, ex, lista, chave = v => v }) => {
+    const linha = i.closest(".evd-q, .evd-ate"), ids = i.id + "L"; let pop = null, sel = -1, ops = [], andou = false, entrou = false;
+    const aviso = m => { let e = document.getElementById(i.id + "X"); if (!m) { e && e.remove(); i.removeAttribute("aria-invalid"); return; } if (!e) { e = document.createElement("p"); e.id = i.id + "X"; e.className = "evd-er"; e.setAttribute("role", "alert"); linha.after(e); } e.textContent = m; i.setAttribute("aria-invalid", "true"); };
+    i.mostra = () => { i.value = i.dataset.v = escreve(); aviso(""); };
+    i.ok = () => { if (i.value.trim() === i.dataset.v) { i.mostra(); return true; } const v = le(i.value); if (v == null) { aviso(`Não entendi. Escreva como ${ex}.`); return false; } muda(v); i.mostra(); return true; };
+    const marca = (k, rola) => { sel = k; if (!pop) return; [...pop.children].forEach((o, n) => { o.classList.toggle("on", n === k); o.setAttribute("aria-selected", n === k); }); const o = pop.children[k]; if (o) { i.setAttribute("aria-activedescendant", o.id); if (rola) pop.scrollTop = o.offsetTop - (rola === "meio" ? 48 : 4); } };
+    const poe = () => { if (!pop) return; const r = i.getBoundingClientRect(), vv = window.visualViewport, topo = vv ? vv.offsetTop : 0, alt = vv ? vv.height : innerHeight, baixo = topo + alt - r.bottom - 12, cima = r.top - topo - 12, sobe = baixo < 150 && cima > baixo, h = Math.max(96, Math.min(240, sobe ? cima : baixo)); pop.style.maxHeight = h + "px"; pop.style.left = Math.max(8, Math.min(r.left, innerWidth - pop.offsetWidth - 8)) + "px"; pop.style.top = (sobe ? r.top - 4 - Math.min(h, pop.offsetHeight) : r.bottom + 4) + "px"; };
+    const fecha = () => { if (!pop) return; pop.remove(); pop = null; andou = false; i.setAttribute("aria-expanded", "false"); i.removeAttribute("aria-activedescendant"); removeEventListener("resize", poe); window.visualViewport?.removeEventListener("resize", poe); i.closest("dialog")?.removeEventListener("scroll", poe); };
+    const escolhe = k => { const o = ops[k]; fecha(); if (o) { muda(o.v); i.mostra(); } };
+    const abre = () => {
+      if (!lista || pop) return; ops = lista(); pop = document.createElement("div"); pop.className = "evd-l"; pop.id = ids; pop.setAttribute("role", "listbox"); pop.setAttribute("aria-label", i.getAttribute("aria-label"));
+      pop.innerHTML = ops.map((o, k) => `<div role="option" id="${ids}${k}" data-k="${k}"><span class="num">${esc(o.l)}</span>${o.sub ? `<small>${esc(o.sub)}</small>` : ""}</div>`).join("");
+      pop.addEventListener("mousedown", e => e.preventDefault()); pop.addEventListener("click", e => { e.stopPropagation(); const o = e.target.closest("[data-k]"); if (o) escolhe(+o.dataset.k); });
+      i.closest("dialog").append(pop); if (pop.showPopover) { pop.popover = "manual"; pop.showPopover(); }
+      i.setAttribute("aria-expanded", "true"); poe(); marca(Math.max(0, ops.findIndex(o => o.on)), "meio");
+      addEventListener("resize", poe); window.visualViewport?.addEventListener("resize", poe); i.closest("dialog").addEventListener("scroll", poe, { passive: true });
+    };
+    i.dataset.dg = ""; i.mostra();
+    if (lista) { i.setAttribute("role", "combobox"); i.setAttribute("aria-autocomplete", "list"); i.setAttribute("aria-expanded", "false"); i.setAttribute("aria-controls", ids); }
+    i.addEventListener("focus", () => { entrou = true; i.select(); if (i.getAttribute("aria-invalid") !== "true") abre(); }); /* com aviso na tela a lista não abre sozinha por cima dele */ i.addEventListener("click", () => { if (entrou && i.selectionStart === i.selectionEnd) i.setSelectionRange(0, i.value.length); entrou = false; abre(); }); /* o primeiro toque marca tudo: é só digitar por cima */
+    i.addEventListener("blur", () => { fecha(); if (i.isConnected) i.ok(); });
+    i.addEventListener("input", () => { entrou = false; aviso(""); abre(); andou = false; const v = le(i.value); if (v != null && ops.length) { const c = chave(v), k = ops.findIndex(o => o.chave >= c); marca(k < 0 ? ops.length - 1 : k, "meio"); } });
+    i.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if ((e.key === "ArrowDown" || e.key === "ArrowUp") && lista) { e.preventDefault(); if (!pop) return abre(); andou = true; marca(Math.max(0, Math.min(ops.length - 1, sel + (e.key === "ArrowDown" ? 1 : -1))), "meio"); }
+      else if (e.key === "Escape" && pop) { e.preventDefault(); e.stopPropagation(); fecha(); i.mostra(); }
+      else if (e.key === "Enter" && (pop || i.value.trim() !== i.dataset.v)) { e.preventDefault(); if (pop && andou) return escolhe(sel); fecha(); i.ok(); }
+    });
+    return i;
+  };
+  /** data: digita no texto ou toca no calendário (o do aparelho). O valor AAAA-MM-DD fica no input de id "id"; o texto, em id + "T" */
+  V.dataHTML = (id, d, rot) => `<span class="evd-d"><input type="text" id="${id}T" aria-label="${esc(rot)}" autocomplete="off" enterkeyhint="done"><span class="evd-di">${V.icon("cal")}<input type="date" id="${id}" value="${esc(d)}" aria-label="${esc(rot)}: abrir o calendário" required></span></span>`;
   V.dataLiga = (dlg, id, muda) => {
-    const i = dlg.querySelector("#" + id), tx = i.previousElementSibling;
+    const i = dlg.querySelector("#" + id), larg = () => { tx.style.width = Math.max(11, tx.value.length) + 1 + "ch"; };
+    const troca = v => { i.value = i.dataset.v = v; muda && muda(v); };
+    i.dataset.v = i.value;
+    const tx = V.digita(dlg.querySelector("#" + id + "T"), { le: V.leData, escreve: () => V.dataLonga(i.value), muda: troca, ex: "28/12 ou amanhã" });
+    const m0 = tx.mostra; tx.mostra = () => { m0(); larg(); }; larg();
     i.addEventListener("click", () => { try { i.showPicker(); } catch (e) {} });
-    i.addEventListener("change", () => { if (!i.value) i.value = i.dataset.v || today(); i.dataset.v = i.value; tx.textContent = V.dataLonga(i.value); muda && muda(i.value); });
-    i.dataset.v = i.value; return i;
+    i.addEventListener("change", () => { troca(i.value || i.dataset.v || today()); tx.mostra(); });
+    return i;
   };
 
   /* kanban com arrastar (mouse) e botões ‹ › (toque) */

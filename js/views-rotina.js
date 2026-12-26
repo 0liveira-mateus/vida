@@ -105,8 +105,10 @@
     let todo = !!b.todo, data = dia || b.data || st.calD || today(), ini = min(b.ini || hm(h * 60)), dur = b.fim ? (min(b.fim) - ini + 1440) % 1440 || 1440 : 60;
     let tipo = tipoRep(b), ate = b.ate || ""; const per = b.dias && b.dias.length ? [...b.dias] : [dow(data)];
     const tempo = n => n < 60 ? `${n} min` : `${Math.floor(n / 60)} h${n % 60 ? ` ${n % 60}` : ""}`;
-    const opI = () => [...new Set([...Array.from({ length: 96 }, (_, i) => i * 15), ini])].sort((x, y) => x - y).map(m => `<option value="${m}" ${m === ini ? "selected" : ""}>${hm(m)}</option>`).join("");
-    const opF = () => [...new Set([...Array.from({ length: 95 }, (_, i) => (i + 1) * 15), dur])].sort((x, y) => x - y).map(n => `<option value="${n}" ${n === dur ? "selected" : ""}>${hm((ini + n) % 1440)} (${tempo(n)})</option>`).join("");
+    const durDe = m => (m - ini + 1440) % 1440 || 1440;
+    const opI = () => Array.from({ length: 96 }, (_, i) => i * 15).map(m => ({ v: m, chave: m, l: hm(m), on: m === Math.round(ini / 15) * 15 }));
+    /* chave: o que ele digita é a hora do fim; na lista ela anda a partir do começo */
+    const opF = () => Array.from({ length: 95 }, (_, i) => (i + 1) * 15).map(n => ({ v: (ini + n) % 1440, chave: n, l: hm((ini + n) % 1440), sub: tempo(n), on: n === Math.round(dur / 15) * 15 }));
     const opR = () => opcoesRep(data).map(([k, l]) => `<option value="${k}" ${k === tipo ? "selected" : ""}>${esc(l)}</option>`).join("");
     const clis = Store.list("cliente").map(c => [c.id, c.nome || "Sem nome"]).sort((x, y) => x[1].localeCompare(y[1])), feito = b.status === "Entregue", link = b.link && V.safeUrl(b.link);
     const val = id => document.getElementById(id).value.trim();
@@ -114,7 +116,7 @@
     V.evDlg({
       nome: novo ? "Novo bloco" : "Editar bloco", titulo: b.titulo || "", onClose: aoFechar,
       linhas: [
-        { ic: "clock", html: `<div class="evd-q">${V.dataHTML("evD", data, "Dia")}<span class="evd-h" id="evH"><select id="evI" aria-label="Começa">${opI()}</select><span aria-hidden="true">–</span><select id="evF" aria-label="Termina">${opF()}</select></span></div><label class="evd-v"><input type="checkbox" id="evG" ${todo ? "checked" : ""}><span>Dia inteiro</span></label>` },
+        { ic: "clock", html: `<div class="evd-q">${V.dataHTML("evD", data, "Dia")}<span class="evd-h" id="evH"><input type="text" id="evI" aria-label="Começa" inputmode="numeric" autocomplete="off" enterkeyhint="done"><span aria-hidden="true">–</span><input type="text" id="evF" aria-label="Termina" inputmode="numeric" autocomplete="off" enterkeyhint="done"><small id="evT2"></small></span></div><label class="evd-v"><input type="checkbox" id="evG" ${todo ? "checked" : ""}><span>Dia inteiro</span></label>` },
         { ic: "volta", html: `<select id="evR" class="evd-s" aria-label="Repetição">${opR()}</select><div id="evP" class="evd-p">${bolinhas(per)}
           <div class="evd-ate"><span>Termina</span><select id="evN" aria-label="Quando a repetição termina"><option value="">Nunca</option><option value="1" ${ate ? "selected" : ""}>Em um dia</option></select><span id="evA">${V.dataHTML("evU", ate || addDays(data, 30), "Último dia")}</span></div></div><p class="evd-n" id="evS" role="status"></p>` },
         { html: `<details class="evd-m" ${b.cliente || b.link || b.notas ? "open" : ""}><summary>Mais opções</summary><div>
@@ -127,6 +129,7 @@
         const $ = s => dlg.querySelector(s);
         const pinta = () => {
           $("#evP").hidden = tipo !== "per"; $("#evA").hidden = !ate; $("#evH").hidden = todo; $("#evEl").hidden = !$("#evC").value || tipo !== "nao";
+          $("#evT2").textContent = tempo(dur) + (ini + dur > 1440 ? ", até o outro dia" : "");
           const as = todo ? "" : `, às ${hm(ini)}`;
           const ds = diasDe(tipo, data, per); let d1 = data; for (let k = 0; ds.length && !ds.includes(dow(d1)) && k < 7; k++) d1 = addDays(d1, 1);
           $("#evS").textContent = ds.length && novo ? `Começa ${V.dataLonga(d1).toLowerCase()}${as}${tipo === "per" ? `. Repete ${listaDias(ds)}` : ""}.` : tipo === "per" ? `Repete ${listaDias(ds)}${as}.` : "";
@@ -134,8 +137,8 @@
         };
         V.dataLiga(dlg, "evD", v => { if (tipo !== "per" && per.length === 1) per[0] = dow(v); data = v; $("#evR").innerHTML = opR(); dlg.querySelectorAll("[data-dia]").forEach(x => x.setAttribute("aria-pressed", per.includes(+x.dataset.dia))); pinta(); });
         V.dataLiga(dlg, "evU", v => { ate = v < data ? data : v; pinta(); });
-        $("#evI").onchange = e => { ini = +e.target.value; $("#evF").innerHTML = opF(); pinta(); };
-        $("#evF").onchange = e => { dur = +e.target.value; };
+        V.digita($("#evI"), { le: V.leHora, escreve: () => hm(ini), muda: m => { ini = m; $("#evF").mostra(); pinta(); }, ex: "14:30 ou 1430", lista: opI });
+        V.digita($("#evF"), { le: V.leHora, escreve: () => hm((ini + dur) % 1440), muda: m => { dur = durDe(m); pinta(); }, ex: "14:30 ou 1430", lista: opF, chave: durDe });
         $("#evG").onchange = e => { todo = e.target.checked; pinta(); };
         $("#evC").onchange = pinta;
         $("#evR").onchange = e => { tipo = e.target.value; pinta(); };

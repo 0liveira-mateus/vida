@@ -1143,10 +1143,19 @@ dialog.evd{width:min(560px,calc(100% - 24px))}
 .evd-q{display:flex;flex-wrap:wrap;gap:4px 8px;align-items:center}
 .evd-h{display:flex;gap:4px;align-items:center}
 .evd select:not(.x){width:auto;max-width:100%;min-height:44px;padding:0 32px 0 12px;border:0;border-radius:10px;background-color:#ffffff0d;font-size:16px}
-.evd #evF{width:164px}.evd #evI{width:112px}
-.evd-d{position:relative;display:inline-flex;align-items:center;min-height:44px;padding:0 12px;border-radius:10px;background:#ffffff0d;color:var(--ink);font-weight:400;font-size:16px;cursor:pointer}
-.evd-d input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;padding:0}
-.evd-d:focus-within{outline:2px solid var(--acc2);outline-offset:1px}
+.evd-h input{width:84px;min-height:44px;padding:0 8px;border:1px solid transparent;border-radius:10px;background:#ffffff0d;text-align:center;font-variant-numeric:tabular-nums}.evd-h small{color:var(--mute);font-size:14px;margin-left:4px}
+.evd-d{display:inline-flex;align-items:center;max-width:100%;border-radius:10px;background:#ffffff0d}
+.evd-d>input{min-width:0;min-height:44px;padding:0 0 0 12px;border:1px solid transparent;border-radius:10px;background:none}
+.evd-di{position:relative;flex:none;width:44px;height:44px;display:grid;place-items:center;color:var(--mute);border-radius:10px}
+.evd-di input{position:absolute;inset:0;width:100%;height:100%;min-height:0;opacity:0;cursor:pointer;padding:0}
+.evd-di:focus-within{outline:2px solid var(--acc2);outline-offset:-2px}
+.evd [data-dg][aria-invalid=true]{border-color:var(--neg);box-shadow:none}
+.evd-er{margin:4px 0 0;color:var(--neg);font-size:14px}
+.evd-l{position:fixed;inset:auto;margin:0;z-index:5;width:176px;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:#ffffff33 transparent;padding:4px;border:0;border-radius:12px;background:#16181e;color:var(--ink);box-shadow:0 0 0 1px #ffffff1f,0 16px 40px -8px #000}
+.evd-l>div{display:flex;align-items:center;justify-content:space-between;gap:8px;min-height:44px;padding:0 12px;border-radius:8px;font-size:16px;cursor:pointer}
+.evd-l small{color:var(--mute);font-size:14px}
+.evd-l .on{background:var(--acc);color:#fff}.evd-l .on small{color:#ffffffcc}
+@media(hover:hover) and (pointer:fine){.evd-l>div{min-height:36px}.evd-l>div:not(.on):hover{background:#ffffff14}.evd-di:hover{color:var(--ink)}}
 .evd-p{display:grid;gap:8px;margin-top:8px}
 .evd-dias{display:grid;grid-template-columns:repeat(7,minmax(0,44px));margin-left:-4px}
 .evd-dias button{all:unset;cursor:pointer;min-height:44px;display:grid;place-items:center}
