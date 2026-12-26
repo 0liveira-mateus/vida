@@ -40,6 +40,7 @@ window.V = (() => {
     edit: '<path d="M4 20h4L19 9a2.8 2.8 0 00-4-4L4 16v4z"/><path d="M13.5 6.5l4 4"/>',
     box: '<path d="M3.5 8L12 3.5 20.5 8v8L12 20.5 3.5 16z"/><path d="M3.5 8L12 12.5 20.5 8M12 12.5v8"/>',
     chart: '<path d="M4 20V10M10 20V4M16 20v-7M21 20H3"/>',
+    nao: '<circle cx="12" cy="12" r="8.5"/><path d="M6 6l12 12"/>',
     clock: '<circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/>',
     down: '<path d="M12 4v11M7 11l5 5 5-5M5 20h14"/>', up: '<path d="M12 20V9M7 13l5-5 5 5M5 4h14"/>'
   };
@@ -151,13 +152,13 @@ window.V = (() => {
 
   /* ---------- janela de evento, no jeito do Google Agenda (26/12, pedido dele) ----------
      Título grande em cima, uma linha por assunto com ícone, Salvar embaixo. linhas: [{ic, html}] */
-  V.evDlg = ({ nome, titulo = "", ph = "Adicionar título", linhas, liga, onSave, onDelete, onClose }) => {
+  V.evDlg = ({ nome, titulo = "", ph = "Adicionar título", linhas, liga, onSave, onDelete, onClose, extra }) => {
     let dlg = $("#dlg"); if (dlg) dlg.remove();
     dlg = document.createElement("dialog"); dlg.id = "dlg"; dlg.className = "evd"; dlg.setAttribute("aria-label", nome);
     dlg.innerHTML = `<form method="dialog" novalidate><div class="evd-top"><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${V.icon("x")}</button></div>
       <input class="evd-t" id="evT" aria-label="Título" placeholder="${esc(ph)}" value="${esc(titulo)}" autocomplete="off" enterkeyhint="done">
       <div class="evd-b">${linhas.map(l => `<div class="evd-r"${l.id ? ` id="${l.id}"` : ""}><span class="evd-i">${l.ic ? V.icon(l.ic) : ""}</span><div class="evd-c">${l.html}</div></div>`).join("")}</div>
-      <div class="evd-f">${onDelete ? `<button type="button" class="ghost" data-del>Excluir</button>` : ""}<button type="submit" class="pri">Salvar</button></div></form>`;
+      <div class="evd-f">${onDelete ? `<button type="button" class="ghost" data-del>Excluir</button>` : ""}${extra ? `<button type="button" class="ghost" data-extra>${esc(extra.l)}</button>` : ""}<button type="submit" class="pri">Salvar</button></div></form>`;
     document.body.append(dlg);
     let fechado = false;
     const fechar = () => { if (fechado) return; fechado = true; dlg.close(); dlg.remove(); onClose && onClose(); };
@@ -165,6 +166,7 @@ window.V = (() => {
     dlg.addEventListener("cancel", e => { e.preventDefault(); fechar(); });
     dlg.addEventListener("click", e => { if (e.target === dlg) fechar(); });
     if (onDelete) dlg.querySelector("[data-del]").onclick = () => onDelete(fechar);
+    if (extra) dlg.querySelector("[data-extra]").onclick = () => extra.fn(fechar);
     dlg.querySelector("form").addEventListener("submit", async e => {
       e.preventDefault(); const ruim = [...dlg.querySelectorAll("[data-dg]")].find(i => i.getClientRects().length && !i.ok()); if (ruim) return ruim.focus();
       const b = dlg.querySelector("button[type=submit]"); b.disabled = true;

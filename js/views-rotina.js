@@ -2,6 +2,7 @@
    Registros: "bloco" {titulo, ini, fim, data}                         → um dia só
               "bloco" {titulo, ini, fim, dias[0-6], desde, ate, menos[]} → repete ("menos" = dias tirados da repetição)
               "habito" {titulo, meta (vezes no dia), dias[], feitos{data:n}}
+   off: true = desativado (fica cinza); offs[] = dias desativados de um bloco que se repete.
    todo: true = dia inteiro (sem ini/fim). Opcionais: cliente, link, notas, status "Entregue" + entregue (só com cliente; conta nas metas).
    Registro "entrega" antigo entra no mesmo calendário (prazo = data; "fora" = saiu da tela).
    fim "24:00" = meia-noite; fim menor que o começo = termina no dia seguinte.
@@ -25,6 +26,7 @@
 
   /* ---------- quando cada bloco acontece ---------- */
   const cai = (b, d) => b.data ? b.data === d : (b.dias || []).includes(dow(d)) && (!b.desde || b.desde <= d) && (!b.ate || d <= b.ate) && !(b.menos || []).includes(d);
+  const desl = (b, d) => !!b.off || (b.offs || []).includes(d);
   const viraDia = b => min(b.fim) <= min(b.ini);
   /** pedaços que aparecem no dia: o que começa nele e o que sobrou da noite anterior. dia = dia em que o bloco começou */
   const trechos = d => {
@@ -64,8 +66,8 @@
 
   /* ---------- gravar: num bloco que repete, pergunta como o Google (só este, este e os próximos, todos) ---------- */
   const TX = ["titulo", "ini", "fim", "todo", "cliente", "link", "notas", "status"];
-  const campos = b => ({ ...Object.fromEntries([...TX, "entregue", "data", "desde", "ate"].map(k => [k, b[k] || null])), dias: b.dias || [], menos: b.menos || [] });
-  const paraEnt = ({ data, dias, desde, ate, menos, ...r }) => ({ ...r, prazo: data });
+  const campos = b => ({ ...Object.fromEntries([...TX, "entregue", "data", "desde", "ate"].map(k => [k, b[k] || null])), dias: b.dias || [], menos: b.menos || [], off: b.off || null, offs: b.offs || [] });
+  const paraEnt = ({ data, dias, desde, ate, menos, offs, ...r }) => ({ ...r, prazo: data });
   const cheios = o => Object.fromEntries(Object.entries(o).filter(([, v]) => v != null && v !== "" && v !== false));
   const novoBloco = o => Store.put("bloco", cheios(o));
   const desfazer = (b, novoId) => async () => { try { if (b) await (ehEnt(b) ? Store.put("entrega", { ...paraEnt(campos(b)), fora: null }, b.id) : Store.put("bloco", campos(b), b.id)); if (novoId) await Store.del(novoId); } catch (e) { V.fail(e); } };
@@ -76,15 +78,15 @@
     const inteiro = { ...base, data: rep ? null : alvo.data, dias: alvo.dias, desde: rep ? alvo.data : null, ate: rep ? alvo.ate || null : null, menos: [] };
     const faz = async (f, msg) => { try { const id = await f(); pronto(); V.toast(msg, desfazer(b.id ? b : null, id)); } catch (e) { V.fail(e); } };
     if (!b.id) return faz(() => novoBloco(inteiro), "Salvo.");
-    if (ehEnt(b)) return faz(async () => { if (!rep) { await Store.put("entrega", paraEnt(inteiro), b.id); return; } const id = await novoBloco(inteiro); await Store.put("entrega", { fora: today() }, b.id); return id; }, "Salvo.");
+    if (ehEnt(b)) return faz(async () => { if (!rep) { await Store.put("entrega", paraEnt(inteiro), b.id); return; } const id = await novoBloco({ ...inteiro, off: b.off }); await Store.put("entrega", { fora: today() }, b.id); return id; }, "Salvo.");
     if (!(b.dias || []).length || b.data) return faz(async () => { await Store.put("bloco", inteiro, b.id); }, "Salvo.");
     const mudouDia = alvo.data !== dia, soSemana = tipoRep(b) === "sem" && rep && alvo.dias.length === 1 && !alvo.ate && alvo.dias[0] === dow(alvo.data);
     const mesmaRep = alvo.movido || soSemana || (rep && [...alvo.dias].sort().join() === [...b.dias].sort().join() && (alvo.ate || null) === (b.ate || null)), antes = temAntes(b, dia);
     if (mesmaRep && !mudouDia && TX.every(k => base[k] === (b[k] || null))) return pronto();
     const itens = [];
-    if (mesmaRep) itens.push({ l: "Só este dia", fn: () => faz(async () => { const id = await novoBloco({ ...base, data: alvo.data, dias: [] }); await Store.put("bloco", { menos: [...(b.menos || []), dia] }, b.id); return id; }, "Mudou só nesse dia.") });
+    if (mesmaRep) itens.push({ l: "Só este dia", fn: () => faz(async () => { const id = await novoBloco({ ...base, data: alvo.data, dias: [], off: desl(b, dia) }); await Store.put("bloco", { menos: [...(b.menos || []), dia] }, b.id); return id; }, "Mudou só nesse dia.") });
     const todoDia = alvo.movido && mudouDia && b.dias.length === 7; /* repete todo dia: mudar de dia só faz sentido num dia só */
-    if (antes && !todoDia) itens.push({ l: "Este e os próximos", fn: () => faz(async () => { const id = await novoBloco({ ...inteiro, menos: (b.menos || []).filter(x => x > dia) }); await Store.put("bloco", { ate: addDays(dia, -1) }, b.id); return id; }, "Mudou desse dia em diante.") });
+    if (antes && !todoDia) itens.push({ l: "Este e os próximos", fn: () => faz(async () => { const id = await novoBloco({ ...inteiro, menos: (b.menos || []).filter(x => x > dia), off: b.off, offs: (b.offs || []).filter(x => x >= dia) }); await Store.put("bloco", { ate: addDays(dia, -1) }, b.id); return id; }, "Mudou desse dia em diante.") });
     if (!todoDia && (!antes || !mudouDia || soSemana || alvo.movido)) itens.push({ l: "Todos", fn: () => faz(async () => { await Store.put("bloco", { ...inteiro, desde: !rep ? null : antes ? b.desde || null : alvo.data, menos: b.menos || [] }, b.id); }, "Mudou em todos os dias.") });
     V.acoes({ titulo: "Mudar o quê?", sub: "Esse bloco se repete.", itens });
   }
@@ -96,6 +98,32 @@
       ...(temAntes(b, dia) ? [{ l: "Este e os próximos", fn: () => faz({ ate: addDays(dia, -1) }, "Tirado desse dia em diante.") }] : []),
       { l: "Todos", perigo: true, fn: () => { pronto(); V.remove(b.id, "Bloco"); } }] });
   }
+
+  /* desativar (26/12): o bloco continua no lugar, cinza, e não conta como "agora" nem "próximo" */
+  function desativar(b, dia, pronto) {
+    const rep = !b.data && (b.dias || []).length > 0, faz = async (d, msg) => { try { await Store.put(b._tipo, d, b.id); pronto(); V.toast(msg, desfazer(b)); } catch (e) { V.fail(e); } };
+    if (b.off) return faz({ off: null, offs: [] }, rep ? "Reativado em todos os dias." : "Reativado.");
+    if (rep && desl(b, dia)) return faz({ offs: b.offs.filter(x => x !== dia) }, "Reativado nesse dia.");
+    if (!rep) return faz({ off: true }, "Desativado. Ele fica cinza.");
+    V.acoes({ titulo: "Desativar o quê?", sub: "Esse bloco se repete.", itens: [
+      { l: "Só este dia", fn: () => faz({ offs: [...(b.offs || []), dia] }, "Desativado só nesse dia.") },
+      { l: "Todos", fn: () => faz({ off: true, offs: [] }, "Desativado em todos os dias.") }] });
+  }
+  /** evento do Google: o acesso é só de leitura, então desativar e excluir valem no Vida e o Google não muda */
+  V.eventoG = (g, d) => {
+    const u = g.link && V.safeUrl(g.link), h = g.dia ? "" : `${hm(g.m0)} – ${hm(g.m1 % 1440)}`, G = V.gcal, rep = G.repete(g);
+    const faz = (modo, todos, msg) => G.marcar(g, modo, { todos, dia: d, hora: h }).then(volta => V.toast(msg, () => volta().catch(V.fail)), V.fail);
+    const qual = (verbo, modo, um, todos) => !rep ? faz(modo, false, um) : V.acoes({ titulo: `${verbo} o quê?`, sub: g.livre ? "Esse horário pode repetir em outros dias." : "Esse evento se repete.", itens: [
+      { l: "Só este dia", fn: () => faz(modo, false, um) }, { l: g.livre ? `Todo dia, ${h}` : "Todos", perigo: modo === "fora", fn: () => faz(modo, true, todos) }] });
+    V.acoes({ titulo: g.titulo, sub: `${V.dataLonga(d)}, ${h || "dia inteiro"} · ${g.cal}`, itens: [
+      ...(u ? [{ l: "Abrir no Google Agenda", ic: "link", fn: () => window.open(u, "_blank", "noopener") }] : []),
+      g.off ? { l: G.offTodos(g) ? "Reativar todos" : "Reativar", ic: "volta", fn: () => faz("", false, "Reativado.") } : { l: "Desativar", sub: "Fica cinza no cronograma", ic: "nao", fn: () => qual("Desativar", "cinza", "Desativado. Ele fica cinza.", "Todos desativados. Eles ficam cinza.") },
+      ...(g.livre ? [{ l: "Adicionar bloco nesse horário", ic: "plus", fn: () => V.editBloco({ ini: hm(g.m0), fim: g.m1 === 1440 ? "24:00" : hm(g.m1) }, d) }] : []),
+      { l: "Excluir do Vida", sub: "No Google ele continua", ic: "x", perigo: true, fn: () => qual("Excluir", "fora", "Excluído do Vida.", "Todos excluídos do Vida.") }] });
+  };
+  /* excluídos do Google: dá pra trazer de volta depois que o "Desfazer" some */
+  const excluidosG = () => V.acoes({ titulo: "Excluídos do Vida", sub: "Toque em um pra ele voltar.", itens: V.gcal.fora().sort((a, b) => (a.dia || "") < (b.dia || "") ? -1 : 1).map(r => ({ l: r.titulo, ic: "volta",
+    sub: r.todos ? (r.chave[0] === "h" ? `Todo dia, ${r.hora}` : "Todos os que se repetem") : `${V.dataLonga(r.dia)}, ${r.hora || "dia inteiro"}`, fn: () => V.gcal.trazer(r).then(() => V.toast("Voltou pro cronograma."), V.fail) })) });
 
   /* ---------- janela do bloco ---------- */
   /** b: bloco (vazio = novo, com data/ini/fim de onde ele tocou). dia: em qual dia da repetição ele tocou */
@@ -146,7 +174,8 @@
         ligaBolinhas($("#evP"), per, pinta); pinta();
       },
       onSave: (titulo, fechar) => gravar(b, dia || data, alvo(titulo), fechar),
-      onDelete: novo ? null : fechar => apagar(b, dia || data, fechar)
+      onDelete: novo ? null : fechar => apagar(b, dia || data, fechar),
+      extra: novo ? null : { l: desl(b, dia || data) ? "Reativar" : "Desativar", fn: fechar => desativar(b, dia || data, fechar) }
     });
   };
 
@@ -175,15 +204,15 @@
 
   /* ---------- grade de horários ---------- */
   const eventoHTML = t => {
-    const { b } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.fimD < today() || (t.d === today() && t.m1 <= agoraM());
-    return `<button type="button" class="rg-e ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" data-eb="${b.id}" data-occ="${t.dia}" ${t.resto || viraDia(b) ? "data-fixo" : ""} aria-label="${esc(`${b.titulo}, das ${mostra(b.ini)} às ${mostra(b.fim)}`)}"
+    const { b } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.fimD < today() || (t.d === today() && t.m1 <= agoraM()), off = desl(b, t.dia);
+    return `<button type="button" class="rg-e ${off ? "ag-cinza" : ""} ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" data-eb="${b.id}" data-occ="${t.dia}" ${t.resto || viraDia(b) ? "data-fixo" : ""} aria-label="${esc(`${b.titulo}, das ${mostra(b.ini)} às ${mostra(b.fim)}${off ? ", desativado" : ""}`)}"
       style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;--l:${Math.max(1, Math.floor((alto - 10) / 16.25))};left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(b.titulo)}</b><small class="num">${mostra(b.ini)}${alto < 34 ? "" : `<span> – ${mostra(b.fim)}</span>`}</small><i class="rg-alca" aria-hidden="true"></i></button>`;
   };
-  /* evento do Google: só leitura, na cor da agenda. Toque abre no Google Agenda; "Ocupado" não tem detalhe e deixa clicar por baixo */
+  /* evento do Google: só leitura, na cor da agenda. Toque abre as opções (abrir, desativar, excluir) */
   const googleHTML = t => {
-    const { g } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.d < today() || (t.d === today() && t.m1 <= agoraM()), link = g.link && V.safeUrl(g.link), h0 = hm(t.m0), h1 = hm(t.m1 % 1440), tag = link ? "a" : "span";
-    return `<${tag} class="rg-g ag-${V.gcal.cor(g.conta)} ${g.livre ? "livre" : ""} ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" ${link ? `href="${esc(link)}" target="_blank" rel="noopener"` : `role="note"`} draggable="false" title="${esc(g.titulo)}" aria-label="${esc(`${g.titulo}, das ${h0} às ${h1}, Google Agenda`)}"
-      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;--l:${Math.max(1, Math.floor((alto - 10) / 16.25))};left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(g.titulo)}</b><small class="num">${h0}${alto < 34 ? "" : `<span> – ${h1}</span>`}</small></${tag}>`;
+    const { g } = t, alto = (t.m1 - t.m0) / 60 * PX, passou = t.d < today() || (t.d === today() && t.m1 <= agoraM()), h0 = hm(t.m0), h1 = hm(t.m1 % 1440);
+    return `<button type="button" class="rg-g ag-${g.off ? "cinza" : V.gcal.cor(g.conta)} ${alto < 34 ? "curto" : ""} ${passou ? "foi" : ""}" data-ge="${esc(g.id)}" title="${esc(g.titulo)}" aria-label="${esc(`${g.titulo}, das ${h0} às ${h1}, Google Agenda${g.off ? ", desativado" : ""}`)}"
+      style="top:${t.m0 / 60 * PX}px;height:${Math.max(16, alto - 2)}px;--l:${Math.max(1, Math.floor((alto - 10) / 16.25))};left:calc(${t.c} * 100% / ${t.n});width:calc(100% / ${t.n} - 3px)"><b>${esc(g.titulo)}</b><small class="num">${h0}${alto < 34 ? "" : `<span> – ${h1}</span>`}</small></button>`;
   };
   const doGoogle = d => comG ? V.gcal.eventos(d) : [];
   let comG = false; /* a tela liga e desliga a cada desenho */
@@ -217,7 +246,7 @@
     let toque = false, engole = false;
     g.addEventListener("click", e => {
       if (engole) { engole = false; e.stopPropagation(); e.preventDefault(); return; }
-      if (e.target.closest(".rg-g")) return;
+      const eg = e.target.closest("[data-ge]"); if (eg) { const d = eg.closest(".rg-c").dataset.col, x = V.gcal.eventos(d).find(y => y.id === eg.dataset.ge); return x && V.eventoG(x, d); }
       const ev = e.target.closest("[data-eb]"); if (ev) return V.editBloco(V.item(ev.dataset.eb), ev.dataset.occ);
       const c = e.target.closest(".rg-c"); if (c && toque) { const m = Math.min(1380, Math.floor(emMin(c, e.clientY) / 30) * 30); criar(c, m, m + 60); }
     }, true);
@@ -266,13 +295,13 @@
   const doMes = i => V.mYm(i) === today().slice(0, 7) ? today() : V.mYm(i) + "-01";
   /** tudo que cai num dia. ordem: dia inteiro, marcado só nesse dia, o que se repete */
   const doDia = (d, L, X = []) => [
-    ...L.filter(b => cai(b, d)).map(b => ({ b, t: b.titulo, h: b.todo ? "" : mostra(b.ini), m: b.todo ? -1 : min(b.ini), p: b.todo ? 0 : b.data ? 1 : 2, abre: () => V.editBloco(b, d) })),
+    ...L.filter(b => cai(b, d)).map(b => ({ b, t: b.titulo, h: b.todo ? "" : mostra(b.ini), m: b.todo ? -1 : min(b.ini), p: b.todo ? 0 : b.data ? 1 : 2, off: desl(b, d), abre: () => V.editBloco(b, d) })),
     ...X.filter(x => x.d === d).map(x => ({ x, t: x.t, h: "", m: -1, p: 0, abre: x.open })),
-    ...doGoogle(d).map(g => ({ x: { k: "Google Agenda", g }, t: g.titulo, h: g.dia ? "" : hm(g.m0), m: g.dia ? -1 : g.m0, p: g.dia ? 0 : 2, abre: () => { const u = g.link && V.safeUrl(g.link); u ? window.open(u, "_blank", "noopener") : V.toast("Essa agenda só mostra que o horário está ocupado."); } }))
+    ...doGoogle(d).map(g => ({ x: { k: "Google Agenda", g }, t: g.titulo, h: g.dia ? "" : hm(g.m0), m: g.dia ? -1 : g.m0, p: g.dia ? 0 : 2, off: !!g.off, abre: () => V.eventoG(g, d) }))
   ].sort((a, b) => a.p - b.p || a.m - b.m);
   /** no ano: branco = marcado só nesse dia; ponto = se repete. O que é de quase todo dia não pinta o ano inteiro */
-  const corDe = e => !e.x ? "ag-branco" : e.x.g ? "ag-" + V.gcal.cor(e.x.g.conta) : "outro";
-  const marca = e => e.x ? e.x.g && e.x.g.rep ? "" : "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
+  const corDe = e => e.off ? "ag-cinza" : !e.x ? "ag-branco" : e.x.g ? "ag-" + V.gcal.cor(e.x.g.conta) : "outro";
+  const marca = e => e.off ? "" : e.x ? e.x.g && e.x.g.rep ? "" : "ponto" : e.b.data ? "tem" : e.b.dias.length < 5 ? "ponto" : "";
   const sugestao = () => {
     const v = vista(), d = st.calD || today(), t = today();
     if (v === "dia") return [{}, d];
@@ -292,7 +321,7 @@
   const mesHTML = (d, L, X) => {
     const i = V.mIdx(d.slice(0, 7)), v = dow(V.mYm(i) + "-01"), t = today(), vazio = n => `<span class="cm-v"></span>`.repeat(n);
     return `<div class="cm"><div class="cm-s" aria-hidden="true">${DIAS.map(l => `<span>${l}</span>`).join("")}</div><div class="cm-g">${vazio(v)}${Array.from({ length: V.dim(i) }, (_, n) => {
-      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(e => marca(e) || e.x ? corDe(e) : "").filter(Boolean).slice(0, 4);
+      const x = `${V.mYm(i)}-${V.pad(n + 1)}`, es = doDia(x, L, X), cabe = es.length > 3 ? 2 : 3, ps = es.map(e => marca(e) || e.x || e.off ? corDe(e) : "").filter(Boolean).slice(0, 4);
       return `<div class="cm-d ${x === t ? "hj" : x < t ? "foi" : ""}" data-d="${x}"><button type="button" class="cm-n num" data-n aria-label="${esc(V.dataLonga(x))}${es.length ? `, ${es.length} no dia` : ""}">${n + 1}</button>${es.map((e, k) => ({ ...e, k })).slice(0, cabe).sort((a, b) => a.m - b.m).map(e => `<button type="button" class="cm-e ${e.h ? "hora" : ""} ${corDe(e)}" data-k="${e.k}">${e.h ? `<span class="num">${e.h}</span> ` : ""}${esc(e.t)}</button>`).join("")}${es.length > cabe ? `<button type="button" class="cm-e mais" data-lista>mais ${es.length - cabe}</button>` : ""}${ps.length ? `<i class="cm-p" aria-hidden="true">${ps.map(p => `<u class="${p}"></u>`).join("")}</i>` : ""}</div>`; }).join("")}${vazio((7 - (v + V.dim(i)) % 7) % 7)}</div></div>`;
   };
 
@@ -373,13 +402,13 @@
       ${avisoG()}
       ${grade ? `<div class="rg-w">${gradeHTML(dias, L, X)}</div>` : v === "mes" ? mesHTML(d, L, X) : anoHTML(d, L, X)}
       ${semDia.length ? `<p class="mute" style="margin:12px 0 0">Sem dia definido: ${semDia.map(b => `<button type="button" class="linkb" data-ed="${b.id}">${esc(b.titulo)}</button>`).join(", ")}</p>` : ""}
-      <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${!V.gcal ? "" : G ? `<button type="button" class="sm ghost" data-mais="Google" aria-pressed="${comG}">${comG ? icon("check") : ""}Google Agenda</button>` : `<button type="button" class="sm ghost" id="calCon">${icon("plus")}Conectar Google Agenda</button>`}${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}</div>
+      <div class="cron-mais" role="group" aria-label="Mostrar também"><span class="mute">Mostrar também</span>${!V.gcal ? "" : G ? `<button type="button" class="sm ghost" data-mais="Google" aria-pressed="${comG}">${comG ? icon("check") : ""}Google Agenda</button>` : `<button type="button" class="sm ghost" id="calCon">${icon("plus")}Conectar Google Agenda</button>`}${EXTRAS.map(([k, l]) => `<button type="button" class="sm ghost" data-mais="${k}" aria-pressed="${!!mais[k]}">${mais[k] ? icon("check") : ""}${l}</button>`).join("")}${comG && V.gcal.fora().length ? `<button type="button" class="sm ghost" id="calFora">Excluídos (${V.gcal.fora().length})</button>` : ""}</div>
       ${grade ? habitosHTML(v === "dia" ? d : t) : ""}`;
 
     const Q = s => root.querySelector(s), vai = (nova, dia) => { st.calV = nova; if (dia) st.calD = dia; V.refresh(); };
     const lista = x => {
       const es = doDia(x, L, X).sort((a, b) => a.m - b.m); if (!es.length) return V.editBloco({ todo: true }, x);
-      V.acoes({ titulo: V.dataLonga(x), itens: [...es.map(e => ({ l: e.t, sub: e.x ? (e.x.g && !e.x.g.dia ? `${e.h} – ${hm(e.x.g.m1 % 1440)} · ` : "") + e.x.k : e.h ? `${e.h} – ${mostra(e.b.fim)}` : "Dia inteiro", fn: e.abre })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editBloco({ todo: true }, x) }, { l: "Abrir o dia", ic: "cal", fn: () => vai("dia", x) }] });
+      V.acoes({ titulo: V.dataLonga(x), itens: [...es.map(e => ({ l: e.t, sub: (e.off ? "Desativado · " : "") + (e.x ? (e.x.g && !e.x.g.dia ? `${e.h} – ${hm(e.x.g.m1 % 1440)} · ` : "") + e.x.k : e.h ? `${e.h} – ${mostra(e.b.fim)}` : "Dia inteiro"), fn: e.abre })), { l: "Adicionar neste dia", ic: "plus", fn: () => V.editBloco({ todo: true }, x) }, { l: "Abrir o dia", ic: "cal", fn: () => vai("dia", x) }] });
     };
     if (grade) {
       ligaGrade(Q("#rotG"));
@@ -403,6 +432,7 @@
     root.querySelectorAll("[data-rv]").forEach(b => b.onclick = () => vai(b.dataset.rv));
     root.querySelectorAll("[data-ed]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.ed), sugestao()[1]));
     root.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { const m = extrasOn(); m[b.dataset.mais] = b.dataset.mais === "Google" ? m.Google === false : !m[b.dataset.mais]; try { localStorage.setItem("vida-cron-mais", JSON.stringify(m)); } catch (e) {} V.refresh(); });
+    if (Q("#calFora")) Q("#calFora").onclick = excluidosG;
     if (Q("#calRen")) Q("#calRen").onclick = e => V.resolveAgenda(e.currentTarget);
     ["#calCon", "#rContas"].forEach(s => { if (Q(s)) Q(s).onclick = contasG; });
     if (grade) ligaHabitos(root, v === "dia" ? d : t);
@@ -437,8 +467,8 @@
 
   /** para a aba Hoje: blocos com hora (e o dia em que começaram, pra abrir o certo), os de dia inteiro e os hábitos */
   V.rotinaDia = d => ({
-    blocos: trechos(d).map(t => ({ ...t.b, occ: t.dia, ini: mostra(t.b.ini), fim: mostra(t.b.fim), m0: t.m0, m1: t.m1, acaba: !t.resto && viraDia(t.b) ? 1440 + min(t.b.fim) : t.m1 })),
-    diaTodo: V.itens().filter(b => b.todo && cai(b, d)),
+    blocos: trechos(d).map(t => ({ ...t.b, occ: t.dia, off: desl(t.b, t.dia), ini: mostra(t.b.ini), fim: mostra(t.b.fim), m0: t.m0, m1: t.m1, acaba: !t.resto && viraDia(t.b) ? 1440 + min(t.b.fim) : t.m1 })),
+    diaTodo: V.itens().filter(b => b.todo && cai(b, d)).map(b => ({ ...b, off: desl(b, d) })),
     habitos: habitosDo(d).map(h => ({ ...h, v: +(h.feitos && h.feitos[d]) || 0, m: +h.meta || 1, ok: hFeito(h, d) })),
     temRotina: !!V.itens().length
   });

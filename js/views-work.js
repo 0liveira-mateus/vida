@@ -208,7 +208,7 @@
   /** tudo que tem data: o que ele marcou no Cronograma (views-rotina.js), vídeos com publicação marcada e retornos de clientes */
   V.agenda = () => {
     const ev = [];
-    for (const b of V.itens()) if (b.data) ev.push({ id: b.id, d: b.data, t: b.titulo, h: b.todo ? "" : b.ini, k: "Agenda", done: b.status === "Entregue" || b.data < today(), open: () => V.editBloco(V.item(b.id), b.data), c: "var(--acc)", esp: V.espDe(b) });
+    for (const b of V.itens()) if (b.data) ev.push({ id: b.id, d: b.data, t: b.titulo, h: b.todo ? "" : b.ini, k: "Agenda", done: b.status === "Entregue" || !!b.off || b.data < today(), open: () => V.editBloco(V.item(b.id), b.data), c: "var(--acc)", esp: V.espDe(b) });
     for (const v of Store.list("video")) if (v.data) ev.push({ d: v.data, t: v.titulo, k: "Vídeo", done: v.etapa === "Publicado", open: () => V.editVideo(v), feito: () => Store.put("video", { etapa: "Publicado" }, v.id), c: "var(--warn)", esp: V.espDe(v) });
     for (const c of Store.list("cliente")) if (c.proximo && !ENCERRADO.includes(c.estagio)) ev.push({ d: c.proximo, t: "Falar com " + c.nome, k: "Cliente", done: false, open: () => V.abrirCliente(c.id), c: "var(--teal)", esp: V.espDe(c) });
     return ev.sort((a, b) => a.d.localeCompare(b.d));

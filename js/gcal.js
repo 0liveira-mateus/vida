@@ -142,7 +142,7 @@
         for (const e of r.items || []) {
           if (e.status === "cancelled" || !e.start || !e.end) continue;
           if ((e.attendees || []).some(a => a.self && a.responseStatus === "declined")) continue;
-          const base = { id: "g" + e.id, titulo: e.summary || "(sem título)", conta: c.email, cal: cal.primary ? c.email : (cal.summaryOverride || cal.summary), link: e.htmlLink || "", ...(e.recurringEventId ? { rep: true } : {}) };
+          const base = { id: "g" + e.id, titulo: e.summary || "(sem título)", conta: c.email, cal: cal.primary ? c.email : (cal.summaryOverride || cal.summary), link: e.htmlLink || "", ...(e.recurringEventId ? { rep: true, serie: e.recurringEventId } : {}) };
           if (e.start.date) for (let x = e.start.date < d0 ? d0 : e.start.date; x < e.end.date && x <= d1; x = V.addDays(x, 1)) poe(x, { ...base, dia: true, m0: 0, m1: 1440 });
           else pedacos(new Date(e.start.dateTime), new Date(e.end.dateTime), d0, d1, (x, m0, m1) => poe(x, { ...base, dia: false, m0, m1 }));
         }
@@ -172,7 +172,7 @@
       const r = await livreOcupado(tok, ids, a, b);
       for (const id of ids) {
         const k = r.calendars?.[id]; if (!k || k.errors) { ruins.add(id); continue; }
-        for (const o of k.busy || []) pedacos(new Date(o.start), new Date(o.end), a, b, (x, m0, m1) => poe(x, { id: "f" + id + o.start, titulo: "Ocupado · " + id.split("@")[1].split(".")[0].replace(/^./, c => c.toUpperCase()), dia: false, m0, m1, conta: id, cal: id, link: "", livre: true, rep: true }));
+        for (const o of k.busy || []) pedacos(new Date(o.start), new Date(o.end), a, b, (x, m0, m1) => poe(x, { id: "f" + id + new Date(o.start).toISOString(), titulo: "Ocupado · " + id.split("@")[1].split(".")[0].replace(/^./, c => c.toUpperCase()), dia: false, m0, m1, conta: id, cal: id, link: "", livre: true, rep: true }));
       }
     }));
     return ruins;
@@ -229,6 +229,26 @@
   }
   const carregar = d => carregarFaixa(d, d);
 
+  /* ---------- desativar (fica cinza) e excluir do Vida (26/12) ----------
+     O acesso ao Google é só de leitura, então a marca mora no Vida: registro "gmarca" {chave, grupo, modo: cinza|fora, todos, titulo, conta, dia, hora}.
+     chave = o evento; com "todos", chave = grupo (a repetição do Google ou, na agenda só ocupado, o mesmo horário em qualquer dia). */
+  let marcas = null; Store.subscribe(() => { marcas = null; });
+  const grupoDe = e => e.livre ? `h${e.conta}|${e.m0}-${e.m1}` : e.serie ? "s" + e.serie : "";
+  const CM = ["chave", "grupo", "modo", "todos", "titulo", "conta", "dia", "hora"], doMarca = r => Object.fromEntries(CM.map(k => [k, r[k] ?? null]));
+  function eventos(d) {
+    const ev = cache[d]?.ev || [];
+    if (!marcas) { marcas = new Map(); for (const r of Store.list("gmarca")) if (marcas.get(r.chave) !== "fora") marcas.set(r.chave, r.modo); }
+    return !marcas.size ? ev : ev.flatMap(e => { const m = [marcas.get(e.id), marcas.get(grupoDe(e))]; return m.includes("fora") ? [] : m.includes("cinza") ? [{ ...e, off: true }] : [e]; });
+  }
+  /** modo: "cinza", "fora" ou "" (reativar). dados: {todos, dia, hora}. Devolve a função que desfaz */
+  async function marcar(e, modo, { todos = false, dia = "", hora = "" } = {}) {
+    const g = grupoDe(e), meus = () => Store.list("gmarca").filter(r => r.chave === e.id || (g && r.grupo === g)), antes = meus();
+    const sai = antes.filter(r => modo ? r.chave === (todos ? g : e.id) || (todos && (modo === "fora" || r.modo === "cinza")) : r.modo === "cinza" && (r.chave === e.id || r.todos));
+    if (modo) await Store.put("gmarca", { chave: todos ? g : e.id, grupo: g, modo, todos, titulo: e.titulo, conta: e.conta, dia, hora });
+    for (const r of sai) await Store.del(r.id);
+    return async () => { const ids = new Set(antes.map(r => r.id)), hoje = meus(); for (const r of antes) if (!hoje.some(x => x.id === r.id)) await Store.put("gmarca", doMarca(r), r.id); for (const r of hoje) if (!ids.has(r.id)) await Store.del(r.id); };
+  }
+
   /* ---------- atualizar ao abrir e contar o que deu errado ---------- */
   const mapa = new Map(); /* quem → acesso | rede | google | servidor | livre */
   const precisaEntrar = c => !valida(c) && (!c.selo || c.caiu);
@@ -266,7 +286,8 @@
     contas: () => contas.map(c => ({ email: c.email, ok: !precisaEntrar(c), sozinha: !!c.selo })),
     ligado: () => contas.length > 0,
     precisaRenovar: () => contas.some(precisaEntrar),
-    eventos: d => cache[d]?.ev || [],
+    eventos, marcar, repete: e => !!grupoDe(e), offTodos: e => Store.list("gmarca").some(r => r.todos && r.modo === "cinza" && r.chave === grupoDe(e)),
+    fora: () => Store.list("gmarca").filter(r => r.modo === "fora" && vale(r)), trazer: r => Store.del(r.id),
     velho: (d, m = 5) => !cache[d] || Date.now() - cache[d].t > m * 60e3,
     livres: () => livres.slice(),
     addLivre: id => { id = String(id || "").trim().toLowerCase(); if (!/^[^@\s]+@[^@\s]+\.[^@\s]+$/.test(id)) throw new Error("E-mail inválido."); if (!livres.includes(id)) livres.push(id); grava("vida-gcal-livre", livres); mudaram(); if (AUTO && !doReg(id, true)) return Store.put("gconta", { email: id, livre: true }); },
