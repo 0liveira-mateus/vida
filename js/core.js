@@ -28,6 +28,7 @@ window.V = (() => {
     copy: '<rect x="8" y="8" width="12.5" height="12.5" rx="2.5"/><path d="M15.5 8V5.5a2 2 0 00-2-2H5.5a2 2 0 00-2 2v8a2 2 0 002 2H8"/>',
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
     users: '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M16 4.6a3.5 3.5 0 010 6.8M18 14.8c2 .6 3.2 2.4 3.5 5.2"/>',
+    volta: '<path d="M4.5 11a7.5 7.5 0 0112.8-4.2L19.5 9M19.5 4.5V9H15M19.5 13a7.5 7.5 0 01-12.8 4.2L4.5 15M4.5 19.5V15H9"/>',
     cal: '<rect x="3.5" y="5" width="17" height="15.5" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/>',
     video: '<rect x="3" y="5.5" width="13" height="13" rx="3"/><path d="M16 10.5l5-3v9l-5-3"/>',
     target: '<circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="5"/><circle cx="12" cy="12" r="1.2"/>',
@@ -148,6 +149,41 @@ window.V = (() => {
     return dlg;
   };
 
+  /* ---------- janela de evento, no jeito do Google Agenda (26/12, pedido dele) ----------
+     Título grande em cima, uma linha por assunto com ícone, Salvar embaixo. linhas: [{ic, html}] */
+  V.evDlg = ({ nome, titulo = "", ph = "Adicionar título", linhas, liga, onSave, onDelete, onClose }) => {
+    let dlg = $("#dlg"); if (dlg) dlg.remove();
+    dlg = document.createElement("dialog"); dlg.id = "dlg"; dlg.className = "evd"; dlg.setAttribute("aria-label", nome);
+    dlg.innerHTML = `<form method="dialog" novalidate><div class="evd-top"><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${V.icon("x")}</button></div>
+      <input class="evd-t" id="evT" aria-label="Título" placeholder="${esc(ph)}" value="${esc(titulo)}" autocomplete="off" enterkeyhint="done">
+      <div class="evd-b">${linhas.map(l => `<div class="evd-r"${l.id ? ` id="${l.id}"` : ""}><span class="evd-i">${l.ic ? V.icon(l.ic) : ""}</span><div class="evd-c">${l.html}</div></div>`).join("")}</div>
+      <div class="evd-f">${onDelete ? `<button type="button" class="ghost" data-del>Excluir</button>` : ""}<button type="submit" class="pri">Salvar</button></div></form>`;
+    document.body.append(dlg);
+    let fechado = false;
+    const fechar = () => { if (fechado) return; fechado = true; dlg.close(); dlg.remove(); onClose && onClose(); };
+    dlg.querySelector("[data-x]").onclick = fechar;
+    dlg.addEventListener("cancel", e => { e.preventDefault(); fechar(); });
+    dlg.addEventListener("click", e => { if (e.target === dlg) fechar(); });
+    if (onDelete) dlg.querySelector("[data-del]").onclick = () => onDelete(fechar);
+    dlg.querySelector("form").addEventListener("submit", async e => {
+      e.preventDefault(); const b = dlg.querySelector("button[type=submit]"); b.disabled = true;
+      try { await onSave(dlg.querySelector("#evT").value.trim() || "(Sem título)", fechar); } catch (er) { V.fail(er); } finally { b.disabled = false; }
+    });
+    liga && liga(dlg);
+    dlg.showModal();
+    if (!titulo) setTimeout(() => dlg.querySelector("#evT")?.focus({ preventScroll: true }), 50);
+    return dlg;
+  };
+  /** data por extenso que abre o calendário do aparelho ao tocar */
+  V.dataLonga = d => { const p = parse(d), o = { weekday: "short", day: "numeric", month: "long" }; if (p.getFullYear() !== new Date().getFullYear()) o.year = "numeric"; const t = p.toLocaleDateString("pt-BR", o).replace(".", ""); return t[0].toUpperCase() + t.slice(1); };
+  V.dataHTML = (id, d, rot) => `<label class="evd-d"><span>${esc(V.dataLonga(d))}</span><input type="date" id="${id}" value="${esc(d)}" aria-label="${esc(rot)}" required></label>`;
+  V.dataLiga = (dlg, id, muda) => {
+    const i = dlg.querySelector("#" + id), tx = i.previousElementSibling;
+    i.addEventListener("click", () => { try { i.showPicker(); } catch (e) {} });
+    i.addEventListener("change", () => { if (!i.value) i.value = i.dataset.v || today(); i.dataset.v = i.value; tx.textContent = V.dataLonga(i.value); muda && muda(i.value); });
+    i.dataset.v = i.value; return i;
+  };
+
   /* kanban com arrastar (mouse) e botões ‹ › (toque) */
   V.kanban = ({ stages, items, key, card, onMove, onOpen, colTone }) => {
     const cols = stages.map((st, i) => {
@@ -174,7 +210,7 @@ window.V = (() => {
   };
 
   /* rotas */
-  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Entregas", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
+  const NAV = [["hoje", "Hoje", "home"], ["rotina", "Rotina", "clock"], ["clientes", "Clientes", "users"], ["entregas", "Cronograma", "cal"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
 
   /* espaços: cada registro pertence a um (campo "conta"). Hoje e Rotina mostram tudo junto;

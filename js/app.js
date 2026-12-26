@@ -1,7 +1,7 @@
 /* Monta a casca (menu, abas do celular, botão +) e liga tudo. */
 (() => {
   const { esc, icon } = V;
-  const SHORT = { hoje: "Hoje", rotina: "Rotina", clientes: "Clientes", entregas: "Entregas", videos: "Vídeos", metas: "Metas", financas: "Grana", vagas: "Vagas", notas: "Notas", metricas: "Métricas" };
+  const SHORT = { hoje: "Hoje", rotina: "Rotina", clientes: "Clientes", entregas: "Cronograma", videos: "Vídeos", metas: "Metas", financas: "Grana", vagas: "Vagas", notas: "Notas", metricas: "Métricas" };
   const QUICK = { rotina: () => V.editBloco(), hoje: () => V.editMeta({ periodo: "mes", ref: V.today().slice(0, 7) }), clientes: () => V.editCliente(), cliente: () => V.editCliente(), entregas: () => V.editEntrega(), videos: () => V.editVideo(), metas: () => V.editMeta(), financas: () => V.editLanc(), vagas: () => V.state.vgTab === "cv" ? V.novoCurriculo() : V.editVaga(), notas: () => V.editNota(), metricas: () => V.editSite() };
 
   /* Celular: 4 abas fixas + "Mais" (folha de baixo com o resto). Com 9 abas a barra passava da tela e o iPhone afastava o zoom. */
@@ -137,7 +137,10 @@
   /** ajustes de dados antigos, uma vez por registro:
       - etapa com nome antigo passa para o novo ("Prévia enviada" → "Contatado");
       - cartão e registro sem "conta" ganham uma: estúdio se o nome falar de empresa, MEI ou estúdio; senão pessoal. */
+  /* 26/12: ele mandou zerar o cronograma. São as 9 entregas que vieram prontas na importação de 19/12; saem da tela (fora), nada é apagado. */
+  const IMPORTADAS = "81d5ff53-36d8-522d-82a2-28a741f101e7 c76e0b8e-4ea0-56bc-bea9-5b03be08434b c1ab98bf-25da-517e-a125-c39c3e1bb19e 4e558432-a694-5add-91a2-9625268fa951 187a74f1-32ec-5a3c-9e24-f370d57e2f4b 538a4254-2f5b-5f56-b0af-0de6bb5e70ca 2a35cd54-541e-59ba-b4d1-b568a27fc670 69be1f44-e152-57e1-9b06-2c1c85d1c96f 996c715a-f115-5aae-a792-4078cf8a09fd".split(" ");
   async function ajustes() {
+    for (const id of IMPORTADAS) { const e = Store.get(id); if (e && e.fora === undefined) await Store.put("entrega", { fora: "2026-12-26" }, id).catch(() => {}); }
     const EST = /empresa|\bmei\b|est[uú]dio|ag[eê]ncia|\bpj\b/i;
     for (const c of Store.list("cliente")) {
       const novo = V.FUNIL.ANTIGA[c.estagio];
