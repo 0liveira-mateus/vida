@@ -246,6 +246,8 @@
   const VISTAS = [["dia", "Dia"], ["semana", "Semana"], ["mes", "Mês"], ["ano", "Ano"]], EXTRAS = [["Vídeo", "Vídeos"], ["Cliente", "Falar com clientes"]];
   const vista = () => st.calV ??= matchMedia("(max-width:700px)").matches ? "dia" : "semana";
   const extrasOn = () => { try { return JSON.parse(localStorage.getItem("vida-cron-mais")) || {}; } catch (e) { return {}; } };
+  /** semana: 7 dias a partir de hoje, andando de 7 em 7 ("Eu quero que o dia atual sempre fique no começo", 26/12) */
+  const iniSem = d => { const t = today(); return addDays(t, 7 * Math.floor(Math.round((parse(d) - parse(t)) / 864e5) / 7)); };
   /** ano: 12 meses a partir do mês atual, andando de 12 em 12 */
   const iniAno = d => { const a = V.mIdx(today().slice(0, 7)); return a + 12 * Math.floor((V.mIdx(d.slice(0, 7)) - a) / 12); };
   const doMes = i => V.mYm(i) === today().slice(0, 7) ? today() : V.mYm(i) + "-01";
@@ -259,7 +261,7 @@
   const sugestao = () => {
     const v = vista(), d = st.calD || today(), t = today();
     if (v === "dia") return [{}, d];
-    if (v === "semana") { const s = addDays(d, -dow(d)); return [{}, t >= s && t <= addDays(s, 6) ? t : s]; }
+    if (v === "semana") return [{}, iniSem(d)];
     return [{ todo: true }, v === "mes" ? doMes(V.mIdx(d.slice(0, 7))) : t];
   };
   V.calNovo = () => V.editBloco(...sugestao());
@@ -280,8 +282,12 @@
   };
 
   V.views.entregas = root => {
-    const t = today(), v = vista(), d = st.calD ||= t, L = V.itens(), mais = extrasOn(), X = V.agenda().filter(x => mais[x.k]);
-    const seg = addDays(d, -dow(d)), dias = v === "dia" ? [d] : Array.from({ length: 7 }, (_, i) => addDays(seg, i)), mi = V.mIdx(d.slice(0, 7)), ai = iniAno(d), grade = v === "dia" || v === "semana";
+    const t = today(), v = vista();
+    /* quem está em "hoje" acompanha a virada do dia, mesmo com o app aberto a noite toda */
+    if (!st.calD || st.calD === st.calT) st.calD = t; st.calT = t;
+    V._viraCal ??= setInterval(() => { if (!document.hidden && V.route() === "entregas" && st.calT !== today() && !document.querySelector("dialog[open]")) V.refresh(); }, 20e3);
+    const d = st.calD, L = V.itens(), mais = extrasOn(), X = V.agenda().filter(x => mais[x.k]);
+    const seg = iniSem(d), dias = v === "dia" ? [d] : Array.from({ length: 7 }, (_, i) => addDays(seg, i)), mi = V.mIdx(d.slice(0, 7)), ai = iniAno(d), grade = v === "dia" || v === "semana";
     const MES = x => parse(x).toLocaleDateString("pt-BR", { month: "short" }).replace(".", ""), p6 = parse(addDays(seg, 6)), mc = i => `${V.mTiny(i)} ${V.mYm(i).slice(0, 4)}`;
     const per = v === "dia" ? V.dataLonga(d) : v === "mes" ? V.mName(mi) : v === "ano" ? `${mc(ai)} – ${mc(ai + 11)}` : `${parse(seg).getDate()}${MES(seg) !== MES(dias[6]) ? " " + MES(seg) : ""} – ${p6.getDate()} ${MES(dias[6])} ${p6.getFullYear()}`;
     const [antes, depois] = { dia: ["Dia anterior", "Próximo dia"], semana: ["Semana anterior", "Próxima semana"], mes: ["Mês anterior", "Próximo mês"], ano: ["12 meses antes", "Próximos 12 meses"] }[v];
