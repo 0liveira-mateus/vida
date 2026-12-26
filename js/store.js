@@ -5,7 +5,7 @@ window.Store = (() => {
   const cfg = window.VIDA_CONFIG || {};
   const cloud = !!(cfg.supabaseUrl && cfg.supabaseKey);
   const LS = "vida-v1";
-  let sb = null, recs = new Map(), subs = new Set(), session = null, refetchT = null;
+  let sb = null, recs = new Map(), subs = new Set(), session = null, refetchT = null, marca = "", sinc = 0;
   const filas = new Map(); // id → última gravação em andamento (uma por vez em cada registro)
 
   const emit = () => subs.forEach(f => { try { f(); } catch (e) { console.error(e); } });
@@ -31,7 +31,18 @@ window.Store = (() => {
       if (error) throw error;
       out.push(...data); if (data.length < step) break; from += step;
     }
+    marca = out.length + "|" + out.reduce((m, r) => r.atualizado > m ? r.atualizado : m, ""); sinc = Date.now();
     recs = new Map(out.map(r => [r.id, r])); emit();
+  }
+  /* 26/12: garantia pra quando a conexão ao vivo cai com o app aberto. De 30 em 30 s pergunta só "quantos registros e qual a última mudança";
+     se for diferente do que está na tela, busca tudo. */
+  async function vigia() {
+    if (!session || document.visibilityState !== "visible") return;
+    try {
+      const { data, count, error } = await sb.from("registros").select("atualizado", { count: "exact" }).order("atualizado", { ascending: false }).limit(1);
+      if (error) throw error;
+      if (count + "|" + ((data[0] || {}).atualizado || "") !== marca) await fetchAll(); else sinc = Date.now();
+    } catch (e) { console.warn("sem resposta da nuvem", e.message || e); }
   }
   /* 23/12: o n8n também grava nos registros (arquivo, youtube, canais_pedido…). Por isso o app relê o registro na hora de gravar e junta
      só os campos que mudou; se alguém gravou entre a leitura e a gravação (o "atualizado" mudou), tenta de novo com a versão nova. */
@@ -59,7 +70,7 @@ window.Store = (() => {
   async function startCloud() {
     await fetchAll();
     sb.channel("registros-vida").on("postgres_changes", { event: "*", schema: "public", table: "registros" }, refetchSoon).subscribe();
-    addEventListener("online", refetchSoon);
+    addEventListener("online", refetchSoon); setInterval(vigia, 30e3);
     /* 22/12: no iPhone o app no fundo perde a conexão ao vivo; ao voltar, busca tudo de novo */
     document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") refetchSoon(); });
   }
@@ -90,6 +101,8 @@ window.Store = (() => {
     async signOut() { await sb.auth.signOut(); location.reload(); },
     subscribe(f) { subs.add(f); return () => subs.delete(f); },
     /** busca de novo na nuvem (quando a conexão ao vivo pode ter perdido algo) */
+    /** hora em que a tela foi conferida com a nuvem pela última vez (0 no modo local) */
+    get sinc() { return sinc; },
     recarregar() { if (cloud && session) refetchSoon(); },
     list(tipo) { const o = []; for (const r of recs.values()) if (!tipo || r.tipo === tipo) o.push(flat(r)); return o; },
     get(id) { const r = recs.get(id); return r ? flat(r) : null; },

@@ -109,12 +109,12 @@
       (postagem[id].noAr, conferido no YouTube), a lista pública do canal lida pelo n8n ou, no postado pelo celular, a própria hora. */
   const virando = new Set();
   function publicados() {
-    const P = (Store.list("fabrica")[0] || {}).postagem || {}, agora = Date.now();
+    const fb = Store.list("fabrica")[0] || {}, P = fb.postagem || {}, RY = (fb.yt || {}).videos || {}, agora = Date.now();
     const noCanal = new Set(Store.list("canal").flatMap(c => (c.lista || []).map(x => x.id)));
     for (const v of Store.list("video")) {
       const y = v.youtube || {};
       if (v.etapa !== "Agendado" || !y.publicaEm || Date.parse(y.publicaEm) > agora || virando.has(v.id)) continue;
-      if (!(y.manual || P[v.id]?.noAr || (y.id && noCanal.has(y.id)))) continue;
+      if (!(y.manual || P[v.id]?.noAr || RY[v.id]?.s === "public" || (y.id && noCanal.has(y.id)))) continue;
       virando.add(v.id);
       Store.put("video", { etapa: "Publicado", hist: [...(v.hist || []), { d: y.publicaEm, a: "foi ao ar no YouTube" }] }, v.id)
         .catch(() => {}).finally(() => virando.delete(v.id));
