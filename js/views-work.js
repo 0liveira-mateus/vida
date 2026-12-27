@@ -150,10 +150,10 @@
       passos: `<section class="card">${info("O que falta fazer com este cliente, na ordem. Marque quando fizer. Ex.: “Confirmar os preços”, “Mandar contrato”.")}
           ${tarefas.length ? `<div class="bar ok" style="margin-bottom:6px"><i style="width:${feitas / tarefas.length * 100}%"></i></div>` : ""}
           ${todoHtml(tarefas.map((t, i) => ({ t, i })).sort((a, b) => a.t.ok - b.t.ok))}
-          <form class="addline" id="addTk"><label class="sr" for="tkIn">Novo passo</label><input id="tkIn" placeholder="Novo passo" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Adicionar</button></form></section>`,
+          <form class="addline" id="addTk"><label class="sr" for="tkIn">Novo passo</label><input id="tkIn" value="${esc((st.rasc || {})["tk" + c.id] || "")}" placeholder="Novo passo" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Adicionar</button></form></section>`,
       historico: `<section class="card">${info("Tudo o que aconteceu com este cliente: mensagens, respostas, reuniões. Serve para lembrar onde parou. Toque num botão a cada contato.")}
           <div class="chips" role="group" aria-label="Registrar rápido" style="margin-bottom:10px">${QUICKLOG.map(q => `<button type="button" data-ql="${esc(q)}">${esc(q)}</button>`).join("")}</div>
-          <form class="addline" id="addLog"><label class="sr" for="lgIn">O que aconteceu</label><input id="lgIn" placeholder="O que aconteceu?" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Registrar</button></form>
+          <form class="addline" id="addLog"><label class="sr" for="lgIn">O que aconteceu</label><input id="lgIn" value="${esc((st.rasc || {})["lg" + c.id] || "")}" placeholder="O que aconteceu?" autocomplete="off"><button class="sm" type="submit">${icon("plus")}Registrar</button></form>
           <ol class="tl">${hist.map(h => `<li><time datetime="${esc(h.d)}">${esc(fdate(h.d))}</time><span>${esc(h.t)}</span><button type="button" class="ico sm ghost" data-hx="${esc(h.d + "|" + h.t)}" aria-label="Apagar registro">${icon("x")}</button></li>`).join("") || `<li class="mute" style="grid-template-columns:1fr">Nada registrado ainda.</li>`}</ol></section>`,
       projeto: `<div class="grid g2">
         <section class="card"><div class="sect"><h2>No calendário</h2><button type="button" class="sm" id="addEnt">${icon("plus")}Adicionar</button></div>
@@ -193,10 +193,13 @@
     });
     root.querySelectorAll("[data-tk]").forEach(b => b.onclick = () => { const t = tarefas.map((x, i) => i === +b.dataset.tk ? { ...x, ok: !x.ok } : x); save({ tarefas: t }); });
     root.querySelectorAll("[data-tx]").forEach(b => b.onclick = () => { const old = tarefas, t = tarefas.filter((_, i) => i !== +b.dataset.tx); Store.put("cliente", { tarefas: t }, c.id).then(() => V.toast("Passo apagado.", () => Store.put("cliente", { tarefas: old }, c.id))).catch(V.fail); });
-    if ($("#addTk")) $("#addTk").onsubmit = ev => { ev.preventDefault(); const v = $("#tkIn").value.trim(); if (!v) return; save({ tarefas: [...tarefas, { t: v, ok: false }] }).then(() => $("#tkIn")?.focus()); };
+    /* o que ele está digitando sobrevive ao redesenho da tela */
+    const rasc = st.rasc = st.rasc || {};
+    for (const k of ["tk", "lg"]) if ($(`#${k}In`)) $(`#${k}In`).oninput = ev => { rasc[k + c.id] = ev.target.value; };
+    if ($("#addTk")) $("#addTk").onsubmit = ev => { ev.preventDefault(); const v = $("#tkIn").value.trim(); if (!v) return; delete rasc["tk" + c.id]; save({ tarefas: [...tarefas, { t: v, ok: false }] }).then(() => $("#tkIn")?.focus()); };
     const log = t => save({ historico: [...(c.historico || []), { d: today(), t }] }, "Registrado.");
     root.querySelectorAll("[data-ql]").forEach(b => b.onclick = () => log(b.dataset.ql + "."));
-    if ($("#addLog")) $("#addLog").onsubmit = ev => { ev.preventDefault(); const v = $("#lgIn").value.trim(); if (v) log(v); };
+    if ($("#addLog")) $("#addLog").onsubmit = ev => { ev.preventDefault(); const v = $("#lgIn").value.trim(); if (v) { delete rasc["lg" + c.id]; log(v); } };
     root.querySelectorAll("[data-hx]").forEach(b => b.onclick = () => { const old = c.historico || [], k = b.dataset.hx, i = old.findIndex(h => h.d + "|" + h.t === k); Store.put("cliente", { historico: old.filter((_, j) => j !== i) }, c.id).then(() => V.toast("Registro apagado.", () => Store.put("cliente", { historico: old }, c.id))).catch(V.fail); });
     $("#pxIn")?.addEventListener("change", e => save({ proximo: e.target.value }, e.target.value ? "Retorno marcado." : "Retorno tirado."));
     root.querySelectorAll("[data-px]").forEach(b => b.onclick = () => { const n = +b.dataset.px; save({ proximo: n ? V.addDays(today(), n) : "" }, n ? `Retorno em ${fdate(V.addDays(today(), n))}.` : "Retorno tirado."); });
@@ -268,6 +271,8 @@
           .then(() => V.toast(`“${v.titulo}” reprovado. Não vai pro canal.`));
       } });
   };
+  /* 27/12: a tela se redesenha a cada novidade da fábrica. O pedido de ajuste (aberto e texto) mora em V.state.aj { id: { aberto, txt } }
+     e o roteiro aberto em V.state.rot, senão o campo fechava e apagava enquanto ele escrevia. */
   /* Só vídeo pronto entra aqui: o roteiro a fábrica escreve e confere sozinha (pedido dele em 21/12/2026). */
   V.revisaoHTML = all => {
     const st = V.state, todos = all.filter(v => v.revisao === "pendente" && v.arquivo);
@@ -283,9 +288,9 @@
         ${v.arquivo ? `<div class="rev-player" data-keep-slot="${v.id}"><button type="button" class="rev-play${V.capaVid(v) ? " com-capa" : ""}" data-play="${v.id}" aria-label="Assistir ${esc(v.titulo)}">${V.capaVid(v) ? `<img class="rev-capa" data-capa="${v.id}" alt="" hidden>` : ""}<span class="rev-play-r">${icon("video")}<span>Assistir</span></span></button></div>` : ""}
         <div class="rev-info"><div class="t">${esc(v.titulo)}</div><small class="mute">${esc([v.canal, v.arquivo ? "vídeo pronto" : "roteiro", V.capaVid(v) ? "com thumbnail" : "", v.versao > 1 ? "versão " + v.versao : ""].filter(Boolean).join(" · "))}</small>
         ${V.capaVid(v) ? `<a class="rev-capa-link hide" data-capa-link="${v.id}" target="_blank" rel="noopener">Ver a thumbnail inteira</a>` : ""}
-        ${v.notas ? `<details><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
+        ${v.notas ? `<details data-rot="${v.id}" ${(st.rot || {})[v.id] ? "open" : ""}><summary>${v.arquivo ? "Roteiro" : "Ler o roteiro"}</summary><p class="rev-rot">${esc(v.notas)}</p></details>` : ""}
         <div class="rev-acoes"><button type="button" class="pri" data-ok="${v.id}">${icon("check")}Aprovar e postar</button><button type="button" class="ghost" data-aj="${v.id}">Pedir ajuste</button><button type="button" class="ghost rec" data-rec="${v.id}">Reprovar</button></div>
-        <form class="rev-form hide" data-form="${v.id}"><label>O que mudar<textarea name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…"></textarea></label><div class="rev-acoes"><button class="pri">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
+        <form class="rev-form ${((st.aj || {})[v.id] || {}).aberto ? "" : "hide"}" data-form="${v.id}"><label>O que mudar<textarea id="aj-${v.id}" name="pedido" rows="3" required placeholder="Ex.: música mais baixa, trocar a cena do começo…">${esc(((st.aj || {})[v.id] || {}).txt || "")}</textarea></label><div class="rev-acoes"><button class="pri" data-manda="${v.id}">Mandar pra refazer</button><button type="button" class="ghost" data-cancel="${v.id}">Cancelar</button></div></form></div>
       </article>`).join("")}</div></section>`;
   };
   /* Prontos pra postar (21/12): enquanto o projeto do Google não passa na auditoria do YouTube, vídeo enviado por programa fica
@@ -499,20 +504,29 @@
       Store.put("video", { revisao: "aprovado", pedido: "", hist: hist(v, "aprovado"), ...(v.etapa === "Roteiro" ? { etapa: "Material" } : {}) }, v.id)
         .then(() => V.toast(`“${v.titulo}” aprovado. Em até 10 minutos fica pronto pra postar.`)).catch(V.fail);
     });
+    const aj = V.state.aj = V.state.aj || {}, rot = V.state.rot = V.state.rot || {};
+    const pedir = async (id, txt) => {
+      const v = Store.get(id); if (!v) throw new Error("Esse vídeo não está mais na lista.");
+      const antes = aj[id]; delete aj[id];
+      try { await Store.put("video", { revisao: "refazer", pedido: txt, hist: hist(v, "refazer", txt) }, id); }
+      catch (e) { aj[id] = { ...antes, txt }; V.refresh(); throw e; }
+      V.toast("Pedido enviado. A fábrica refaz e manda de novo.");
+    };
+    root.querySelectorAll("[data-rot]").forEach(d => d.ontoggle = () => { rot[d.dataset.rot] = d.open; });
     root.querySelectorAll("[data-aj]").forEach(b => b.onclick = () => {
-      const f = root.querySelector(`[data-form="${b.dataset.aj}"]`);
-      if (celular()) return V.form({ title: "O que mudar", saveLabel: "Mandar pra refazer",
-        fields: [{ k: "pedido", l: Store.get(b.dataset.aj)?.titulo || "Vídeo", t: "textarea", req: true, full: true, ph: "Ex.: música mais baixa, trocar a cena do começo…" }],
-        onSave: o => { f.pedido.value = o.pedido; f.requestSubmit(); } });
+      const id = b.dataset.aj, f = root.querySelector(`[data-form="${id}"]`);
+      if (celular()) { const d = V.form({ title: "O que mudar", saveLabel: "Mandar pra refazer",
+        fields: [{ k: "pedido", l: Store.get(id)?.titulo || "Vídeo", t: "textarea", req: true, full: true, ph: "Ex.: música mais baixa, trocar a cena do começo…" }],
+        values: { pedido: aj[id]?.txt || "" }, onSave: o => pedir(id, o.pedido) });
+        d.querySelector("textarea").oninput = e => { aj[id] = { ...aj[id], txt: e.target.value }; }; return; }
+      aj[id] = { ...aj[id], aberto: true };
       f.classList.remove("hide"); f.querySelector("textarea").focus();
     });
     root.querySelectorAll("[data-rec]").forEach(b => b.onclick = () => V.recusar(b.dataset.rec));
-    root.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => root.querySelector(`[data-form="${b.dataset.cancel}"]`).classList.add("hide"));
-    root.querySelectorAll("[data-form]").forEach(f => f.onsubmit = e => {
-      e.preventDefault();
-      const v = Store.get(f.dataset.form), txt = f.pedido.value.trim(); if (!txt) return;
-      Store.put("video", { revisao: "refazer", pedido: txt, hist: hist(v, "refazer", txt) }, v.id)
-        .then(() => V.toast("Pedido enviado. A fábrica refaz e manda de novo.")).catch(V.fail);
+    root.querySelectorAll("[data-cancel]").forEach(b => b.onclick = () => { const f = root.querySelector(`[data-form="${b.dataset.cancel}"]`); delete aj[b.dataset.cancel]; f.pedido.value = ""; f.classList.add("hide"); });
+    root.querySelectorAll("[data-form]").forEach(f => {
+      f.pedido.oninput = () => { aj[f.dataset.form] = { aberto: true, txt: f.pedido.value }; };
+      f.onsubmit = e => { e.preventDefault(); const txt = f.pedido.value.trim(); if (txt) pedir(f.dataset.form, txt).catch(V.fail); };
     });
   };
 

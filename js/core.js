@@ -137,7 +137,9 @@ window.V = (() => {
     const close = () => { dlg.close(); dlg.remove(); };
     dlg.querySelector("#dx").onclick = close; dlg.querySelector("#dcan").onclick = close;
     dlg.addEventListener("cancel", e => { e.preventDefault(); close(); });
-    dlg.addEventListener("click", e => { if (e.target === dlg) close(); });
+    /* só fecha tocando fora se o toque também começou fora: selecionar o texto arrastando pra fora não fecha mais */
+    let fora = false; dlg.addEventListener("pointerdown", e => { fora = e.target === dlg; });
+    dlg.addEventListener("click", e => { if (e.target === dlg && fora) close(); });
     if (onDelete) dlg.querySelector("#ddel").onclick = () => { close(); onDelete(); };
     dlg.querySelector("#dform").addEventListener("submit", async e => {
       e.preventDefault(); const o = read();
