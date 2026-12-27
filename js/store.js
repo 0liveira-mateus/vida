@@ -20,9 +20,17 @@ window.Store = (() => {
   function saveLocal() {
     try { localStorage.setItem(LS, JSON.stringify([...recs.values()])); } catch (e) { console.warn("sem espaço local", e); }
   }
-  const loadScript = src => new Promise((ok, no) => {
-    const s = document.createElement("script"); s.src = src; s.onload = ok; s.onerror = () => no(new Error("Não carregou " + src)); document.head.append(s);
+  /* 27/12: o jsdelivr recusou a rede dele e o Vida não abria. Agora são 3 endereços do mesmo arquivo (versão fixa, conferido pela assinatura): se um falha ou demora 8 s, tenta o próximo. */
+  const LIB = "@supabase/supabase-js@2.121.0/dist/umd/supabase.js", LIB_SHA = "sha384-8iyj9fdzaHyaEbnrpV+/XO7DfQDpyCLUCXjvf8ZUSCdo2V6Tl2aFEkgp+PKsaN+p";
+  const loadScript = (src, integrity) => new Promise((ok, no) => {
+    const s = document.createElement("script"), fim = f => v => { clearTimeout(t); f(v); }, erro = fim(() => { s.remove(); no(new Error("Não carregou " + src)); }), t = setTimeout(() => erro(), 8000);
+    s.src = src; s.integrity = integrity; s.crossOrigin = "anonymous"; s.onload = fim(ok); s.onerror = erro; document.head.append(s);
   });
+  const carregarLib = async () => {
+    let falha;
+    for (const h of ["https://cdn.jsdelivr.net/npm/", "https://unpkg.com/", "https://fastly.jsdelivr.net/npm/"]) { if (window.supabase) return; try { return await loadScript(h + LIB, LIB_SHA); } catch (e) { falha = e; } }
+    if (!window.supabase) throw falha;
+  };
 
   async function fetchAll() {
     const out = []; let from = 0; const step = 1000;
@@ -81,7 +89,7 @@ window.Store = (() => {
     /** @returns {"local"|"login"|"ready"} */
     async init() {
       if (!cloud) { loadLocal(); return "local"; }
-      await loadScript("https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/dist/umd/supabase.min.js");
+      await carregarLib();
       sb = window.supabase.createClient(cfg.supabaseUrl, cfg.supabaseKey);
       const { data } = await sb.auth.getSession();
       session = data.session;
