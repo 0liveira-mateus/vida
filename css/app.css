@@ -943,7 +943,7 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .pp-passos li{display:flex;align-items:center;gap:6px}
 .pp-passos li::before{content:"";width:8px;height:8px;border-radius:50%;border:1px solid currentColor}
 .pp-passos li.ok{color:var(--ink)}.pp-passos li.ok::before{background:var(--ink);border-color:var(--ink)}
-.pp-passos li.agora{color:var(--acc)}.pp-passos li.agora::before{background:var(--acc);border-color:var(--acc)}
+.pp-passos li.agora{color:var(--acc2)}.pp-passos li.agora::before{background:var(--acc2);border-color:var(--acc2)}
 .pp-passos li.erro{color:var(--late)}.pp-passos li.erro::before{background:var(--late);border-color:var(--late)}
 .pp-it[data-est="postando"] .pp-passos li.agora::before{animation:ppPulso 1.2s ease-in-out infinite}
 @keyframes ppPulso{50%{opacity:.35;transform:scale(.8)}}
@@ -953,6 +953,10 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .pp-feitos li{display:flex;align-items:center;justify-content:space-between;gap:12px}
 .pp-feitos li>a{min-width:0;flex:1}
 .ppy .pp-it{grid-template-columns:1fr}
+/* ajustes pedidos (27/12): o que ele escreveu, a etapa e a volta pra revisão */
+.aj-ped{margin:10px 0 0;padding-left:12px;border-left:1px solid var(--line);font-size:15px;overflow-wrap:anywhere}
+.aj-ped span{display:block;margin-bottom:2px;font:500 11px/1.4 "Geist Mono",ui-monospace,monospace;letter-spacing:.04em;text-transform:uppercase;color:var(--mute)}
+.aj-ped+.rev-acoes{margin-top:14px}.aj-pc{margin:0 0 16px}
 /* Ontem nos canais (tela Hoje) */
 .on-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:4px}
 .on-k .kpi{padding:14px}
