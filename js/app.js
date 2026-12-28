@@ -98,7 +98,7 @@
     setTimeout(sai, 6000);
   }
   function avisoIphone() {
-    const K = "vida-iphone-visto", ls = Store.list("lanc").filter(l => l.origem === "iphone" && l._criado);
+    const K = "vida-iphone-visto", ls = Store.list("lanc").filter(l => l.origem === "iphone" && l._criado && !l.quando);
     if (!ls.length) return;
     const ult = ls.reduce((m, l) => l._criado > m ? l._criado : m, "");
     let visto; try { visto = localStorage.getItem(K); } catch (e) { return; }

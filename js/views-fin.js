@@ -148,48 +148,118 @@
     if (V.state.focoGrip) list.querySelector(`[data-k="${V.state.focoGrip}"] .grip`)?.focus();
   }
 
-  /* ---------- o mês dia a dia: dinheiro na conta e crédito que volta ao pagar as faturas (contas no FinEngine.fluxo) ---------- */
+  /* ---------- o mês dia a dia: faixa com um pé de coluna por dia e o mês dividido de salário em salário (contas no FinEngine.fluxo) ---------- */
   const diaT = d => `${+d.slice(8, 10)} ${mTiny(mIdx(d))}`;
   const mMin = m => mName(m).toLowerCase().replace(/ de \d+$/, "");
-  const passo = v => { const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
-  const diasHTML = f => `<div class="dd-h" aria-hidden="true"><span>Dia</span><span>O que acontece</span><span>Na conta</span>${f.temLim ? `<span>Crédito livre</span>` : ""}</div><ol class="dd-l">${f.dias.map(d => `<li class="dd-r ${d === f.min && d.conta < 0 ? "aperto" : ""}"><span class="dd-d">${esc(diaT(d.d))}</span>
-      <span class="dd-i">${d.itens.map(x => `<span class="${x.k}"><span class="dd-n">${esc(x.desc)}${x.k === "uso" ? ` <small>no ${esc(x.cartao)}</small>` : ""}${x.pago && x.k !== "gasto" ? ` <small class="ok">${x.k === "sav" ? "guardado" : "pago"}</small>` : ""}</span><span class="num">${x.k === "uso" ? `<small>usa</small> ${esc(brl(x.uso))}` : `${x.v < 0 ? "−" : "+"} ${esc(brl(Math.abs(x.v)))}`}</span></span>`).join("")}</span>
-      <span class="dd-v"><small>Na conta</small><b class="num ${d.conta < 0 ? "neg" : ""}">${esc(brl(d.conta))}</b></span>${f.temLim ? `<span class="dd-v cr"><small>Crédito livre</small><b class="num">${esc(brl(d.credito))}</b></span>` : ""}</li>`).join("")}</ol>`;
-  const diasGraf = (f, M) => {
-    const sm = innerWidth < 700, W = sm ? 340 : 560, H = sm ? 190 : 230, pl = sm ? 54 : 62, pr = 8, pt = 10, pb = 28;
-    const d1 = mYm(M) + "-01", t0 = f.dias[0].d < d1 ? f.dias[0].d : d1, t1 = mYm(M) + "-" + String(FinEngine.dim(M)).padStart(2, "0"), nd = Math.max(1, V.diff(t0, t1));
-    const vs = [0, ...f.dias.flatMap(d => f.temLim ? [d.conta, d.credito] : [d.conta]), ...(f.temLim ? [f.ini] : [])], st = passo(Math.max(100, Math.max(...vs) - Math.min(...vs)) / 4);
-    const lo = Math.floor(Math.min(...vs) / st) * st, hi = Math.ceil(Math.max(...vs) / st) * st || st;
-    const x = d => pl + Math.min(nd, Math.max(0, V.diff(t0, d))) / nd * (W - pl - pr), y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
-    const linha = (ini, k) => { let p = `M${x(t0)},${y(ini)}`; f.dias.forEach(d => { p += `H${x(d.d).toFixed(1)}V${y(d[k]).toFixed(1)}`; }); return p + `H${W - pr}`; };
-    const kf = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(v));
-    let ult = -99; const rot = f.dias.map(d => { const px = x(d.d); if (px - ult < (sm ? 20 : 26) || px > W - 6) return ""; ult = px; return `<text x="${px}" y="${H - 8}" text-anchor="middle" font-size="12" fill="#ffffff99">${d.d < d1 ? esc(diaT(d.d).replace(" ", "/")) : +d.d.slice(8, 10)}</text>`; }).join("");
-    const tk = []; for (let v = lo; v <= hi + .1; v += st) tk.push(v);
-    return `<div class="chartw dd-g"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Dinheiro na conta${f.temLim ? " e crédito livre" : ""} a cada dia de ${mMin(M)}. Ponto mais baixo na conta: ${brl(f.min.conta)} em ${diaT(f.min.d)}.`)}">
-      ${tk.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-opacity="${Math.abs(v) < .1 ? .3 : .08}"/><text x="${pl - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#ffffff80" class="num">${kf(v)}</text>`).join("")}
-      ${f.temLim ? `<path d="${linha(f.ini, "credito")}" fill="none" stroke="#7d83ff" stroke-width="2" stroke-linejoin="round"/>` : ""}
-      <path d="${linha(0, "conta")}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
-      ${f.min.conta < 0 ? `<circle cx="${x(f.min.d)}" cy="${y(f.min.conta)}" r="5" fill="#ff7a6b" stroke="#0d0e12" stroke-width="2"/>` : ""}${rot}
-      <line class="dd-x" y1="${pt}" y2="${H - pb}" stroke="#fff" stroke-opacity=".5" style="display:none"/>
-      ${f.dias.map((d, i) => { const a = x(d.d), b = i + 1 < f.dias.length ? x(f.dias[i + 1].d) : W - pr; return `<rect data-dd="${i}" data-px="${a}" x="${a}" y="0" width="${Math.max(6, b - a)}" height="${H}" fill="transparent"/>`; }).join("")}</svg>
-      <div class="ctip" hidden></div></div>
-      <div class="legend"><span><i style="background:#fff"></i>Na conta</span>${f.temLim ? `<span><i style="background:#7d83ff"></i>Crédito livre nos cartões</span>` : ""}</div>`;
+  const diaLongo = d => { const w = new Date(+d.slice(0, 4), +d.slice(5, 7) - 1, +d.slice(8, 10)).toLocaleDateString("pt-BR", { weekday: "long" }).replace("-feira", ""); return `${w[0].toUpperCase() + w.slice(1)}, ${+d.slice(8, 10)} de ${mMin(mIdx(d))}`; };
+  const listaE = a => a.length < 2 ? a.join("") : a.slice(0, -1).join(", ") + " e " + a[a.length - 1];
+  const sinal = v => `${v < 0 ? "−" : "+"} ${brl(Math.abs(v))}`;
+  /* um ponto por dia do mês, com o saldo e o crédito de quando o dia termina */
+  const ddSerie = (f, M) => {
+    const d1 = mYm(M) + "-01", t0 = f.dias[0].d < d1 ? f.dias[0].d : d1, n = V.diff(t0, mYm(M) + "-" + V.pad(FinEngine.dim(M))), o = [];
+    let conta = 0, credito = f.ini, k = 0;
+    for (let i = 0; i <= n; i++) { const d = V.addDays(t0, i); let ev = null; while (k < f.dias.length && f.dias[k].d <= d) { ev = f.dias[k++]; conta = ev.conta; credito = ev.credito; } o.push({ d, ev, conta, credito }); }
+    return o;
+  };
+  /* onde a faixa abre: no dia que ele tocou, em hoje, no dia que falta dinheiro ou no primeiro */
+  const ddIni = (f, S, M) => { const st = V.state.ddSel, a = d => S.findIndex(x => x.d === d); return st && st.m === M && a(st.d) >= 0 ? a(st.d) : a(today()) >= 0 ? a(today()) : f.min.conta < 0 ? a(f.min.d) : 0; };
+  const pagoT = x => x.pago && x.k !== "gasto" ? ` <small class="ok">${x.k === "sav" ? "guardado" : "pago"}</small>` : "";
+  const ddLeitura = (f, S, i) => {
+    const x = S[i], its = x.ev ? x.ev.itens : [], volta = its.reduce((t, y) => t + (y.k === "fat" ? y.cr : 0), 0), mostra = its.slice(0, 5);
+    const ant = S.slice(0, i).map(y => !!y.ev).lastIndexOf(true), pro = S.findIndex((y, k) => k > i && y.ev);
+    return `<div class="dl-h"><button type="button" class="ico sm ghost" data-ddv="${ant}" aria-label="Dia anterior com movimento" ${ant < 0 ? "disabled" : ""}>${icon("left")}</button><h3>${esc(diaLongo(x.d))}</h3><button type="button" class="ico sm ghost" data-ddv="${pro}" aria-label="Próximo dia com movimento" ${pro < 0 ? "disabled" : ""}>${icon("right")}</button></div>
+      <div class="dl-v"><div><small>${x.conta < 0 ? "Falta na conta" : "Na conta"}</small><b class="num ${x.conta < 0 ? "neg" : ""}">${esc(brl(Math.abs(x.conta)))}</b></div>${f.temLim ? `<div class="cr"><small>Crédito livre</small><b class="num">${esc(brl(x.credito))}</b></div>` : ""}</div>
+      <ul class="dl-l">${mostra.map(y => `<li class="${y.k}"><span>${esc(y.desc)}${y.k === "uso" ? ` <small>no cartão ${esc(y.cartao)}</small>` : ""}${pagoT(y)}</span><b class="num">${y.k === "uso" ? esc(brl(y.uso)) : esc(sinal(y.v))}</b></li>`).join("")}${its.length > 5 ? `<li class="mute"><span>e mais ${its.length - 5}</span></li>` : ""}${volta > 0 ? `<li class="uso"><span>Limite que volta no cartão</span><b class="num">+ ${esc(brl(volta))}</b></li>` : ""}${its.length ? "" : `<li class="mute"><span>Nada entra nem sai neste dia.</span></li>`}</ul>`;
+  };
+  const ddFaixa = (f, S, M, i0) => {
+    const alto = Math.max(1, ...S.map(x => Math.max(0, x.conta) + (f.temLim ? x.credito : 0))), fundo = Math.max(0, ...S.map(x => -x.conta)), h = v => (v / alto * 100).toFixed(2) + "%", hj = today();
+    let ult = -9; const cols = S.map((x, i) => { const lb = x.ev && i - ult > 1; if (lb) ult = i;
+      return `<span class="dc ${i === i0 ? "on" : ""} ${x.ev ? "mv" : ""} ${lb ? "lb" : ""} ${x.conta < 0 ? "ng" : ""} ${x.d === hj ? "hj" : ""}"><span class="dc-t">${f.temLim && x.credito > 0 ? `<i class="cr" style="height:${h(x.credito)}"></i>` : ""}${x.conta > 0 ? `<i class="mo" style="height:${h(x.conta)}"></i>` : ""}</span>${fundo ? `<span class="dc-f">${x.conta < 0 ? `<i style="height:${(-x.conta / fundo * 100).toFixed(1)}%"></i>` : ""}</span>` : ""}<small>${+x.d.slice(8, 10)}</small></span>`; }).join("");
+    return `<div class="dc-w" id="ddFaixa" style="--fd:${Math.min(.7, fundo / alto).toFixed(3)}" role="slider" tabindex="0" aria-label="Escolher o dia" aria-valuemin="1" aria-valuemax="${S.length}" aria-valuenow="${i0 + 1}" aria-valuetext="${esc(ddFala(f, S[i0]))}">${cols}</div>
+      <div class="legend"><span><i style="background:#f4f2ee"></i>Na conta</span>${f.temLim ? `<span><i style="background:#7d83ff"></i>Crédito livre</span>` : ""}${fundo ? `<span><i style="background:var(--neg)"></i>Falta</span>` : ""}<span class="mute dc-d">Passe pelos dias</span></div>`;
+  };
+  const ddFala = (f, x) => `${diaLongo(x.d)}: ${x.conta < 0 ? "faltam" : "na conta"} ${brl(Math.abs(x.conta))}${f.temLim ? `, crédito livre ${brl(x.credito)}` : ""}`;
+  /* cada entrada grande (um quarto do mês ou mais) abre um pedaço, que vai até a véspera da próxima */
+  const ddPedacos = (f, M) => {
+    const ent = d => d.itens.reduce((t, x) => t + (x.k === "ent" ? x.v : 0), 0), tot = f.dias.reduce((t, d) => t + ent(d), 0), ini = [0];
+    f.dias.forEach((d, i) => { if (i && tot > 0 && ent(d) >= tot * .25) ini.push(i); });
+    return ini.map((a, k) => {
+      const ds = f.dias.slice(a, ini[k + 1]), ult = ds[ds.length - 1], its = ds.flatMap(d => d.itens.map(x => ({ ...x, d: d.d })));
+      const vem = a ? f.dias[a - 1].conta : 0, cr0 = a ? f.dias[a - 1].credito : f.ini, soma = q => its.reduce((t, x) => t + (q(x) ? Math.abs(x.v) : 0), 0);
+      const d1 = mYm(M) + "-01", de = a ? ds[0].d : ds[0].d < d1 ? ds[0].d : d1, ate = ini[k + 1] ? V.addDays(f.dias[ini[k + 1]].d, -1) : mYm(M) + "-" + V.pad(FinEngine.dim(M));
+      return { de, ate, its, vem, entra: soma(x => x.v > 0), sai: soma(x => x.v < 0), fim: ult.conta, cr0, cr1: ult.credito, ultimo: !ini[k + 1], usos: its.filter(x => x.k === "uso"),
+        com: its.filter(x => x.k === "ent").sort((x, y) => y.v - x.v)[0] };
+    });
+  };
+  const ddContas = p => {
+    const g = p.its.filter(x => x.k === "gasto"), junta = g.length > 3, li = p.its.filter(x => x.k !== "uso" && !(junta && x.k === "gasto")); let ant = "";
+    return `<ol class="dp-l">${p.vem ? `<li class="vem"><span class="dd-d"></span><span>${p.vem < 0 ? "Faltou antes" : "Sobrou de antes"}</span><b class="num ${p.vem < 0 ? "neg" : ""}">${esc(sinal(p.vem))}</b></li>` : ""}${li.map(x => { const igual = x.d === ant; ant = x.d;
+      return `<li class="${x.k} ${igual ? "" : "novo"}"><span class="dd-d">${igual ? `<span class="sr">${esc(diaT(x.d))}</span>` : esc(diaT(x.d))}</span><span>${esc(x.desc)}${pagoT(x)}</span><b class="num">${esc(sinal(x.v))}</b></li>`; }).join("")}${junta ? `<li class="gasto novo"><span class="dd-d"></span><span>${g.length} gastos do dia a dia</span><b class="num">− ${esc(brl(g.reduce((t, x) => t - x.v, 0)))}</b></li>` : ""}</ol>`;
+  };
+  const ddPedaco = (f, p, i) => {
+    const tem = Math.max(0, p.vem) + p.entra, precisa = p.sai + Math.max(0, -p.vem), esc100 = Math.max(tem, precisa, 1), cobre = Math.min(tem, precisa), dif = p.cr1 - p.cr0;
+    const n = p.its.filter(x => x.k !== "uso").length, usos = [...new Set(p.usos.map(x => nomeAss(x.desc)))];
+    return `<section class="dp" aria-label="De ${esc(diaT(p.de))} a ${esc(diaT(p.ate))}"><div class="dp-h"><div><h3>${esc(diaT(p.de))} a ${esc(diaT(p.ate))}</h3><small class="mute">${p.com ? `Entra ${esc(p.com.desc)}` : "Sem entrada"}</small></div><div class="dp-r"><small class="mute">${p.fim < 0 ? "Falta" : p.ultimo ? "Sobra no mês" : "Fica na conta"}</small><b class="num ${p.fim < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(p.fim)))}</b></div></div>
+      <div class="dp-b" aria-hidden="true"><i style="width:${(cobre / esc100 * 100).toFixed(1)}%"></i>${precisa > tem ? `<i class="fa" style="width:${((precisa - tem) / esc100 * 100).toFixed(1)}%"></i>` : ""}</div>
+      <p class="dp-t">${p.vem ? `<span class="dp-v">${p.vem < 0 ? "Faltou antes" : "Sobrou de antes"} <b class="num">${esc(brl(Math.abs(p.vem)))}</b></span>` : ""}<span>Entra <b class="num">${esc(brl(p.entra))}</b></span><span>Sai <b class="num">${esc(brl(p.sai))}</b></span></p>
+      ${ddContas(p)}
+      ${f.temLim ? `<div class="dp-c"><span>Crédito livre no fim${usos.length ? `<small>${esc(listaE(usos.length > 3 ? [...usos.slice(0, 2), `mais ${usos.length - 2}`] : usos))} no cartão</small>` : ""}</span><span class="dp-r"><b class="num">${esc(brl(p.cr1))}</b>${Math.abs(dif) > .009 ? `<small class="num">${dif > 0 ? "voltam" : "usa"} ${esc(brl(Math.abs(dif)))}</small>` : ""}</span></div>` : ""}
+      <button type="button" class="dp-m" data-ddp="${i}">Ver ${n} ${n === 1 ? "lançamento" : "lançamentos"}</button></section>`;
   };
   const diasCard = (e, M) => {
     const f = e.fluxo(M); if (!f || !f.dias.length) return "";
-    const pos = f.dias.filter(d => d.itens.some(x => x.k === "fat")).pop(), prox = e.sum(M + 1).saldo, ap = f.min.conta < 0;
-    const vem = ap ? f.dias.slice(f.dias.indexOf(f.min) + 1).find(d => d.itens.some(x => x.k === "ent")) : null;
+    const S = ddSerie(f, M), i0 = ddIni(f, S, M), P = ddPedacos(f, M), prox = e.sum(M + 1).saldo, ap = f.min.conta < 0, maxN = Math.min(6, Math.max(...f.dias.map(d => d.itens.length + (d.itens.some(x => x.k === "fat" && x.cr > 0) ? 1 : 0))));
+    const vem = ap ? f.dias.slice(f.dias.indexOf(f.min) + 1).find(d => d.itens.some(x => x.k === "ent")) : null, volta = P.some(p => p.cr1 > p.cr0);
     return `<div class="card dd" style="margin-bottom:16px"><div class="sect"><h2>${esc(mName(M).replace(/ de \d+$/, ""))} dia a dia</h2></div>
-      <div class="dd-c"><div class="dd-e">
-        <div class="grid g3 keep kpi3"><div class="kpi ${ap ? "neg" : ""}"><small>Dia mais apertado: ${esc(diaT(f.min.d))}</small><b class="num">${esc(brl(f.min.conta))}</b></div>
-          ${f.temLim && pos ? `<div class="kpi"><small>Crédito livre com as faturas pagas</small><b class="num">${esc(brl(pos.credito))}</b></div>` : ""}
-          <div class="kpi ${f.fim < 0 ? "neg" : "pos"}"><small>${f.fim < 0 ? "Falta" : "Sobra"} no fim</small><b class="num">${esc(brl(f.fim))}</b></div></div>
-        ${diasGraf(f, M)}
-        ${ap ? `<p>No dia ${+f.min.d.slice(8, 10)} faltam <b class="num">${esc(brl(-f.min.conta))}</b> na conta${vem ? `, até entrar ${esc(vem.itens.find(x => x.k === "ent").desc)} no dia ${+vem.d.slice(8, 10)}` : ""}. O crédito segura as compras até lá, mas fatura se paga com dinheiro.</p>` : ""}
-        ${f.temLim && f.volta > 0 ? `<p>Pagar as faturas devolve <b class="num">${esc(brl(f.volta))}</b> de limite. O que você usar dele vem na próxima fatura e sai de ${esc(mMin(M + 1))}, que hoje ${prox < 0 ? "já falta" : "sobra"} <b class="num">${esc(brl(Math.abs(prox)))}</b>.</p>` : ""}
-        <button type="button" class="dd-b" id="ddAb">Ver os ${f.dias.length} dias</button>
-      </div><div class="dd-s">${diasHTML(f)}<p class="mute dd-p">Pagando tudo no vencimento, só com o dinheiro de ${esc(mMin(M))}.</p></div></div></div>`;
+      <div class="dd-c"><div class="dd-e">${ddFaixa(f, S, M, i0)}</div><div class="dly" id="ddLei" style="--n:${maxN}">${ddLeitura(f, S, i0)}</div></div>
+      <div class="dp-g">${P.map((p, i) => ddPedaco(f, p, i)).join("")}</div>
+      ${ap || f.temLim && volta ? `<p class="dd-p">${ap ? `No dia ${+f.min.d.slice(8, 10)} faltam <b class="num">${esc(brl(-f.min.conta))}</b>${vem ? `, até entrar ${esc(vem.itens.find(x => x.k === "ent").desc)} no dia ${+vem.d.slice(8, 10)}` : ""}. Fatura se paga com dinheiro, não com crédito. ` : ""}${f.temLim && volta ? `O que você gastar no crédito que volta sai de ${esc(mMin(M + 1))}, que hoje ${prox < 0 ? "já falta" : "sobra"} <b class="num">${esc(brl(Math.abs(prox)))}</b>.` : ""}</p>` : ""}</div>`;
   };
+  /* passar o dedo, o mouse ou as setas pelos dias troca só a leitura, sem redesenhar a tela */
+  const ligarDias = (root, e, M) => {
+    const w = root.querySelector("#ddFaixa"); if (!w) return;
+    const f = e.fluxo(M), S = ddSerie(f, M), P = ddPedacos(f, M), lei = root.querySelector("#ddLei"), cs = [...w.children]; let at = cs.findIndex(c => c.classList.contains("on"));
+    const vai = i => { i = Math.max(0, Math.min(S.length - 1, i)); if (i === at) return; cs[at]?.classList.remove("on"); at = i; cs[i].classList.add("on"); lei.innerHTML = ddLeitura(f, S, i);
+      w.setAttribute("aria-valuenow", i + 1); w.setAttribute("aria-valuetext", ddFala(f, S[i])); V.state.ddSel = { m: M, d: S[i].d }; };
+    const no = ev => { const b = w.getBoundingClientRect(); return Math.floor((ev.clientX - b.left) / b.width * S.length); };
+    w.onpointerdown = ev => { vai(no(ev)); }; w.onpointermove = ev => { if (ev.pointerType === "mouse" || ev.buttons) vai(no(ev)); };
+    w.onkeydown = ev => { const k = { ArrowLeft: at - 1, ArrowDown: at - 1, ArrowRight: at + 1, ArrowUp: at + 1, Home: 0, End: S.length - 1 }[ev.key]; if (k == null) return; ev.preventDefault(); vai(k); };
+    lei.onclick = ev => { const b = ev.target.closest("[data-ddv]"); if (!b) return; const lado = b.getAttribute("aria-label"); vai(+b.dataset.ddv); const nv = lei.querySelector(`[aria-label="${lado}"]`); (nv && !nv.disabled ? nv : w).focus({ preventScroll: true }); };
+    root.querySelectorAll("[data-ddp]").forEach(b => b.onclick = () => { const p = P[+b.dataset.ddp]; janela("ddj", `${diaT(p.de)} a ${diaT(p.ate)}`, ddContas(p)); });
+  };
+
+  /* ---------- o que chegou pelo iPhone (voz e aproximação): o que ele falou, o que virou, e desfazer ou voltar atrás ---------- */
+  const DESF = () => ((Store.list("pref")[0] || {}).desfeitos || []);
+  const ipQuando = l => l.quando || l._criado || "";
+  const ipLinhas = () => [...Store.list("lanc").filter(l => l.origem === "iphone").map(l => ({ l, id: l.id, t: ipQuando(l) })), ...DESF().map(x => ({ l: { ...x.dados, id: x.id }, id: x.id, t: x.t, fora: x.em }))].sort((a, b) => a.t < b.t ? 1 : -1);
+  const ipHora = t => { if (!t) return ""; const d = new Date(t), a = V.ymd(d), h = d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" }); return (a === today() ? "hoje" : a === V.addDays(today(), -1) ? "ontem" : diaT(a)) + ", " + h; };
+  const ipOnde = (e, l) => {
+    const c = e.cardOf(l), n = Math.max(1, +l.parcelas || 1);
+    if (c) return `Cartão ${c.nome}${n > 1 ? `, ${n}x de ${brl(l.valor / n)}` : ""}, fatura de ${mMin(e.base(l))}`;
+    return l.tipo === "entrada" ? "Entrada" : l.tipo === "guardar" ? "Guardado" : { pix: "Pix", debito: "Débito", dinheiro: "Dinheiro", boleto: "Boleto" }[l.pag] || "Sem forma de pagamento";
+  };
+  const ipRow = (e, x) => {
+    const l = x.l, o = String(l.obs || ""), voz = /^voz:/i.test(o), fala = o.replace(/^voz:\s*/i, "").replace(/\s*\((?:não falou qual cartão|cartão não achado)[^)]*\)\s*$/i, ""), duvida = !x.fora && /não falou qual cartão|cartão não achado/i.test(o);
+    return `<li class="ip-r ${x.fora ? "fora" : ""}"><button type="button" class="ip-n" ${x.fora ? "disabled" : `data-ipe="${x.id}" aria-label="Corrigir ${esc(l.desc)}"`}><b>${esc(l.desc)}</b><small>${esc(ipHora(x.t))} · ${voz ? `você falou “${esc(fala)}”` : "cartão por aproximação"}</small><small class="ip-o">${x.fora ? "Desfeito, não conta mais" : esc(ipOnde(e, l))}${duvida ? ` <span class="chip warn">confira o cartão</span>` : ""}</small></button>
+      <span class="ip-v"><b class="num ${l.tipo === "entrada" || l.tipo === "credito" ? "pos" : ""}">${esc(sinal((l.tipo === "entrada" || l.tipo === "credito" ? 1 : -1) * l.valor))}</b><button type="button" class="sm ${x.fora ? "" : "ghost"}" ${x.fora ? `data-ipv="${x.id}"` : `data-ipd="${x.id}"`} aria-label="${x.fora ? "Voltar" : "Desfazer"} ${esc(l.desc)}">${x.fora ? "Voltar" : "Desfazer"}</button></span></li>`;
+  };
+  const ipCard = e => { const L = ipLinhas(); if (!L.length) return "";
+    return `<div class="card" id="ipCard" style="margin-bottom:16px"><div class="sect"><h2>Chegou pelo iPhone</h2></div><p class="mute sg-p">Voz e cartão por aproximação. Toque no nome pra corrigir.</p><ul class="ip-l">${L.slice(0, 4).map(x => ipRow(e, x)).join("")}</ul>${L.length > 4 ? `<button type="button" class="sg-b" id="ipTodos">Ver todos (${L.length})</button>` : ""}</div>`; };
+  const prefPut = d => { const p = Store.list("pref")[0]; return Store.put("pref", d, p && p.id); };
+  const ipDesfazer = async id => { /* guarda a cópia antes de tirar, pra dar pra voltar em qualquer aparelho */
+    const l = Store.get(id); if (!l) return; const { id: _i, _tipo, _criado, _atualizado, ...dados } = l, antes = DESF();
+    await prefPut({ desfeitos: [{ id, t: ipQuando(l), em: new Date().toISOString(), dados }, ...antes.filter(x => x.id !== id)].slice(0, 30) });
+    try { await Store.del(id); } catch (x) { await prefPut({ desfeitos: antes }).catch(() => {}); throw x; }
+    V.toast(`“${l.desc}” desfeito.`, () => ipVoltar(id).catch(V.fail));
+  };
+  const ipVoltar = async id => { const x = DESF().find(y => y.id === id); if (!x) return; await Store.put("lanc", { ...x.dados, quando: x.t }, id); await prefPut({ desfeitos: DESF().filter(y => y.id !== id) }); V.toast(`“${x.dados.desc}” voltou.`); };
+  const ligarIp = (el, depois) => el.addEventListener("click", async ev => {
+    const b = ev.target.closest("[data-ipd],[data-ipv],[data-ipe]"); if (!b) return;
+    if (b.dataset.ipe) { depois?.(true); return V.editLanc(Store.get(b.dataset.ipe)); }
+    b.disabled = true; try { await (b.dataset.ipd ? ipDesfazer(b.dataset.ipd) : ipVoltar(b.dataset.ipv)); } catch (x) { V.fail(x); } depois?.();
+  });
+  const abrirIp = e => { const { d, fechar } = janela("ipj", "Chegou pelo iPhone", `<ul class="ip-l"></ul>`), ul = d.querySelector(".ip-l"), pinta = () => { ul.innerHTML = ipLinhas().slice(0, 60).map(x => ipRow(e, x)).join(""); }; pinta(); ligarIp(ul, sai => sai ? fechar() : pinta()); };
+
   /* janela simples: título, corpo e fechar no X, no Esc ou tocando fora */
   const janela = (cls, titulo, corpo) => {
     document.getElementById("finJ")?.remove();
@@ -395,6 +465,7 @@
       </div>
 
       <div class="grid g2 fin2" style="margin-bottom:16px">${segCard(e, M)}${assCard(e)}</div>
+      ${ipCard(e)}
 
       <div class="grid g21">
         <div class="card" id="extCard"><div class="sect"><h2>Extrato do mês</h2><label class="search"><span class="sr">Buscar no extrato</span><input id="q-fin" type="search" placeholder="Buscar…" value="${esc(st.qFin || "")}"></label></div>
@@ -449,16 +520,11 @@
       g.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(+g.dataset.m); } };
       g.onpointerenter = g.onfocus = () => showTip(g); g.onpointerleave = g.onblur = () => hideTip(g);
     });
-    root.querySelector("#ddAb")?.addEventListener("click", () => janela("ddj", mName(M).replace(/ de \d+$/, "") + " dia a dia", diasHTML(e.fluxo(M))));
+    ligarDias(root, e, M);
+    { const c = root.querySelector("#ipCard"); if (c) { ligarIp(c.querySelector(".ip-l")); c.querySelector("#ipTodos")?.addEventListener("click", () => abrirIp(e)); } }
     root.querySelector("#limAb")?.addEventListener("click", abrirLimites);
     root.querySelector("#sgVai")?.addEventListener("click", () => go(mesCompra(e).T));
     root.querySelector("#asVer")?.addEventListener("click", () => { const c = root.querySelector("#assCard"); if (c.classList.contains("recolhido")) c.querySelector(".rc-b")?.click(); c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); });
-    { const gw2 = root.querySelector(".dd-g"); if (gw2) { const f = e.fluxo(M), tp = gw2.querySelector(".ctip"), lx = gw2.querySelector(".dd-x"), svg = gw2.querySelector("svg");
-      gw2.querySelectorAll("[data-dd]").forEach(r => { r.onpointerenter = r.onclick = () => { const x = f.dias[+r.dataset.dd];
-        tp.innerHTML = `<b>${esc(diaT(x.d))}</b><span><i style="background:#fff"></i>Na conta<em class="num">${esc(brl(x.conta))}</em></span>${f.temLim ? `<span><i style="background:#7d83ff"></i>Crédito livre<em class="num">${esc(brl(x.credito))}</em></span>` : ""}`;
-        tp.hidden = false; lx.style.display = ""; lx.setAttribute("x1", r.dataset.px); lx.setAttribute("x2", r.dataset.px);
-        const b = gw2.getBoundingClientRect(), px = +r.dataset.px / svg.viewBox.baseVal.width * b.width; tp.style.left = Math.max(0, Math.min(b.width - tp.offsetWidth, px - tp.offsetWidth / 2)) + "px"; }; });
-      gw2.onpointerleave = () => { tp.hidden = true; lx.style.display = "none"; }; } }
     root.querySelector("#eAdd").onclick = () => V.editLanc({ tipo: "entrada", data: M === tIdx() ? today() : mYm(M) + "-01" });
     root.querySelectorAll("[data-edel]").forEach(b => b.onclick = () => V.remove(b.dataset.edel, "Entrada"));
     root.querySelectorAll("[data-eskip]").forEach(b => b.onclick = () => { const o = Store.get(b.dataset.eskip), ym = mYm(M), old = o.skip || [];
