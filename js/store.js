@@ -8,6 +8,11 @@ window.Store = (() => {
   let sb = null, recs = new Map(), subs = new Set(), session = null, refetchT = null, marca = "", sinc = 0;
   const filas = new Map(); // id → última gravação em andamento (uma por vez em cada registro)
 
+  /* 28/12: a busca da nuvem demora, e a resposta pode ser de antes do último toque. Aí o que ele tinha acabado de marcar voltava atrás sozinho e depois ia de novo.
+     Agora o que foi mudado aqui durante a busca, ou ainda está gravando, fica como está na tela; a busca seguinte confere. */
+  const aqui = new Map(); let vez = 0; // id → { n: gravações em andamento, v: a vez da última mudança }
+  const mexe = (id, d) => { const a = aqui.get(id) || { n: 0 }; a.n += d; a.v = ++vez; aqui.set(id, a); };
+
   const emit = () => subs.forEach(f => { try { f(); } catch (e) { console.error(e); } });
   // "_tipo" é o tipo do registro; "tipo" fica livre para os campos (ex.: entrada/gasto, site/vídeo)
   const flat = r => ({ ...r.dados, id: r.id, _tipo: r.tipo, _criado: r.criado, _atualizado: r.atualizado });
@@ -33,14 +38,16 @@ window.Store = (() => {
   };
 
   async function fetchAll() {
-    const out = []; let from = 0; const step = 1000;
+    const out = [], ini = vez; let from = 0; const step = 1000;
     for (;;) {
       const { data, error } = await sb.from("registros").select("*").order("criado").range(from, from + step - 1);
       if (error) throw error;
       out.push(...data); if (data.length < step) break; from += step;
     }
     marca = out.length + "|" + out.reduce((m, r) => r.atualizado > m ? r.atualizado : m, ""); sinc = Date.now();
-    recs = new Map(out.map(r => [r.id, r])); emit();
+    const novo = new Map(out.map(r => [r.id, r]));
+    for (const [id, a] of aqui) { if (!a.n && a.v <= ini) aqui.delete(id); else if (recs.has(id)) novo.set(id, recs.get(id)); else novo.delete(id); }
+    recs = novo; emit();
   }
   /* 26/12: garantia pra quando a conexão ao vivo cai com o app aberto. De 30 em 30 s pergunta só "quantos registros e qual a última mudança";
      se for diferente do que está na tela, busca tudo. */
@@ -124,6 +131,7 @@ window.Store = (() => {
         dados: { ...(old ? old.dados : {}), ...dados },
         criado: old?.criado || new Date().toISOString(), atualizado: new Date().toISOString()
       };
+      if (cloud) mexe(rec.id, 1);
       recs.set(rec.id, rec); emit();
       if (cloud) {
         try {
@@ -133,15 +141,19 @@ window.Store = (() => {
           });
           if (recs.get(rec.id) === rec) { recs.set(rec.id, { ...rec, dados: gravado }); emit(); }
         } catch (error) { if (recs.get(rec.id) === rec) { if (!old) recs.delete(rec.id); else recs.set(rec.id, old); emit(); } throw error; }
+        finally { mexe(rec.id, -1); }
       } else saveLocal();
       return rec.id;
     },
     async del(id) {
       const old = recs.get(id); if (!old) return;
+      if (cloud) mexe(id, 1);
       recs.delete(id); emit();
       if (cloud) {
-        const { error } = await sb.from("registros").delete().eq("id", id);
-        if (error) { recs.set(id, old); emit(); throw error; }
+        try {
+          const { error } = await sb.from("registros").delete().eq("id", id);
+          if (error) { recs.set(id, old); emit(); throw error; }
+        } finally { mexe(id, -1); }
       } else saveLocal();
       return old;
     },

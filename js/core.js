@@ -70,7 +70,7 @@ window.V = (() => {
     let t = $("#toast"); if (t) t.remove();
     t = document.createElement("div"); t.id = "toast"; t.setAttribute("role", "status");
     t.innerHTML = `<span>${esc(msg)}</span>${undo ? `<button type="button">Desfazer</button>` : ""}`;
-    document.body.append(t);
+    (document.querySelector("#finJ[open]") || document.body).append(t); /* com janela aberta, o aviso fica por cima dela e o Desfazer funciona */
     if (undo) t.querySelector("button").onclick = () => { undo(); t.remove(); };
     clearTimeout(tt); tt = setTimeout(() => t.remove(), ms || (undo ? 7000 : 2800));
   };
