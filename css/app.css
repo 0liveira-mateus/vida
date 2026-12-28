@@ -961,7 +961,11 @@ dialog{overflow-y:auto;-webkit-overflow-scrolling:touch}
 .on-k{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:4px}
 .on-k .kpi{padding:14px}
 .on-k .on-s{font-size:11px;font-weight:500}
-@media(max-width:700px){.on-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(min-width:701px){.on-k .kpi b{font-size:20px}}
+.ontem{container-type:inline-size}@container (max-width:600px){.on-k{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media(max-width:700px){.ontem .tools .btn.sm{min-height:44px}}
+.on-d{font:500 12px "Geist Mono",monospace;color:var(--mute);white-space:nowrap}
+.on-h{display:flex;flex-wrap:wrap;gap:4px 16px;align-items:baseline;margin:12px 0 4px;padding:12px 16px;border:1px solid var(--line);border-radius:12px;font-size:14px}.on-h>span:first-child{font-weight:600}.on-h small{color:var(--mute);font-size:12px}
 .on-c li>.t{font-weight:600;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 /* card recolhido não estica até a altura do vizinho na mesma linha (ficava um bloco cinza vazio) */
 .card.recolhido{align-self:start}
