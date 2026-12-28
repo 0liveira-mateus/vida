@@ -1257,41 +1257,17 @@ dialog.evd{width:min(560px,calc(100% - 24px))}
 .vthumb p{margin:4px 0 12px;font-size:14px}.vthumb .btn{min-height:44px}.vthumb .btn[hidden]{display:none}
 .vthumb-n{grid-column:1/-1;margin:0;font-size:14px}
 /* Grana: mês dia a dia, assinaturas e segurar os gastos (28/12) */
-/* faixa: um pé de coluna por dia. Branco é o dinheiro na conta, azul é o crédito livre, vermelho (pra baixo) é o que falta. */
-.dd-c{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,320px);gap:20px 32px;align-items:start}
-.dd-e{min-width:0}.dd-e .legend{margin-top:14px}.dc-d{margin-left:auto}
-.dc-w{--h:148px;display:flex;touch-action:pan-y;cursor:pointer;border-radius:14px;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
-.dc-w:focus-visible{outline:2px solid var(--acc2);outline-offset:6px}
-.dc{flex:1 1 0;min-width:0;display:flex;flex-direction:column;align-items:center;border-radius:8px;padding-top:6px}
-.dc.on{background:#ffffff1a}.dc.on.ng{background:#ff7a6b2e}
-.dc-t{height:var(--h);width:calc(100% - 3px);max-width:18px;display:flex;flex-direction:column;justify-content:flex-end;gap:2px}
-.dc-t i{display:block;border-radius:4px 4px 1px 1px;min-height:2px;opacity:.62}.dc-t .mo{background:#f4f2ee}.dc-t .cr{background:#7d83ff}.dc-t .cr+.mo{border-radius:1px}
-.dc.mv .dc-t i,.dc.on .dc-t i{opacity:1}
-.dc-f{height:calc(var(--h)*var(--fd));min-height:10px;width:calc(100% - 3px);max-width:18px;margin-top:2px}.dc-f i{display:block;min-height:6px;background:var(--neg);border-radius:1px 1px 4px 4px}
-.dc small{height:24px;font:500 12px/24px var(--mono);color:var(--mute);white-space:nowrap;visibility:hidden;width:0;display:flex;justify-content:center}
-.dc.lb small{visibility:visible}.dc.on small{visibility:visible;color:var(--ink)}.dc.hj small{visibility:visible;color:var(--acc2)}
-.dly{background:var(--soft);border-radius:18px;padding:12px 16px 16px;min-width:0}
-.dl-h{display:flex;align-items:center;justify-content:space-between;gap:4px;margin:0 -10px 6px}.dl-h h3{font-size:16px;text-align:center}.dl-h .ico{width:44px;min-height:44px;flex:none}
-.dl-v{display:grid;gap:12px}.dl-v small{display:block;font-size:13px;color:var(--mute)}.dl-v b{font-size:20px;font-weight:500;white-space:nowrap}.dl-v .neg{color:var(--neg)}.dl-v .cr b{color:#aab0ff}
-.dl-v{grid-template-columns:1fr 1fr}
-.dl-l{list-style:none;margin:12px 0 0;padding:8px 0 0;border-top:1px solid var(--line);min-height:calc(var(--n)*30px + 9px)}
-.dl-l li{display:flex;justify-content:space-between;align-items:baseline;gap:12px;min-height:30px;font-size:14px;line-height:22px;padding:4px 0}
-.dl-l li>span,.dp-l li>span:not(.dd-d){overflow-wrap:anywhere;min-width:0}.dl-l b,.dp-l b{font-weight:500;font-size:13px;white-space:nowrap;flex:none}
-.dl-l small,.dp-l small{font-size:12px;color:var(--mute)}.dl-l small.ok,.dp-l small.ok,.dl-l .ent b,.dp-l .ent b{color:var(--pos)}.dl-l .uso b{color:#aab0ff}
-/* o mês de salário em salário */
-.dp-g{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:20px}
-.dp{background:var(--soft);border-radius:18px;padding:16px;display:flex;flex-direction:column;min-width:0}
-.dp-h{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}.dp-h>div:first-child{min-width:0}.dp-h small{display:block;font-size:13px;overflow-wrap:anywhere}
-.dp-r{text-align:right;flex:none}.dp-h .dp-r b{font-size:20px;font-weight:500;white-space:nowrap}.dp .pos{color:var(--pos)}.dp .neg,.dp-l .neg{color:var(--neg)}
-.dp-b{display:flex;gap:2px;height:8px;margin:14px 0 10px;border-radius:99px;overflow:hidden;background:#ffffff14}.dp-b i{display:block;background:#f4f2ee}.dp-b .fa{background:var(--neg)}
-.dp-t{display:flex;justify-content:space-between;gap:12px;margin:0;font-size:14px;color:var(--mute)}.dp-t b{color:var(--ink);font-weight:500}
-.dp-l{list-style:none;margin:12px 0 0;padding:0}.dp-l li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:0 10px;align-items:baseline;font-size:14px;line-height:22px;padding:4px 0}
-.dp-l .novo:not(:first-child){border-top:1px solid var(--line);padding-top:8px;margin-top:4px}.dp-l .vem{color:var(--mute)}
-.dd-d{font:500 12px/22px var(--mono);color:var(--mute);white-space:nowrap}
-.dp-c{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;margin-top:auto;padding-top:12px;font-size:14px;color:var(--mute)}.dp-l+.dp-c{border-top:1px solid var(--line)}
-.dp-l{margin-bottom:12px}.dp-c small{display:block;font-size:12px;overflow-wrap:anywhere}.dp-c b{font-weight:500;color:#aab0ff;white-space:nowrap}
-.dp-v{display:none}.dp-m{display:none;width:100%;min-height:44px;margin-top:14px}
-.dd-p{font-size:14px;line-height:1.55;margin:16px 0 0;color:var(--mute)}.dd-p b{color:var(--ink);font-weight:500}
+/* extrato do mês: dia, o que entra e sai, quanto fica na conta */
+.ext-a{margin:0 0 12px;font-size:16px;line-height:1.5}.ext-a b{color:var(--neg);font-weight:500;white-space:nowrap}
+.ext,.ext ul{list-style:none;margin:0;padding:0}
+.ext>li{display:grid;grid-template-columns:64px minmax(0,1fr) 176px;gap:0 24px;padding:10px 0;border-top:1px solid var(--line)}
+.ext>li.ng{background:#ff7a6b14;box-shadow:-12px 0 0 #ff7a6b14,12px 0 0 #ff7a6b14;border-top-color:transparent}
+.ext-d{font:500 13px/26px var(--mono);color:var(--mute);white-space:nowrap}
+.ext ul li{display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-size:15px;line-height:20px;padding:3px 0}.ext ul li>span{min-width:0;overflow-wrap:anywhere}
+.ext ul b{font-weight:400;font-size:14px;white-space:nowrap;flex:none}.ext .ent b,.ext small.ok{color:var(--pos)}.ext small.ok{font-size:13px}
+.ext-s{align-self:end;text-align:right;white-space:nowrap;line-height:26px}.ext-s small{font-size:13px;color:var(--mute)}.ext-s b{font-weight:500;font-size:15px}.ng .ext-s b,.ng .ext-s small{color:var(--neg)}
+.ext-f{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:16px}.ext-f b{font-size:20px;font-weight:500;white-space:nowrap}.ext-f .pos{color:var(--pos)}.ext-f .neg{color:var(--neg)}
+.ext-c{border:0;padding-top:6px;font-size:14px;color:var(--mute)}.ext-c b{font-size:15px;color:#aab0ff}.ext-n{font-size:13px;margin:12px 0 0}
 /* o que chegou pelo iPhone */
 .ip-l{list-style:none;margin:0;padding:0}.ip-r{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.ip-l>.ip-r:first-child{border-top:0}
 .ip-n{all:unset;box-sizing:border-box;flex:1;min-width:0;min-height:44px;cursor:pointer;padding:4px 0}.ip-n:disabled{cursor:default}.ip-n:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:8px}
@@ -1313,11 +1289,8 @@ dialog.finj{width:min(560px,calc(100% - 24px))}.finj .dh strong{font-family:var(
 .lim-r{display:grid;gap:2px}.lim-r label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:var(--ink);font-size:15px;font-weight:500}.lim-r output{font-size:18px}.lim-r small{font-size:13px;min-height:20px}
 input[type=range]{min-height:44px;height:44px;padding:0;border:0;background:none;accent-color:var(--acc2);cursor:pointer}input[type=range]:focus{box-shadow:none}input[type=range]:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:12px}
 .lim-s{display:grid;gap:2px;padding:14px 16px;border-radius:16px;background:var(--soft)}.lim-s b{font-size:26px;font-weight:500;color:var(--pos)}.lim-s b.neg{color:var(--neg)}.lim-s small{font-size:13px}
-@media(max-width:900px){.dd-c{grid-template-columns:minmax(0,1fr)}}
 @media(max-width:700px){
- .dc-w{--h:120px}.dc-t,.dc-f{width:calc(100% - 2px)}.dc-d{display:none}
- .dp-t{flex-wrap:wrap;gap:4px 12px}.dp-v{display:block;width:100%}.dp-c{margin-top:14px}
- .dp-l{display:none}.finj .dp-l{display:block;margin:0}.dp-m{display:block}.dp-g{gap:12px}
+ .ext>li{grid-template-columns:auto minmax(0,1fr);gap:2px 12px}.ext-s{grid-row:1;grid-column:2;align-self:auto}.ext>li>ul{grid-column:1/-1}
  .ip-r{align-items:flex-start}.ip-v{flex-direction:column;align-items:flex-end;gap:4px}
  .fin2{grid-template-columns:1fr}
  dialog.finj{width:100%}
