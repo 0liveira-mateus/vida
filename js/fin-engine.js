@@ -102,7 +102,17 @@ var FinEngine = (function () {
       return { L: L, extra: carry };
     }
     function aberto(c, m) { if (m < ini) return 0; var e = ledger(c).L[m]; return e ? e.open : Math.max(0, r2(fatura(c, m))); }
-    function usado(c) { var lg = ledger(c), t = 0; Object.keys(lg.L).forEach(function (k) { t += lg.L[k].open; }); return Math.max(0, r2(t - lg.extra)); }
+    /** limite ocupado hoje: o que falta pagar, com todas as parcelas. Assinatura que ainda não foi cobrada não ocupa. */
+    function usado(c) {
+      var lg = ledger(c), t = 0, ab = {}, d = new Date(), hoje = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      Object.keys(lg.L).forEach(function (k) { ab[k] = lg.L[k].open; });
+      lancs.forEach(function (l) {
+        var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
+        var b = base(l), off = Math.max(0, b - mIdx(l.data));
+        Object.keys(ab).forEach(function (k) { if (on(l, b, +k) && dayIn(l.data, k - off) > hoje) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, +l.valor)); });
+      });
+      Object.keys(ab).forEach(function (k) { t += ab[k]; }); return Math.max(0, r2(t - lg.extra));
+    }
 
     /** contas a pagar no mês: faturas, fixos, parcelas fora do cartão, contas com vencimento e o que guardar */
     function contas(m) {
