@@ -8,6 +8,7 @@
      parcelas (n), pg0 (parcelas já pagas antes de começar a controlar)
      fat (YYYY-MM): mês da 1ª fatura/parcela; vazio = calculado pelo fechamento do cartão
      ref (YYYY-MM): "conta no mês de" (ex.: salário que cai dia 30 e conta no mês seguinte)
+     abre: entrada fixa do dia 28 em diante é o dinheiro que abre o mês (cai no fim do mês anterior). false = cai no próprio mês
      fixo, fim (YYYY-MM), skip [YYYY-MM] (meses pulados), venc (data), pagos [YYYY-MM]
    Cartão: nome, vence (dia), fecha (dia), lim, pg { "YYYY-MM": valor pago naquela fatura } */
 var FinEngine = (function () {
@@ -37,13 +38,20 @@ var FinEngine = (function () {
     };
     var on = function (l, b, m) { return m >= b && (!l.fim || m <= mIdx(l.fim)) && (l.skip || []).indexOf(mYm(m)) < 0; };
 
+    /** dia em que uma entrada do mês m cai de verdade. O salário do dia 30 que paga janeiro cai em 30 de dezembro. */
+    function caiEm(l, m) {
+      if (!l.fixo) return l.data;
+      var off = mIdx(l.ref || l.data) - mIdx(l.data);
+      if (off <= 0) off = l.abre !== false && +String(l.data).slice(8, 10) >= 28 ? 1 : 0;
+      return dayIn(l.data, m - off);
+    }
     /** lançamentos que caem no mês m */
     function rows(m) {
       var out = [];
       lancs.forEach(function (l) {
         var c = cardOf(l), b = base(l), n = Math.max(1, +l.parcelas || 1);
         if (l.tipo === "credito") { if (b === m) out.push({ l: l, c: c, data: l.data, valor: -(+l.valor), sub: "crédito na fatura" }); return; }
-        if (l.fixo) { if (on(l, b, m)) out.push({ l: l, c: c, data: dayIn(l.data, m), valor: +l.valor, sub: "todo mês" }); return; }
+        if (l.fixo) { if (on(l, b, m)) out.push({ l: l, c: c, data: l.tipo === "entrada" ? caiEm(l, m) : dayIn(l.data, m), valor: +l.valor, sub: "todo mês" }); return; }
         var k = m - b;
         if (k >= (+l.pg0 || 0) && k < n) out.push({ l: l, c: c, data: (n > 1 || c || l.ref) ? dayIn(l.data, m) : l.data, valor: +l.valor / n, sub: n > 1 ? "parcela " + (k + 1) + "/" + n : "" });
       });
@@ -130,8 +138,110 @@ var FinEngine = (function () {
         return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: r2(falta), parcela: l.valor / n, ultima: b + n - 1, prox: prox, parc: prox === null ? null : prox - b + 1 };
       }).filter(function (d) { return d.pagas < d.n; }).sort(function (a, b) { return a.ultima - b.ultima; });
     }
+    var valorEm = function (l, m, v) { var a = l.ajuste && l.ajuste[mYm(m)]; return a == null || a === "" || isNaN(+a) ? v : +a; };
+
+    /** o mês dia a dia: quanto fica na conta depois de cada entrada e cada conta paga no vencimento, e quanto do limite dos
+        cartões está livre. Pagar a fatura devolve o limite; assinatura cobrada no cartão durante o mês gasta de novo.
+        Só com o dinheiro do próprio mês (não soma o que sobrou do anterior): o último valor é o mesmo "Vai sobrar". */
+    function fluxo(m) {
+      if (m < ini) return null;
+      var ev = [], ja = {}, d1 = mYm(m) + "-01", fim = mYm(m) + "-" + pad(dim(m)), R = rows(m);
+      R.forEach(function (x) { if (x.l.tipo === "entrada") ev.push({ d: x.data, v: x.valor, cr: 0, k: "ent", desc: x.l.desc, id: x.l.id }); });
+      contas(m).forEach(function (c) { ja[c.kind + c.id] = 1; ev.push({ d: c.due, v: -c.valor, cr: 0, k: c.kind === "fat" ? "fat" : c.sav ? "sav" : "conta", desc: c.desc, id: c.id, pago: c.pago }); });
+      cards.forEach(function (c) { var v = r2(fatura(c, m)); if (v < 0) ev.push({ d: d1, v: -v, cr: 0, k: "cred", desc: "Crédito na fatura " + c.nome, id: c.id }); });
+      R.forEach(function (x) { if (x.c || x.l.tipo === "entrada" || ja["lanc" + x.l.id]) return; ev.push({ d: x.data, v: -x.valor, cr: 0, k: "gasto", desc: x.l.desc, id: x.l.id, pago: true }); });
+      /* limite: tudo que já está no cartão da fatura m em diante ocupa; o que entra durante o mês ocupa no dia da compra */
+      var usa = {}, lim = {};
+      cards.forEach(function (c) { if (+c.lim > 0) { lim[c.id] = +c.lim; var L = ledger(c).L[m]; usa[c.id] = L ? -L.carryIn : 0; } });
+      lancs.forEach(function (l) {
+        var c = cardOf(l); if (!c || !lim[c.id]) return;
+        var b = base(l), n = Math.max(1, +l.parcelas || 1), k, tot = 0;
+        if (l.tipo === "credito") { if (b >= m) usa[c.id] -= Math.abs(valorEm(l, b, +l.valor)); return; }
+        if (l.fixo) {
+          if (on(l, b, m)) usa[c.id] += valorEm(l, m, +l.valor);
+          for (k = m + 1; k <= m + 2; k++) {
+            if (!on(l, b, k)) continue;
+            var dc = dayIn(l.data, k - Math.max(0, b - mIdx(l.data)));
+            if (dc < d1) usa[c.id] += valorEm(l, k, +l.valor);
+            else if (dc <= fim) ev.push({ d: dc, v: 0, uso: valorEm(l, k, +l.valor), k: "uso", desc: l.desc, id: l.id, card: c.id, cartao: c.nome });
+          }
+          return;
+        }
+        for (k = Math.max(m, b + (+l.pg0 || 0)); k < b + n; k++) tot += valorEm(l, k, +l.valor / n);
+        if (!tot) return;
+        if (b > m && l.data >= d1 && l.data <= fim) ev.push({ d: l.data, v: 0, uso: tot, k: "uso", desc: l.desc, id: l.id, card: c.id, cartao: c.nome });
+        else if (l.data <= fim) usa[c.id] += tot;
+      });
+      var ordem = { ent: 0, cred: 1, fat: 2, conta: 3, sav: 4, gasto: 5, uso: 6 };
+      ev.sort(function (a, b) { return a.d < b.d ? -1 : a.d > b.d ? 1 : ordem[a.k] - ordem[b.k] || Math.abs(b.v) - Math.abs(a.v); });
+      var livreDe = function (id) { return Math.max(0, r2(lim[id] - Math.max(0, usa[id]))); };
+      var livre = function () { return r2(Object.keys(lim).reduce(function (t, id) { return t + livreDe(id); }, 0)); };
+      var out = { ini: livre(), temLim: Object.keys(lim).length > 0, dias: [], volta: 0 }, saldo = 0, dia = null;
+      ev.forEach(function (x) {
+        if (!dia || dia.d !== x.d) { dia = { d: x.d, itens: [] }; out.dias.push(dia); }
+        saldo = r2(saldo + x.v);
+        var id = x.k === "fat" ? x.id : x.k === "uso" ? x.card : null;
+        if (id && lim[id]) {
+          var antes = livreDe(id), L = ledger(byId[id]).L[m];
+          usa[id] += x.k === "fat" ? x.v + (L ? L.carryIn : 0) : x.uso;
+          x.cr = r2(livreDe(id) - antes); if (x.k === "fat") out.volta = r2(out.volta + x.cr);
+        }
+        dia.itens.push(x); dia.conta = saldo; dia.credito = livre();
+      });
+      out.dias.forEach(function (d) { if (!out.min || d.conta < out.min.conta) out.min = d; });
+      out.fim = saldo; return out;
+    }
+
+    /* nome curto pra comparar: "Assinatura da Apple" e "assinatura apple" são a mesma */
+    var chave = function (s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(upgrade|assinatura|mensalidade)\b/g, " ").replace(/^\s*d[aeo]\s+/, "").replace(/\s+/g, " ").trim(); };
+    /** assinaturas de m em diante. tipo: mes (sem data pra acabar) | parc (parcelada) | uma (lançada uma vez só, não repete) */
+    function assinaturas(m) {
+      var out = [];
+      lancs.forEach(function (l) {
+        if (l.tipo !== "gasto" || (l.cat !== "Assinaturas" && !/assinatura/i.test(l.desc || ""))) return;
+        var b = base(l), n = Math.max(1, +l.parcelas || 1), o = { l: l, c: cardOf(l), dia: +String(l.data).slice(8, 10), ano: 0, chave: chave(l.desc) }, i;
+        if (l.fixo) {
+          if (l.fim && m > mIdx(l.fim)) return;
+          o.tipo = "mes"; o.valor = +l.valor;
+          for (i = 0; i < 12; i++) if (on(l, b, m + i)) o.ano += valorEm(l, m + i, o.valor);
+        } else if (n > 1) {
+          if (b + n - 1 < m) return;
+          o.tipo = "parc"; o.valor = l.valor / n; o.n = n; o.k = Math.max(1, m - b + 1); o.ultima = b + n - 1;
+          for (i = 0; i < 12; i++) if (m + i >= b && m + i < b + n) o.ano += o.valor;
+        } else { if (b < m - 1) return; o.tipo = "uma"; o.valor = +l.valor; }
+        out.push(o);
+      });
+      var q = {}, kk = function (o) { return o.chave + "|" + (o.c ? o.c.id : "") + "|" + r2(o.valor); };
+      out.forEach(function (o) { q[kk(o)] = (q[kk(o)] || 0) + 1; });
+      out.forEach(function (o) { o.rep = q[kk(o)]; });
+      return out.sort(function (a, b) { return b.valor - a.valor; });
+    }
+
+    /** gastos do dia a dia que dá pra segurar: comida pronta, mercado e transporte. Olha a categoria e, no que ficou em
+        "Outros", o nome do lugar. Junta por lugar (Uber, iFood…) e diz de que dia a que dia foram as compras. */
+    var GRUPOS = [
+      { k: "comida", cat: "Restaurantes e delivery", re: /i ?food|rappi|burger|mc ?donald|bob'?s\b|habib|subway|pizza|sushi|temaki|restaurante|lanchonete|a[cç]a[ií]\b/i },
+      { k: "mercado", cat: "Mercado", re: /supermercado|atacad|assa[ií]\b|hortifr/i },
+      { k: "transporte", cat: "Transporte", re: /\buber\b|\b99 ?(pop|app|taxi)?\b|\bt[aá]xi\b|\bposto/i }
+    ];
+    var LUGARES = [["iFood", /i ?food/i], ["Uber", /\buber\b/i], ["99", /\b99 ?(pop|app|taxi)?\b/i], ["Rappi", /rappi/i], ["Burger King", /burger ?king/i], ["McDonald's", /mc ?donald/i], ["Assaí", /assa[ií]\b/i]];
+    function diaADia(m) {
+      var out = { tot: 0, de: "", ate: "", lugares: [] }, lg = {};
+      GRUPOS.forEach(function (g) { out[g.k] = { tot: 0, n: 0 }; });
+      rows(m).forEach(function (x) {
+        var l = x.l; if (l.tipo !== "gasto" || l.fixo || Math.max(1, +l.parcelas || 1) > 1) return;
+        var solto = !l.cat || l.cat === "Outros", g = GRUPOS.filter(function (g) { return l.cat === g.cat || (solto && g.re.test(l.desc || "")); })[0];
+        if (!g) return;
+        out[g.k].tot = r2(out[g.k].tot + x.valor); out[g.k].n++; out.tot = r2(out.tot + x.valor);
+        if (!out.de || l.data < out.de) out.de = l.data; if (l.data > out.ate) out.ate = l.data;
+        var p = LUGARES.filter(function (p) { return p[1].test(l.desc || ""); })[0], nome = p ? p[0] : String(l.desc || "").trim(), key = nome.toLowerCase();
+        var o = lg[key] = lg[key] || { nome: nome, tot: 0, n: 0, g: g.k }; o.tot = r2(o.tot + x.valor); o.n++;
+      });
+      out.lugares = Object.keys(lg).map(function (k) { return lg[k]; }).sort(function (a, b) { return b.tot - a.tot; });
+      return out;
+    }
     var nowIdx = function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth() + 1; };
-    return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, cardOf: cardOf, base: base, autoFat: autoFat };
+    return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, fluxo: fluxo, caiEm: caiEm, assinaturas: assinaturas, diaADia: diaADia, cardOf: cardOf, base: base, autoFat: autoFat };
   }
   return { create: create, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();

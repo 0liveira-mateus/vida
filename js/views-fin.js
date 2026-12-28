@@ -74,7 +74,7 @@
   V.editLanc = (l = {}) => {
     const cs = allCards(), isCard = o => String(o.pag).startsWith("card:");
     V.form({
-      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "tudo" ? "pessoal" : sel(), ...l },
+      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "tudo" ? "pessoal" : sel(), ...l, abre: l.abre !== false },
       fields: [
         { k: "tipo", l: "O que é", t: "select", opts: [["gasto", "Gasto"], ["entrada", "Entrada (dinheiro que entrou)"], ["guardar", "Guardar (reserva, investimento)"], ["credito", "Crédito ou desconto na fatura"]] },
         { k: "valor", l: "Valor (o total, se for parcelado)", t: "money", req: true },
@@ -86,6 +86,7 @@
         { k: "pg0", l: "Parcelas já pagas", t: "number", show: o => o.tipo === "gasto" && !o.fixo && +o.parcelas > 1, hint: "Para dívida antiga: quantas já foram antes." },
         { k: "venc", l: "Vencimento (se ainda vai pagar)", t: "date", show: o => o.tipo === "gasto" && !isCard(o) },
         { k: "fixo", l: "Repete todo mês", t: "check", full: true, show: o => o.tipo !== "credito" },
+        { k: "abre", l: "Cai no fim do mês anterior e abre o mês (salário do dia 30)", t: "check", full: true, show: o => o.fixo && o.tipo === "entrada" && +String(o.data).slice(8, 10) >= 28 },
         { k: "fim", l: "Repete até (vazio = sem fim)", t: "month", show: o => o.fixo && o.tipo !== "credito" },
         { k: "fat", l: "Fatura / 1ª parcela em", t: "month", show: o => o.tipo === "credito" || (o.tipo === "gasto" && (isCard(o) || +o.parcelas > 1)), hint: "Vazio = calculo pelo fechamento do cartão." },
         { k: "ref", l: "Conta no mês de", t: "month", show: o => (o.tipo === "entrada" || o.tipo === "guardar" || (o.tipo === "gasto" && !isCard(o))) && !(+o.parcelas > 1), hint: "Ex.: salário do dia 30 que você usa no mês seguinte." }
@@ -93,7 +94,7 @@
       onSave: o => {
         if (o.tipo === "credito" && !isCard(o)) throw new Error("Escolha o cartão do crédito.");
         const n = o.fixo || o.tipo !== "gasto" ? 1 : Math.max(1, Math.round(+o.parcelas || 1));
-        return Store.put("lanc", { ...o, parcelas: n, pg0: n > 1 ? Math.min(n - 1, Math.max(0, Math.round(+o.pg0 || 0))) : 0, fixo: o.tipo === "credito" ? false : o.fixo,
+        return Store.put("lanc", { ...o, parcelas: n, pg0: n > 1 ? Math.min(n - 1, Math.max(0, Math.round(+o.pg0 || 0))) : 0, fixo: o.tipo === "credito" ? false : o.fixo, abre: o.tipo === "entrada" && o.fixo ? o.abre : undefined,
           cat: o.tipo === "gasto" ? o.cat : o.tipo === "entrada" ? "Renda" : o.tipo === "guardar" ? "Guardado" : "Crédito", pag: o.tipo === "gasto" || o.tipo === "credito" ? o.pag : "", conta: isCard(o) ? "" : (o.conta || "pessoal") }, l.id)
           .then(() => V.toast(l.id ? "Alterações salvas." : "Registrado."));
       },
@@ -146,6 +147,138 @@
     });
     if (V.state.focoGrip) list.querySelector(`[data-k="${V.state.focoGrip}"] .grip`)?.focus();
   }
+
+  /* ---------- o mês dia a dia: dinheiro na conta e crédito que volta ao pagar as faturas (contas no FinEngine.fluxo) ---------- */
+  const diaT = d => `${+d.slice(8, 10)} ${mTiny(mIdx(d))}`;
+  const mMin = m => mName(m).toLowerCase().replace(/ de \d+$/, "");
+  const passo = v => { const p = 10 ** Math.floor(Math.log10(v)), f = v / p; return (f <= 1 ? 1 : f <= 2 ? 2 : f <= 2.5 ? 2.5 : f <= 5 ? 5 : 10) * p; };
+  const diasHTML = f => `<div class="dd-h" aria-hidden="true"><span>Dia</span><span>O que acontece</span><span>Na conta</span>${f.temLim ? `<span>Crédito livre</span>` : ""}</div><ol class="dd-l">${f.dias.map(d => `<li class="dd-r ${d === f.min && d.conta < 0 ? "aperto" : ""}"><span class="dd-d">${esc(diaT(d.d))}</span>
+      <span class="dd-i">${d.itens.map(x => `<span class="${x.k}"><span class="dd-n">${esc(x.desc)}${x.k === "uso" ? ` <small>no ${esc(x.cartao)}</small>` : ""}${x.pago && x.k !== "gasto" ? ` <small class="ok">${x.k === "sav" ? "guardado" : "pago"}</small>` : ""}</span><span class="num">${x.k === "uso" ? `<small>usa</small> ${esc(brl(x.uso))}` : `${x.v < 0 ? "−" : "+"} ${esc(brl(Math.abs(x.v)))}`}</span></span>`).join("")}</span>
+      <span class="dd-v"><small>Na conta</small><b class="num ${d.conta < 0 ? "neg" : ""}">${esc(brl(d.conta))}</b></span>${f.temLim ? `<span class="dd-v cr"><small>Crédito livre</small><b class="num">${esc(brl(d.credito))}</b></span>` : ""}</li>`).join("")}</ol>`;
+  const diasGraf = (f, M) => {
+    const sm = innerWidth < 700, W = sm ? 340 : 560, H = sm ? 190 : 230, pl = sm ? 54 : 62, pr = 8, pt = 10, pb = 28;
+    const d1 = mYm(M) + "-01", t0 = f.dias[0].d < d1 ? f.dias[0].d : d1, t1 = mYm(M) + "-" + String(FinEngine.dim(M)).padStart(2, "0"), nd = Math.max(1, V.diff(t0, t1));
+    const vs = [0, ...f.dias.flatMap(d => f.temLim ? [d.conta, d.credito] : [d.conta]), ...(f.temLim ? [f.ini] : [])], st = passo(Math.max(100, Math.max(...vs) - Math.min(...vs)) / 4);
+    const lo = Math.floor(Math.min(...vs) / st) * st, hi = Math.ceil(Math.max(...vs) / st) * st || st;
+    const x = d => pl + Math.min(nd, Math.max(0, V.diff(t0, d))) / nd * (W - pl - pr), y = v => pt + (hi - v) / (hi - lo) * (H - pt - pb);
+    const linha = (ini, k) => { let p = `M${x(t0)},${y(ini)}`; f.dias.forEach(d => { p += `H${x(d.d).toFixed(1)}V${y(d[k]).toFixed(1)}`; }); return p + `H${W - pr}`; };
+    const kf = v => Math.abs(v) >= 1000 ? (v / 1000).toLocaleString("pt-BR", { maximumFractionDigits: 1 }) + " mil" : String(Math.round(v));
+    let ult = -99; const rot = f.dias.map(d => { const px = x(d.d); if (px - ult < (sm ? 20 : 26) || px > W - 6) return ""; ult = px; return `<text x="${px}" y="${H - 8}" text-anchor="middle" font-size="12" fill="#ffffff99">${d.d < d1 ? esc(diaT(d.d).replace(" ", "/")) : +d.d.slice(8, 10)}</text>`; }).join("");
+    const tk = []; for (let v = lo; v <= hi + .1; v += st) tk.push(v);
+    return `<div class="chartw dd-g"><svg class="chart" viewBox="0 0 ${W} ${H}" role="img" aria-label="${esc(`Dinheiro na conta${f.temLim ? " e crédito livre" : ""} a cada dia de ${mMin(M)}. Ponto mais baixo na conta: ${brl(f.min.conta)} em ${diaT(f.min.d)}.`)}">
+      ${tk.map(v => `<line x1="${pl}" x2="${W - pr}" y1="${y(v)}" y2="${y(v)}" stroke="#fff" stroke-opacity="${Math.abs(v) < .1 ? .3 : .08}"/><text x="${pl - 8}" y="${y(v) + 4}" text-anchor="end" font-size="12" fill="#ffffff80" class="num">${kf(v)}</text>`).join("")}
+      ${f.temLim ? `<path d="${linha(f.ini, "credito")}" fill="none" stroke="#7d83ff" stroke-width="2" stroke-linejoin="round"/>` : ""}
+      <path d="${linha(0, "conta")}" fill="none" stroke="#fff" stroke-width="2" stroke-linejoin="round"/>
+      ${f.min.conta < 0 ? `<circle cx="${x(f.min.d)}" cy="${y(f.min.conta)}" r="5" fill="#ff7a6b" stroke="#0d0e12" stroke-width="2"/>` : ""}${rot}
+      <line class="dd-x" y1="${pt}" y2="${H - pb}" stroke="#fff" stroke-opacity=".5" style="display:none"/>
+      ${f.dias.map((d, i) => { const a = x(d.d), b = i + 1 < f.dias.length ? x(f.dias[i + 1].d) : W - pr; return `<rect data-dd="${i}" data-px="${a}" x="${a}" y="0" width="${Math.max(6, b - a)}" height="${H}" fill="transparent"/>`; }).join("")}</svg>
+      <div class="ctip" hidden></div></div>
+      <div class="legend"><span><i style="background:#fff"></i>Na conta</span>${f.temLim ? `<span><i style="background:#7d83ff"></i>Crédito livre nos cartões</span>` : ""}</div>`;
+  };
+  const diasCard = (e, M) => {
+    const f = e.fluxo(M); if (!f || !f.dias.length) return "";
+    const pos = f.dias.filter(d => d.itens.some(x => x.k === "fat")).pop(), prox = e.sum(M + 1).saldo, ap = f.min.conta < 0;
+    const vem = ap ? f.dias.slice(f.dias.indexOf(f.min) + 1).find(d => d.itens.some(x => x.k === "ent")) : null;
+    return `<div class="card dd" style="margin-bottom:16px"><div class="sect"><h2>${esc(mName(M).replace(/ de \d+$/, ""))} dia a dia</h2></div>
+      <div class="dd-c"><div class="dd-e">
+        <div class="grid g3 keep kpi3"><div class="kpi ${ap ? "neg" : ""}"><small>Dia mais apertado: ${esc(diaT(f.min.d))}</small><b class="num">${esc(brl(f.min.conta))}</b></div>
+          ${f.temLim && pos ? `<div class="kpi"><small>Crédito livre com as faturas pagas</small><b class="num">${esc(brl(pos.credito))}</b></div>` : ""}
+          <div class="kpi ${f.fim < 0 ? "neg" : "pos"}"><small>${f.fim < 0 ? "Falta" : "Sobra"} no fim</small><b class="num">${esc(brl(f.fim))}</b></div></div>
+        ${diasGraf(f, M)}
+        ${ap ? `<p>No dia ${+f.min.d.slice(8, 10)} faltam <b class="num">${esc(brl(-f.min.conta))}</b> na conta${vem ? `, até entrar ${esc(vem.itens.find(x => x.k === "ent").desc)} no dia ${+vem.d.slice(8, 10)}` : ""}. O crédito segura as compras até lá, mas fatura se paga com dinheiro.</p>` : ""}
+        ${f.temLim && f.volta > 0 ? `<p>Pagar as faturas devolve <b class="num">${esc(brl(f.volta))}</b> de limite. O que você usar dele vem na próxima fatura e sai de ${esc(mMin(M + 1))}, que hoje ${prox < 0 ? "já falta" : "sobra"} <b class="num">${esc(brl(Math.abs(prox)))}</b>.</p>` : ""}
+        <button type="button" class="dd-b" id="ddAb">Ver os ${f.dias.length} dias</button>
+      </div><div class="dd-s">${diasHTML(f)}<p class="mute dd-p">Pagando tudo no vencimento, só com o dinheiro de ${esc(mMin(M))}.</p></div></div></div>`;
+  };
+  /* janela simples: título, corpo e fechar no X, no Esc ou tocando fora */
+  const janela = (cls, titulo, corpo) => {
+    document.getElementById("finJ")?.remove();
+    const d = document.createElement("dialog"); d.id = "finJ"; d.className = "finj " + cls; d.setAttribute("aria-labelledby", "finJT");
+    d.innerHTML = `<div class="dh"><strong id="finJT">${esc(titulo)}</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-x>${icon("x")}</button></div><div class="finj-c">${corpo}</div>`;
+    const fechar = () => { d.close(); d.remove(); }; let fora = false;
+    d.querySelector("[data-x]").onclick = fechar; d.addEventListener("cancel", ev => { ev.preventDefault(); fechar(); });
+    d.addEventListener("pointerdown", ev => { fora = ev.target === d; }); d.addEventListener("click", ev => { if (ev.target === d && fora) fechar(); });
+    document.body.append(d); d.showModal(); return { d, fechar };
+  };
+
+  /* ---------- assinaturas: todas, de onde são cobradas e quanto pesam ---------- */
+  const nomeAss = s => { const n = String(s || "").replace(/^\s*(upgrade\s+(d[aeo]\s+)?)?assinatura\s+(d[aeo]\s+)?/i, "").trim() || s; return n[0].toUpperCase() + n.slice(1); };
+  const assCard = e => {
+    const B = Math.max(tIdx(), mIdx(FinEngine.INICIO + "-01")), as = e.assinaturas(B), vai = as.filter(a => a.tipo !== "uma"), uma = as.filter(a => a.tipo === "uma");
+    const onde = a => a.c ? "Cartão " + a.c.nome : (PAGS.find(p => p[0] === a.l.pag) || [0, "Sem forma de pagamento"])[1];
+    const gs = {}; vai.forEach(a => { (gs[onde(a)] = gs[onde(a)] || []).push(a); });
+    const soma = (l, k) => l.reduce((t, a) => t + a[k], 0), reps = as.filter((a, i) => a.rep > 1 && as.findIndex(b => b.chave === a.chave && b.valor === a.valor && b.c === a.c) === i);
+    const sub = a => a.tipo === "mes" ? `todo dia ${a.dia}${a.l.fim ? `, até ${mTiny(mIdx(a.l.fim))}/${a.l.fim.slice(2, 4)}` : ""}` : a.tipo === "parc" ? `parcela ${a.k} de ${a.n}, acaba em ${mTiny(a.ultima)}/${String(Math.floor((a.ultima - 1) / 12)).slice(2)}` : `${onde(a)}, ${fdate(a.l.data)}`;
+    const linha = a => `<div class="as-r"><button type="button" class="as-n" data-l="${a.l.id}"><b>${esc(nomeAss(a.l.desc))}</b><small>${esc(sub(a))}</small></button>${a.rep > 1 ? `<span class="chip warn">repetida?</span>` : ""}<span class="num">${esc(brl(a.valor))}</span></div>`;
+    return `<div class="card" id="assCard"><div class="sect"><h2>Assinaturas</h2></div>
+      ${!as.length ? `<p class="empty">Nenhuma assinatura. Ao registrar um gasto, escolha a categoria Assinaturas e marque "Repete todo mês".</p>` : `
+      <div class="grid g2 keep as-k"><div class="kpi"><small>Por mês</small><b class="num">${esc(brl(soma(vai, "valor")))}</b></div><div class="kpi"><small>Nos próximos 12 meses</small><b class="num">${esc(brl(soma(vai, "ano")))}</b></div></div>
+      ${reps.map(a => `<p class="as-av">${esc(nomeAss(a.l.desc))} aparece ${a.rep} vezes ${a.c ? "no cartão " + esc(a.c.nome) : "em " + esc(onde(a))}, com ${esc(brl(a.valor))} cada. Se for uma só, toque nas repetidas e exclua.</p>`).join("")}
+      ${Object.entries(gs).sort((a, b) => soma(b[1], "valor") - soma(a[1], "valor")).map(([k, l]) => `<h3 class="as-h"><span>${esc(k)}</span><span class="num">${esc(brl(soma(l, "valor")))}</span></h3>${l.map(linha).join("")}`).join("")}
+      ${uma.length ? `<h3 class="as-h"><span>Lançadas uma vez só</span></h3><p class="mute as-p">Não contam no total. Se cobra todo mês, toque no nome e marque "Repete todo mês".</p>${uma.map(linha).join("")}` : ""}`}</div>`;
+  };
+
+  /* ---------- segurar os gastos: comida pronta, mercado e transporte, com limite por mês (guardado no registro "pref") ---------- */
+  const G3 = [["comida", "Comida pronta", "pedido", "pedidos"], ["mercado", "Mercado", "compra", "compras"], ["transporte", "Uber e transporte", "corrida", "corridas"]];
+  const limites = () => (Store.list("pref")[0] || {}).limites || null;
+  /** em que mês cai o que comprar hoje: segue o cartão mais usado nesses gastos */
+  const mesCompra = e => {
+    const q = {}; [tIdx(), tIdx() + 1].forEach(m => e.rows(m).forEach(x => { if (x.c && ["Restaurantes e delivery", "Mercado", "Transporte"].includes(x.l.cat)) q[x.c.id] = (q[x.c.id] || 0) + 1; }));
+    const id = Object.keys(q).sort((a, b) => q[b] - q[a])[0], c = cards().find(k => k.id === id) || null;
+    const cai = d => c ? e.autoFat(c, d) : mIdx(d), T = Math.max(cai(today()), mIdx(FinEngine.INICIO + "-01"));
+    let dias = 0, ate = today(); for (let i = 0; i < 75; i++) { const d = V.addDays(today(), i); if (cai(d) === T) { dias++; ate = d; } else if (cai(d) > T) break; }
+    return { T, c, dias, ate };
+  };
+  /** mês que serve de comparação: o último com compras antes do mês aberto */
+  const refGasto = (e, T) => { for (let m = T - 1; m > T - 4; m--) { const g = e.diaADia(m); if (g.tot > 0) return { m, g, dias: V.diff(g.de, g.ate) + 1 }; } return null; };
+  const segCard = (e, M) => {
+    const mc = mesCompra(e), g = e.diaADia(M), L = limites(), ab = M >= mc.T, rf = refGasto(e, mc.T), mostra = g.tot > 0 ? { m: M, g } : rf, mx = Math.max(1, ...G3.map(([k]) => g[k].tot));
+    const resta = L && ab ? G3.reduce((t, [k]) => t + Math.max(0, (L[k] || 0) - g[k].tot), 0) : 0, sem = Math.max(1, mc.dias / 7);
+    return `<div class="card" id="segCard"><div class="sect"><h2>Segurar os gastos</h2></div>
+      ${!ab && g.tot > 0 ? `<p class="mute sg-p">${esc(mName(M).replace(/ de \d+$/, ""))} já fechou. O que você comprar agora${mc.c ? ` no ${esc(mc.c.nome)}` : ""} cai em ${esc(mMin(mc.T))}. <button type="button" class="linkb" id="sgVai">Ver ${esc(mMin(mc.T))}</button></p>` : ""}
+      ${G3.map(([k, n]) => { const v = g[k], l = L && ab ? +L[k] || 0 : 0, fal = l - v.tot, r = rf && rf.g[k];
+        return `<div class="sg-r"><div class="sg-t"><b>${n}</b><span class="num">${esc(brl(v.tot))}${L && ab ? ` <small>de ${esc(brl(l))}</small>` : ""}</span></div>
+          <span class="bar ${L && ab && fal < 0 ? "pass" : L && ab ? "ok" : ""}"><i style="width:${L && ab ? (l ? Math.min(100, v.tot / l * 100) : v.tot ? 100 : 0) : v.tot / mx * 100}%"></i></span>
+          <small class="mute">${L && ab ? (fal < 0 ? `<span class="neg">Passou ${esc(brl(-fal))} do limite</span>` : `Ainda dá ${esc(brl(fal))}${M === mc.T && fal > 0 ? `, uns ${esc(brl(Math.floor(fal / sem)))} por semana até ${esc(fdate(mc.ate))}` : ""}`) : v.n ? `${v.n} ${v.n === 1 ? "vez" : "vezes"}, média de ${esc(brl(v.tot / v.n))}` : r && r.tot ? `Nada ainda. Em ${esc(mMin(rf.m))} foi ${esc(brl(r.tot))}` : "Nada ainda"}</small></div>`; }).join("")}
+      ${L && ab ? `<p class="sg-s">Se usar os limites inteiros, ${esc(mMin(M))} ${s0(e, M) - resta < 0 ? "falta" : "sobra"} <b class="num ${s0(e, M) - resta < 0 ? "neg" : ""}">${esc(brl(Math.abs(s0(e, M) - resta)))}</b>.</p>` : ""}
+      ${mostra ? `<h3 class="as-h"><span>Onde mais foi em ${esc(mMin(mostra.m))}</span></h3>${mostra.g.lugares.slice(0, 5).map(p => `<div class="sg-l"><span>${esc(p.nome)}</span><small class="mute">${p.n} ${p.n === 1 ? "vez" : "vezes"}</small><span class="num">${esc(brl(p.tot))}</span></div>`).join("")}` : `<p class="empty">Quando você lançar mercado, comida ou Uber, eu mostro aqui onde mais foi.</p>`}
+      <button type="button" class="pri sg-b" id="limAb">${L ? "Mudar meus limites" : `Montar limites de ${esc(mMin(mc.T))}`}</button></div>`;
+  };
+  const s0 = (e, m) => e.sum(m).saldo;
+  /* escolher os limites arrastando: baixa a comida pronta, sobe o mercado e vê na hora quanto o mês sobra */
+  const abrirLimites = () => {
+    const e = eng(), { T } = mesCompra(e), rf = refGasto(e, T), g = e.diaADia(T), L = limites() || {}, red = v => Math.round(v / 10) * 10;
+    const ref = k => rf ? rf.g[k].tot : 0, livre = s0(e, T) + g.tot, v = {};
+    G3.forEach(([k]) => { v[k] = L[k] != null ? +L[k] : red(ref(k)); });
+    const rit = rf && rf.dias < 25 ? rf.g.tot / rf.dias * 30 : 0, nm = mMin(T), nr = rf ? mMin(rf.m) : "";
+    const { d, fechar } = janela("limj", "Limites de " + nm, `
+      ${rf ? `<p>Na conta de ${esc(nr)} foram <b class="num">${esc(brl(rf.g.tot))}</b> nesses três${rit ? `, em só ${rf.dias} dias de compras. Nesse ritmo, um mês inteiro dá <b class="num">${esc(brl(rit))}</b>` : ""}.</p>
+      <div class="lim-c"><button type="button" class="sm" data-pre="igual">Igual a ${esc(nr)}</button><button type="button" class="sm" data-pre="troca">Metade da comida pronta, mais mercado</button></div>` : ""}
+      ${G3.map(([k, n]) => `<div class="lim-r"><label for="lim_${k}"><span>${n}</span><output class="num" id="limv_${k}" for="lim_${k}"></output></label><input type="range" id="lim_${k}" min="0" max="${Math.max(1500, Math.ceil(Math.max(ref(k) * 2, v[k]) / 100) * 100)}" step="10"><small class="mute" id="limt_${k}"></small></div>`).join("")}
+      <div class="lim-s"><small id="limN"></small><b class="num" id="limS"></b><small class="mute num" id="limE"></small></div>
+      <div class="da"><button type="button" data-can>Cancelar</button><button type="button" class="pri" data-ok>Salvar limites</button></div>`);
+    const pinta = () => {
+      G3.forEach(([k, , um, uns]) => {
+        const i = d.querySelector("#lim_" + k), r = ref(k), n = rf ? rf.g[k].n : 0, q = n ? Math.round(v[k] / (r / n)) : 0, dif = v[k] - r;
+        i.value = v[k]; i.setAttribute("aria-valuetext", brl(v[k])); d.querySelector("#limv_" + k).textContent = brl(v[k]);
+        const fem = um === "corrida", qt = !n || k === "mercado" ? "" : v[k] <= 0 ? `nenhum${fem ? "a" : ""} ${um}` : q <= 1 ? `um${fem ? "a" : ""} ${um} no mês` : `${fem ? "umas" : "uns"} ${q} ${uns} no mês`;
+        d.querySelector("#limt_" + k).textContent = [qt, r ? (Math.abs(dif) < 10 ? `igual a ${nr}` : `${brl(Math.abs(dif))} a ${dif < 0 ? "menos" : "mais"} que ${nr}`) : ""].filter(Boolean).join(", ");
+      });
+      const usa = G3.reduce((t, [k]) => t + Math.max(v[k], g[k].tot), 0), so = livre - usa;
+      d.querySelector("#limN").textContent = `${nm[0].toUpperCase() + nm.slice(1)} ${so < 0 ? "vai faltar" : "vai sobrar"}`;
+      const S = d.querySelector("#limS"); S.textContent = brl(Math.abs(so)); S.classList.toggle("neg", so < 0);
+      d.querySelector("#limE").textContent = `${brl(livre)} depois das contas, menos ${brl(usa)} de limites`;
+    };
+    G3.forEach(([k]) => { d.querySelector("#lim_" + k).oninput = ev => { v[k] = +ev.target.value; pinta(); }; });
+    d.querySelectorAll("[data-pre]").forEach(b => b.onclick = () => {
+      G3.forEach(([k]) => { v[k] = red(ref(k)); });
+      if (b.dataset.pre === "troca") { const solta = red(ref("comida") / 2); v.comida = red(ref("comida")) - solta; v.mercado = red(ref("mercado") + solta / 2); }
+      pinta();
+    });
+    d.querySelector("[data-can]").onclick = fechar;
+    d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; const p = Store.list("pref")[0]; Store.put("pref", { limites: { ...v } }, p && p.id).then(() => { fechar(); V.toast("Limites salvos."); if (V.state.finM !== T) { V.state.finM = T; V.refresh(); } }).catch(er => { ev.target.disabled = false; V.fail(er); }); };
+    pinta();
+  };
 
   V.views.financas = root => {
     const st = V.state; st.finM = st.finM || Math.max(tIdx(), mIdx(FinEngine.INICIO + "-01")); st.finF = st.finF || "todos";
@@ -212,6 +345,7 @@
             <small class="mute num">Já saiu ${esc(brl(jaSaiu))} de ${esc(brl(sai))}. Ao marcar "Paguei", o valor sai da mão.</small></div>`; })()}</div>
       <div>${chart}<div class="legend" style="color:#ffffffb8"><span><i style="background:#fff"></i>Entradas</span><span><i style="background:#7d83ff"></i>Gastos</span><span class="mute" style="margin-left:auto">Toque num mês para abrir</span></div></div></div></section>
 
+      ${diasCard(e, M)}
       <div class="grid g21" style="margin-bottom:16px">
         <div class="card"><div class="sect"><h2>Contas de ${esc(mName(M).toLowerCase())}</h2><span class="tools" style="gap:6px"><button type="button" class="ico sm ghost" id="cMin" aria-expanded="${!cMin}" aria-label="${cMin ? "Mostrar a lista de contas" : "Recolher a lista de contas"}" title="${cMin ? "Mostrar a lista" : "Recolher a lista"}"><span class="chev ${cMin ? "" : "up"}">${icon("right")}</span></button><button class="pri sm" id="fAdd">${icon("plus")}Registrar</button></span></div>
           <div class="tools mnav"><button class="ico sm" data-mv="-1" aria-label="Contas do mês anterior">${icon("left")}</button>${[0, 1, 2].map(i => `<button type="button" class="sm ${M === tIdx() + i ? "pri" : "ghost"}" data-mgo="${tIdx() + i}">${i === 0 ? "Este mês" : esc(mTiny(tIdx() + i))}</button>`).join("")}<button class="ico sm" data-mv="1" aria-label="Contas do próximo mês">${icon("right")}</button></div>
@@ -226,7 +360,7 @@
             return es.length ? `<div class="kpi pos" style="margin-bottom:8px"><small>Entrou no mês</small><b class="num">${esc(brl(s.ent))}</b></div><div class="list compacta">${es.map(x => `<div class="row conta ent"><span class="dot" style="--c:var(--teal)">${icon("down")}</span><span class="cinfo"><button type="button" class="t" data-l="${x.l.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(x.l.desc)}</button><small>${esc([fdate(x.data), x.l.fixo ? "todo mês" : "", x.l.conta === "estudio" ? "Estúdio" : ""].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num v in">+ ${esc(brl(x.valor))}</span>${x.l.fixo ? `<button type="button" class="sm ghost" data-eskip="${x.l.id}" title="Tira só deste mês">Tirar deste mês</button><button type="button" class="ico sm ghost cmais" data-cmais aria-label="Mais opções">${MAIS3}</button>` : `<button type="button" class="sm ghost" data-edel="${x.l.id}" aria-label="Remover ${esc(x.l.desc)}">Remover</button>`}</span></div>`).join("")}</div>`
               : `<p class="empty" style="padding:8px 0">Nenhuma entrada neste mês. Registre o que entrar: cliente, salário, venda.</p>`; })()}</div><div class="card"><div class="sect"><h2>Para onde foi</h2></div>${cats.length ? `<div class="seg" role="img" aria-label="Divisão dos gastos: ${esc(cats.map(([k, v]) => `${k} ${Math.round(v / gcat * 100)}%`).join(", "))}">${cats.map(([k, v]) => `<i style="flex:${v / gcat};background:${COR[k] || "#8d969e"}" title="${esc(k)} ${Math.round(v / gcat * 100)}%"></i>`).join("")}</div>` : ""}<p class="mute" style="font-size:13px;margin:0 0 10px">Toque numa categoria para ver os gastos.</p>${cats.map(([k, v]) => { const on = st.finCat === k, its = on ? s.r.filter(x => x.l.tipo === "gasto" && (x.l.cat || "Outros") === k).sort((a, b) => b.valor - a.valor) : [];
             return `<div class="catw ${on ? "on" : ""}"><button type="button" class="cat" data-cat="${esc(k)}" aria-expanded="${on}" style="--c:${COR[k] || "#8d969e"}"><span class="r"><span><i class="sw"></i>${esc(k)} ${icon("right")}</span><span class="num">${esc(brl(v))} <span class="mute pc">${Math.round(v / gcat * 100)}%</span></span></span><span class="bar"><i style="width:${v / cmx * 100}%"></i></span></button>
-            ${on ? `<div class="list catl">${its.map(x => `<button type="button" class="row" data-l="${x.l.id}"><span class="dot" style="--c:${COR[k] || "#8d969e"}">${icon(x.c ? "wallet" : "cal")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.c ? "Cartão " + x.c.nome : "", x.sub, fdate(x.data)].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num">${esc(brl(Math.abs(x.valor)))}</span></span></button>`).join("") || `<p class="mute">Nada aqui.</p>`}</div>` : ""}</div>`; }).join("") || `<p class="empty">Nenhum gasto neste mês.</p>`}</div></div>
+            ${on ? `<div class="list catl">${its.map(x => `<button type="button" class="row" data-l="${x.l.id}"><span class="dot" style="--c:${COR[k] || "#8d969e"}">${icon(x.c ? "wallet" : "cal")}</span><span><span class="t">${esc(x.l.desc)}</span><small>${esc([x.c ? "Cartão " + x.c.nome : "", x.sub, fdate(x.data)].filter(Boolean).join(" · "))}</small></span><span class="r"><span class="num">${esc(brl(Math.abs(x.valor)))}</span></span></button>`).join("") || `<p class="mute">Nada aqui.</p>`}${k === "Assinaturas" ? `<button type="button" class="linkb as-v" id="asVer">Ver todas as assinaturas</button>` : ""}</div>` : ""}</div>`; }).join("") || `<p class="empty">Nenhum gasto neste mês.</p>`}</div></div>
       </div>
 
       <div class="card" style="margin-bottom:16px"><div class="sect"><h2>Meus cartões</h2><button class="sm" id="cAdd">${icon("plus")}Cartão</button></div>
@@ -259,6 +393,8 @@
             <div class="list ${filtrando ? "nogrip" : ""}" id="fatList">${compras.map((x, i) => `<div class="row conta" data-k="lanc:${x.l.id}" style="cursor:default">${filtrando ? `<span class="grip" aria-hidden="true"></span>` : `<button type="button" class="grip" data-grip="${i}" aria-label="Mover ${esc(x.l.desc)}: arraste, ou use as setas para cima e para baixo"><svg viewBox="0 0 24 24" aria-hidden="true"><g fill="currentColor"><circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/></g></svg></button>`}<span class="dot" style="--c:${x.l.tipo === "credito" ? "var(--teal)" : COR[x.l.cat] || "#8d969e"}">${icon(x.l.tipo === "credito" ? "down" : "wallet")}</span><span><button type="button" class="t" data-l="${x.l.id}" style="all:unset;cursor:pointer;font-weight:600">${esc(x.l.desc)}</button><small>${esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · "))}</small>${x.l.jurosFat ? `<button type="button" class="linkb aj-l" data-ajf="${c.id}">mudar juros da fatura</button>` : ajTag(x.l.id, x.juros, x.orig)}</span><span class="r"><span class="num v ${x.l.tipo === "credito" ? "in" : ""}">${x.l.tipo === "credito" ? "+ " : "− "}${esc(brl(Math.abs(x.valor)))}</span></span></div>`).join("") || `<p class="empty">${filtrando ? "Nada com esse filtro." : "Nenhuma compra nesta fatura."}</p>`}</div>
             ${compras.length > 1 ? `<p class="mute" style="font-size:13px;margin:10px 0 0">${filtrando ? "Para reordenar, limpe o filtro." : "O que você lança entra no topo. Arraste pela alça ⋮⋮ para pôr na ordem que quiser. Toque no nome para editar."}</p>` : ""}</div>`; })()}
       </div>
+
+      <div class="grid g2 fin2" style="margin-bottom:16px">${segCard(e, M)}${assCard(e)}</div>
 
       <div class="grid g21">
         <div class="card" id="extCard"><div class="sect"><h2>Extrato do mês</h2><label class="search"><span class="sr">Buscar no extrato</span><input id="q-fin" type="search" placeholder="Buscar…" value="${esc(st.qFin || "")}"></label></div>
@@ -313,6 +449,16 @@
       g.onkeydown = ev => { if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); go(+g.dataset.m); } };
       g.onpointerenter = g.onfocus = () => showTip(g); g.onpointerleave = g.onblur = () => hideTip(g);
     });
+    root.querySelector("#ddAb")?.addEventListener("click", () => janela("ddj", mName(M).replace(/ de \d+$/, "") + " dia a dia", diasHTML(e.fluxo(M))));
+    root.querySelector("#limAb")?.addEventListener("click", abrirLimites);
+    root.querySelector("#sgVai")?.addEventListener("click", () => go(mesCompra(e).T));
+    root.querySelector("#asVer")?.addEventListener("click", () => { const c = root.querySelector("#assCard"); if (c.classList.contains("recolhido")) c.querySelector(".rc-b")?.click(); c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); });
+    { const gw2 = root.querySelector(".dd-g"); if (gw2) { const f = e.fluxo(M), tp = gw2.querySelector(".ctip"), lx = gw2.querySelector(".dd-x"), svg = gw2.querySelector("svg");
+      gw2.querySelectorAll("[data-dd]").forEach(r => { r.onpointerenter = r.onclick = () => { const x = f.dias[+r.dataset.dd];
+        tp.innerHTML = `<b>${esc(diaT(x.d))}</b><span><i style="background:#fff"></i>Na conta<em class="num">${esc(brl(x.conta))}</em></span>${f.temLim ? `<span><i style="background:#7d83ff"></i>Crédito livre<em class="num">${esc(brl(x.credito))}</em></span>` : ""}`;
+        tp.hidden = false; lx.style.display = ""; lx.setAttribute("x1", r.dataset.px); lx.setAttribute("x2", r.dataset.px);
+        const b = gw2.getBoundingClientRect(), px = +r.dataset.px / svg.viewBox.baseVal.width * b.width; tp.style.left = Math.max(0, Math.min(b.width - tp.offsetWidth, px - tp.offsetWidth / 2)) + "px"; }; });
+      gw2.onpointerleave = () => { tp.hidden = true; lx.style.display = "none"; }; } }
     root.querySelector("#eAdd").onclick = () => V.editLanc({ tipo: "entrada", data: M === tIdx() ? today() : mYm(M) + "-01" });
     root.querySelectorAll("[data-edel]").forEach(b => b.onclick = () => V.remove(b.dataset.edel, "Entrada"));
     root.querySelectorAll("[data-eskip]").forEach(b => b.onclick = () => { const o = Store.get(b.dataset.eskip), ym = mYm(M), old = o.skip || [];
