@@ -8,7 +8,7 @@
      parcelas (n), pg0 (parcelas já pagas antes de começar a controlar)
      fat (YYYY-MM): mês da 1ª fatura/parcela; vazio = calculado pelo fechamento do cartão
      ref (YYYY-MM): "conta no mês de" (ex.: salário que cai dia 30 e conta no mês seguinte)
-     abre: entrada fixa do dia 28 em diante é o dinheiro que abre o mês (cai no fim do mês anterior). false = cai no próprio mês
+     abre: true = entrada fixa do dia 28 em diante que cai no fim do mês anterior e abre o mês. Sem isso, cai no próprio mês
      fixo, fim (YYYY-MM), skip [YYYY-MM] (meses pulados), venc (data), pagos [YYYY-MM]
    Cartão: nome, vence (dia), fecha (dia), lim, pg { "YYYY-MM": valor pago naquela fatura } */
 var FinEngine = (function () {
@@ -38,11 +38,11 @@ var FinEngine = (function () {
     };
     var on = function (l, b, m) { return m >= b && (!l.fim || m <= mIdx(l.fim)) && (l.skip || []).indexOf(mYm(m)) < 0; };
 
-    /** dia em que uma entrada do mês m cai de verdade. O salário do dia 30 que paga janeiro cai em 30 de dezembro. */
+    /** dia em que uma entrada do mês m cai de verdade. Com "abre", a do dia 30 que paga janeiro cai em 30 de dezembro. */
     function caiEm(l, m) {
       if (!l.fixo) return l.data;
       var off = mIdx(l.ref || l.data) - mIdx(l.data);
-      if (off <= 0) off = l.abre !== false && +String(l.data).slice(8, 10) >= 28 ? 1 : 0;
+      if (off <= 0) off = l.abre === true && +String(l.data).slice(8, 10) >= 28 ? 1 : 0;
       return dayIn(l.data, m - off);
     }
     /** lançamentos que caem no mês m */

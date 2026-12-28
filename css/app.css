@@ -1258,7 +1258,8 @@ dialog.evd{width:min(560px,calc(100% - 24px))}
 .vthumb-n{grid-column:1/-1;margin:0;font-size:14px}
 /* Grana: mês dia a dia, assinaturas e segurar os gastos (28/12) */
 /* extrato do mês: dia, o que entra e sai, quanto fica na conta */
-.ext-a{margin:0 0 12px;font-size:16px;line-height:1.5}.ext-a b{color:var(--neg);font-weight:500;white-space:nowrap}
+.ext-a{margin:0 0 12px;font-size:16px;line-height:1.5}.ext-a b{font-weight:500;white-space:nowrap}.ext-a .neg,.ext-i .neg{color:var(--neg)}
+.ext-i{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;min-height:52px;padding:4px 0;border-top:1px solid var(--line);font-size:15px}.ext-i>span:last-child{display:flex;align-items:center;gap:8px;flex:none}.ext-i b{font-weight:500;white-space:nowrap}.ext-i button{min-height:44px}
 .ext,.ext ul{list-style:none;margin:0;padding:0}
 .ext>li{display:grid;grid-template-columns:64px minmax(0,1fr) 176px;gap:0 24px;padding:10px 0;border-top:1px solid var(--line)}
 .ext>li.ng{background:#ff7a6b14;box-shadow:-12px 0 0 #ff7a6b14,12px 0 0 #ff7a6b14;border-top-color:transparent}
@@ -1267,7 +1268,7 @@ dialog.evd{width:min(560px,calc(100% - 24px))}
 .ext ul b{font-weight:400;font-size:14px;white-space:nowrap;flex:none}.ext .ent b,.ext small.ok{color:var(--pos)}.ext small.ok{font-size:13px}
 .ext-s{align-self:end;text-align:right;white-space:nowrap;line-height:26px}.ext-s small{font-size:13px;color:var(--mute)}.ext-s b{font-weight:500;font-size:15px}.ng .ext-s b,.ng .ext-s small{color:var(--neg)}
 .ext-f{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:16px}.ext-f b{font-size:20px;font-weight:500;white-space:nowrap}.ext-f .pos{color:var(--pos)}.ext-f .neg{color:var(--neg)}
-.ext-c{border:0;padding-top:6px;font-size:14px;color:var(--mute)}.ext-c b{font-size:15px;color:#aab0ff}.ext-n{font-size:13px;margin:12px 0 0}
+.ext-c{border:0;padding-top:6px;font-size:14px;color:var(--mute)}.ext-c b{font-size:15px;color:var(--ink)}.ext-c .cl{color:#aab0ff}.ext.sem>li{grid-template-columns:64px minmax(0,1fr)}
 /* o que chegou pelo iPhone */
 .ip-l{list-style:none;margin:0;padding:0}.ip-r{display:flex;align-items:center;gap:12px;padding:8px 0;border-top:1px solid var(--line)}.ip-l>.ip-r:first-child{border-top:0}
 .ip-n{all:unset;box-sizing:border-box;flex:1;min-width:0;min-height:44px;cursor:pointer;padding:4px 0}.ip-n:disabled{cursor:default}.ip-n:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:8px}

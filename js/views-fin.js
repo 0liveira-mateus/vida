@@ -74,7 +74,7 @@
   V.editLanc = (l = {}) => {
     const cs = allCards(), isCard = o => String(o.pag).startsWith("card:");
     V.form({
-      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "tudo" ? "pessoal" : sel(), ...l, abre: l.abre !== false },
+      title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "tudo" ? "pessoal" : sel(), ...l, abre: l.abre === true },
       fields: [
         { k: "tipo", l: "O que é", t: "select", opts: [["gasto", "Gasto"], ["entrada", "Entrada (dinheiro que entrou)"], ["guardar", "Guardar (reserva, investimento)"], ["credito", "Crédito ou desconto na fatura"]] },
         { k: "valor", l: "Valor (o total, se for parcelado)", t: "money", req: true },
@@ -86,7 +86,7 @@
         { k: "pg0", l: "Parcelas já pagas", t: "number", show: o => o.tipo === "gasto" && !o.fixo && +o.parcelas > 1, hint: "Para dívida antiga: quantas já foram antes." },
         { k: "venc", l: "Vencimento (se ainda vai pagar)", t: "date", show: o => o.tipo === "gasto" && !isCard(o) },
         { k: "fixo", l: "Repete todo mês", t: "check", full: true, show: o => o.tipo !== "credito" },
-        { k: "abre", l: "Cai no fim do mês anterior e abre o mês (salário do dia 30)", t: "check", full: true, show: o => o.fixo && o.tipo === "entrada" && +String(o.data).slice(8, 10) >= 28 },
+        { k: "abre", l: "Cai no fim do mês anterior e paga este mês", t: "check", full: true, show: o => o.fixo && o.tipo === "entrada" && +String(o.data).slice(8, 10) >= 28 },
         { k: "fim", l: "Repete até (vazio = sem fim)", t: "month", show: o => o.fixo && o.tipo !== "credito" },
         { k: "fat", l: "Fatura / 1ª parcela em", t: "month", show: o => o.tipo === "credito" || (o.tipo === "gasto" && (isCard(o) || +o.parcelas > 1)), hint: "Vazio = calculo pelo fechamento do cartão." },
         { k: "ref", l: "Conta no mês de", t: "month", show: o => (o.tipo === "entrada" || o.tipo === "guardar" || (o.tipo === "gasto" && !isCard(o))) && !(+o.parcelas > 1), hint: "Ex.: salário do dia 30 que você usa no mês seguinte." }
@@ -153,21 +153,38 @@
   const mMin = m => mName(m).toLowerCase().replace(/ de \d+$/, "");
   const sinal = v => `${v < 0 ? "−" : "+"} ${brl(Math.abs(v))}`;
   const pagoT = x => x.pago && x.k !== "gasto" ? ` <small class="ok">${x.k === "sav" ? "guardado" : "pago"}</small>` : "";
+  /* quanto tem na conta quando o mês começa: o que ele disse por último (pref.tenho, por mês), mais o que sobrou de lá até aqui */
+  const tenho = () => (Store.list("pref")[0] || {}).tenho || {};
+  const comeca = (e, M) => {
+    const T = tenho(), k = Object.keys(T).filter(x => mIdx(x + "-01") <= M).sort().pop(); if (!k) return null;
+    let v = +T[k] || 0; for (let m = mIdx(k + "-01"); m < M; m++) v += e.sum(m).saldo;
+    return Math.round(v * 100) / 100;
+  };
+  const editTenho = (M, v) => V.form({
+    title: "Quanto você tem na conta", values: { v: v || 0 },
+    fields: [{ k: "v", l: `No começo de ${mMin(M)}, somando suas contas`, t: "money", full: true, hint: "Só dinheiro. O limite do cartão não entra." }],
+    onSave: o => prefPut({ tenho: { ...tenho(), [mYm(M)]: o.v } }).then(() => V.toast("Salvo."))
+  });
   const diasCard = (e, M) => {
     const f = e.fluxo(M), ds = f ? f.dias.filter(d => d.itens.some(x => x.k !== "uso")) : []; if (!ds.length) return "";
-    const fim = ds[ds.length - 1].conta, falta = f.min.conta < 0, n = d => +d.slice(8, 10);
-    const vem = falta ? ds.find(d => d.d > f.min.d && d.itens.some(x => x.k === "ent")) : null;
+    const s0 = comeca(e, M), tem = s0 != null, na = d => Math.round((d.conta + (s0 || 0)) * 100) / 100, n = d => +d.slice(8, 10), mes = esc(mMin(M));
+    const sobra = ds[ds.length - 1].conta, min = na(f.min), vem = min < 0 ? ds.find(d => d.d > f.min.d && d.itens.some(x => x.k === "ent")) : null, din = v => `<b class="num">${esc(brl(Math.abs(v)))}</b>`;
+    const aviso = !tem ? (min < 0 ? `Pra não faltar em nenhum dia, comece ${mes} com ${din(min)} na conta.` : "")
+      : min < 0 ? `No dia ${n(f.min.d)} falta <span class="neg">${din(min)}</span>.${vem && ds.every(d => d.d < vem.d || na(d) >= 0) ? ` No dia ${n(vem.d)} entra ${esc(vem.itens.find(x => x.k === "ent").desc)} e cobre.` : ""}`
+      : `Dá pra pagar tudo. No dia mais apertado, o ${n(f.min.d)}, ficam ${din(min)}.`;
     const dia = d => {
-      const g = d.itens.filter(x => x.k === "gasto"), junta = g.length > 3, its = d.itens.filter(x => x.k !== "uso" && !(junta && x.k === "gasto"));
+      const g = d.itens.filter(x => x.k === "gasto"), junta = g.length > 3, its = d.itens.filter(x => x.k !== "uso" && !(junta && x.k === "gasto")), c = na(d);
       if (junta) its.push({ k: "gasto", desc: `${g.length} gastos do dia a dia`, v: g.reduce((t, x) => t + x.v, 0) });
-      return `<li class="${d.conta < 0 ? "ng" : ""}"><span class="ext-d">${esc(diaT(d.d))}</span><ul>${its.map(x => `<li class="${x.v > 0 ? "ent" : ""}"><span>${esc(x.desc)}${pagoT(x)}</span><b class="num">${esc(sinal(x.v))}</b></li>`).join("")}</ul><span class="ext-s"><small>${d.conta < 0 ? "falta" : "fica"}</small> <b class="num">${esc(brl(Math.abs(d.conta)))}</b></span></li>`;
+      return `<li class="${tem && c < 0 ? "ng" : ""}"><span class="ext-d">${esc(diaT(d.d))}</span><ul>${its.map(x => `<li class="${x.v > 0 ? "ent" : ""}"><span>${esc(x.desc)}${pagoT(x)}</span><b class="num">${esc(sinal(x.v))}</b></li>`).join("")}</ul>${tem ? `<span class="ext-s"><small>${c < 0 ? "falta" : "fica"}</small> <b class="num">${esc(brl(Math.abs(c)))}</b></span>` : ""}</li>`;
     };
+    const fim = Math.round((sobra + (s0 || 0)) * 100) / 100;
     return `<div class="card" id="extCard" style="margin-bottom:16px"><div class="sect"><h2>${esc(mName(M).replace(/ de \d+$/, ""))} dia a dia</h2></div>
-      ${falta ? `<p class="ext-a">No dia ${n(f.min.d)} falta <b class="num">${esc(brl(-f.min.conta))}</b>.${vem ? ` No dia ${n(vem.d)} entra ${esc(vem.itens.find(x => x.k === "ent").desc)}${vem.conta >= 0 ? " e cobre" : ""}.` : ""}</p>` : ""}
-      <ol class="ext">${ds.map(dia).join("")}</ol>
-      <p class="ext-f"><span>${fim < 0 ? "Falta" : "Sobra"} em ${esc(mMin(M))}</span><b class="num ${fim < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(fim)))}</b></p>
-      ${f.temLim ? `<p class="ext-f ext-c"><span>Crédito livre nos cartões no fim do mês</span><b class="num">${esc(brl(f.dias[f.dias.length - 1].credito))}</b></p>` : ""}
-      <p class="mute ext-n">Conta só o dinheiro de ${esc(mMin(M))}. O que já estiver guardado na sua conta não entra aqui.</p></div>`;
+      ${aviso ? `<p class="ext-a">${aviso}</p>` : ""}
+      <div class="ext-i"><span>${tem ? `Na conta no começo de ${mes}` : "Quanto você já tem na conta?"}</span><span>${tem ? `<b class="num ${s0 < 0 ? "neg" : ""}">${esc(brl(s0))}</b>` : ""}<button type="button" class="${tem ? "sm ghost" : "pri"}" id="extTem">${tem ? "Mudar" : "Colocar valor"}</button></span></div>
+      <ol class="ext ${tem ? "" : "sem"}">${ds.map(dia).join("")}</ol>
+      ${tem ? `<p class="ext-f"><span>${fim < 0 ? "Falta" : "Na conta"} no fim de ${mes}</span><b class="num ${fim < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(fim)))}</b></p>` : ""}
+      <p class="ext-f ${tem ? "ext-c" : ""}"><span>${sobra < 0 ? "Falta" : "Sobra"} em ${mes} (entra menos sai)</span><b class="num ${tem ? "" : sobra < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(sobra)))}</b></p>
+      ${f.temLim ? `<p class="ext-f ext-c"><span>Crédito livre nos cartões no fim do mês</span><b class="num cl">${esc(brl(f.dias[f.dias.length - 1].credito))}</b></p>` : ""}</div>`;
   };
 
   /* ---------- o que chegou pelo iPhone (voz e aproximação): o que ele falou, o que virou, e desfazer ou voltar atrás ---------- */
@@ -464,6 +481,7 @@
     });
     { const c = root.querySelector("#ipCard"); if (c) { ligarIp(c.querySelector(".ip-l")); c.querySelector("#ipTodos")?.addEventListener("click", () => abrirIp(e)); } }
     root.querySelector("#limAb")?.addEventListener("click", abrirLimites);
+    root.querySelector("#extTem")?.addEventListener("click", () => editTenho(M, comeca(e, M)));
     root.querySelector("#sgVai")?.addEventListener("click", () => go(mesCompra(e).T));
     root.querySelector("#asVer")?.addEventListener("click", () => { const c = root.querySelector("#assCard"); if (c.classList.contains("recolhido")) c.querySelector(".rc-b")?.click(); c.scrollIntoView({ behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth", block: "start" }); });
     root.querySelector("#eAdd").onclick = () => V.editLanc({ tipo: "entrada", data: M === tIdx() ? today() : mYm(M) + "-01" });
