@@ -421,15 +421,18 @@ var FinEngine = (function () {
     if (J && +cm.v < 0 && cm.desde && mIdx(s.de) >= mIdx(hoje)) {
       roda(mIdx(s.de)); var dv = -cm.v, ult0 = cm.desde, jr = 0, io = dv * IOF;
       P[0].dias.forEach(function (y) { y.itens.forEach(function (q) { if (q.k || q.desc !== cm.desc) return; var n = dias(ult0, y.d); jr += dv * (+J.ce || 0) / 100 * n / 30; io += dv * IOFD * n; dv = r2(dv + q.v); ult0 = y.d; }); });
-      if (jr + io > 0.004 && ult0 > cm.desde) { enc.push({ desc: "Juros do cheque especial", v: r2(jr + io), d: ult0, base: -cm.v, n: dias(cm.desde, ult0), taxa: +J.ce || 0 }); encM[s.de] = { fat: 0, ce: r2(jr + io) }; }
+      /* jurosCe "YYYY-MM": o banco já cobrou e ele registrou; vale o de verdade */
+      if (jr + io > 0.004 && ult0 > cm.desde && !lancs.some(function (l) { return l.jurosCe === s.de; })) { enc.push({ desc: "Juros do cheque especial", v: r2(jr + io), d: ult0, base: -cm.v, n: dias(cm.desde, ult0), taxa: +J.ce || 0 }); encM[s.de] = { fat: 0, ce: r2(jr + io) }; }
     }
     /* depois de fechar o plano do mês: o que cada fatura paga com atraso gera, dia por dia, sobre o que ainda faltava dela */
     var atrasa = function (x) {
       var ym = mYm(x.m), fim = ym + "-" + pad(dim(x.m)), corre = function (a, d) { var n = dias(a.ate, d); if (n <= 0) return; a.v += a.falta * (a.r / 100 * n / 30 + IOFD * n); a.ate = d; };
       var vence = function (a, d) { if (d <= a.venc) return; if (!a.ate) { a.ate = a.venc; a.v += a.falta * (0.02 + IOF); } corre(a, d); };
       e.contas(x.m).forEach(function (q) { if (q.kind !== "fat") return; var r = 1 + ((J.cards || {})[q.id] != null ? +J.cards[q.id] || 0 : 15), tv = 0, td = "";
-        /* o que ele registrou que passou no cartão pra pagar esta fatura depois de vencer: a multa daquele pedaço continua contando */
-        lancs.forEach(function (l) { if (l.jaPassou && l.noCartao === ym && l.em > q.due) (l.pagou || []).forEach(function (p) { if (p.t === "cartao" && p.id === q.id) { tv += p.v * (0.02 + IOF + (r / 3000 + IOFD) * dias(q.due, l.em)); if (l.em > td) td = l.em; } }); });
+        /* o que ele registrou que pagou desta fatura depois de vencer (com Pix no crédito ou com o dinheiro da conta): a multa daquele pedaço continua contando */
+        var tarde = function (v, d) { if (!(d > q.due)) return; tv += v * (0.02 + IOF + (r / 3000 + IOFD) * dias(q.due, d)); if (d > td) td = d; };
+        lancs.forEach(function (l) { if (l.jaPassou && l.noCartao === ym) (l.pagou || []).forEach(function (p) { if (p.t === "cartao" && p.id === q.id) tarde(p.v, l.em); }); });
+        cards.forEach(function (k) { if (k.id === q.id) ((k.hist || {})[ym] || []).forEach(function (h) { if (!h.par) tarde(+h.v || 0, h.d); }); });
         if (!q.pago || tv) ab[q.id + ":" + x.m] = { id: q.id, m: x.m, venc: q.due, falta: q.falta, ja: r2(q.valor - q.falta), ate: "", v: tv, fim: td, r: r }; });
       x.dias.forEach(function (y) { y.itens.forEach(function (q) { var a = q.k === "fat" && ab[q.id + ":" + q.m]; if (!a) return; var j = Math.min(a.ja || 0, -q.v), w = r2(-q.v - j); a.ja = r2((a.ja || 0) - j); if (w <= 0) return; /* o pedaço já pago vem primeiro */ vence(a, y.d); a.falta = Math.max(0, r2(a.falta - w)); a.fim = y.d; }); });
       Object.keys(ab).forEach(function (k) {
