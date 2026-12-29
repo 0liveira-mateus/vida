@@ -86,6 +86,7 @@
         { k: "pg0", l: "Parcelas já pagas", t: "number", show: o => o.tipo === "gasto" && !o.fixo && +o.parcelas > 1, hint: "Para dívida antiga: quantas já foram antes." },
         { k: "venc", l: "Vencimento (se ainda vai pagar)", t: "date", show: o => o.tipo === "gasto" && !isCard(o) },
         { k: "fixo", l: "Repete todo mês", t: "check", full: true, show: o => o.tipo !== "credito" },
+        { k: "semana", l: "Cobra toda semana, no mesmo dia da semana", t: "check", full: true, show: o => o.fixo && o.tipo === "gasto" },
         { k: "abre", l: "Cai no fim do mês anterior e paga este mês", t: "check", full: true, show: o => o.fixo && o.tipo === "entrada" && +String(o.data).slice(8, 10) >= 28 },
         { k: "fim", l: "Repete até (vazio = sem fim)", t: "month", show: o => o.fixo && o.tipo !== "credito" },
         { k: "fat", l: "Fatura / 1ª parcela em", t: "month", show: o => o.tipo === "credito" || (o.tipo === "gasto" && (isCard(o) || +o.parcelas > 1)), hint: "Vazio = calculo pelo fechamento do cartão." },
@@ -94,7 +95,7 @@
       onSave: o => {
         if (o.tipo === "credito" && !isCard(o)) throw new Error("Escolha o cartão do crédito.");
         const n = o.fixo || o.tipo !== "gasto" ? 1 : Math.max(1, Math.round(+o.parcelas || 1));
-        return Store.put("lanc", { ...o, parcelas: n, pg0: n > 1 ? Math.min(n - 1, Math.max(0, Math.round(+o.pg0 || 0))) : 0, fixo: o.tipo === "credito" ? false : o.fixo, abre: o.tipo === "entrada" && o.fixo ? o.abre : undefined,
+        return Store.put("lanc", { ...o, parcelas: n, pg0: n > 1 ? Math.min(n - 1, Math.max(0, Math.round(+o.pg0 || 0))) : 0, fixo: o.tipo === "credito" ? false : o.fixo, semana: !!(o.fixo && o.semana && o.tipo === "gasto"), abre: o.tipo === "entrada" && o.fixo ? o.abre : undefined,
           cat: o.tipo === "gasto" ? o.cat : o.tipo === "entrada" ? "Renda" : o.tipo === "guardar" ? "Guardado" : "Crédito", pag: o.tipo === "gasto" || o.tipo === "credito" ? o.pag : "", conta: isCard(o) ? "" : (o.conta || "pessoal") }, l.id)
           .then(() => V.toast(l.id ? "Alterações salvas." : "Registrado."));
       },
@@ -238,7 +239,7 @@
     const onde = a => a.c ? "Cartão " + a.c.nome : (PAGS.find(p => p[0] === a.l.pag) || [0, "Sem forma de pagamento"])[1];
     const gs = {}; vai.forEach(a => { (gs[onde(a)] = gs[onde(a)] || []).push(a); });
     const soma = (l, k) => l.reduce((t, a) => t + a[k], 0), reps = as.filter((a, i) => a.rep > 1 && as.findIndex(b => b.chave === a.chave && b.valor === a.valor && b.c === a.c) === i);
-    const sub = a => a.tipo === "mes" ? `todo dia ${a.dia}${a.l.fim ? `, até ${mTiny(mIdx(a.l.fim))}/${a.l.fim.slice(2, 4)}` : ""}` : a.tipo === "parc" ? `parcela ${a.k} de ${a.n}, acaba em ${mTiny(a.ultima)}/${String(Math.floor((a.ultima - 1) / 12)).slice(2)}` : `${onde(a)}, ${fdate(a.l.data)}`;
+    const sub = a => a.tipo === "mes" ? `${a.l.semana ? `toda semana, ${brl(+a.l.valor)} cada. Aqui é a média do mês` : `todo dia ${a.dia}`}${a.l.fim ? `, até ${mTiny(mIdx(a.l.fim))}/${a.l.fim.slice(2, 4)}` : ""}` : a.tipo === "parc" ? `parcela ${a.k} de ${a.n}, acaba em ${mTiny(a.ultima)}/${String(Math.floor((a.ultima - 1) / 12)).slice(2)}` : `${onde(a)}, ${fdate(a.l.data)}`;
     const linha = a => `<div class="as-r"><button type="button" class="as-n" data-l="${a.l.id}"><b>${esc(nomeAss(a.l.desc))}</b><small>${esc(sub(a))}</small></button>${a.rep > 1 ? `<span class="chip warn">repetida?</span>` : ""}<span class="num">${esc(brl(a.valor))}</span></div>`;
     return `${!as.length ? `<p class="empty">Nenhuma assinatura. Ao registrar um gasto, escolha a categoria Assinaturas e marque "Repete todo mês".</p>` : `
       <div class="grid g2 keep as-k"><div class="kpi"><small>Por mês</small><b class="num">${esc(brl(soma(vai, "valor")))}</b></div><div class="kpi"><small>Nos próximos 12 meses</small><b class="num">${esc(brl(soma(vai, "ano")))}</b></div></div>
@@ -453,14 +454,14 @@
   /** repetidas: mesmo valor no mesmo dia, lançadas com mais de 1 h de diferença (lançar a lista duas vezes). Duas iguais lançadas juntas podem ser duas
       compras mesmo, então ficam em "talvez", com as de mesmo valor em outro dia. Valor que ele disse que está certo não volta (cartao.dif). */
   const conferencia = (c, M, e, rows) => {
-    const ym = mYm(M), its = rows.filter(x => x.c && x.c.id === c.id).map(x => ({ x, id: x.l.id, v: c2(x.valor), dia: diaCompra(e, x.l, M), t: +new Date(x.l._criado || 0) || 0, ok: (x.l.conf || []).includes(ym) })),
+    const ym = mYm(M), its = rows.filter(x => x.c && x.c.id === c.id).flatMap(x => (x.datas || [null]).map(d => ({ x, id: x.l.id, ch: d || ym, v: c2(x.valor / (x.datas || [0]).length), dia: d || diaCompra(e, x.l, M), t: +new Date(x.l._criado || 0) || 0, ok: (x.l.conf || []).includes(d || ym) }))), /* o de toda semana vira uma linha por cobrança, como no app do banco */
       por = new Map(), certo = (c.dif || {})[ym] || {}, rep = [], talvez = [];
     its.filter(i => !i.x.l.jurosFat).forEach(i => { const k = i.v.toFixed(2); if (!por.has(k)) por.set(k, []); por.get(k).push(i); });
     por.forEach((g, k) => {
       if (g.length < 2 || (certo[k] || 0) >= g.length) return; const fica = [], dias = new Map(); g.forEach(i => { if (!dias.has(i.dia)) dias.set(i.dia, []); dias.get(i.dia).push(i); });
       dias.forEach(d => { const o = [...d].sort((a, b) => a.t - b.t); let maior = 0, n = 0, ult = -1e15; o.forEach(i => { n = i.t - ult > HORA ? 1 : n + 1; ult = i.t; maior = Math.max(maior, n); });
         d.sort((a, b) => !!b.x.l.fixo - !!a.x.l.fixo || a.t - b.t).forEach((i, q) => { if (q < maior) fica.push(i); else rep.push({ ...i, igual: d[0], k, n: g.length }); }); });
-      if (fica.length > 1) talvez.push({ k, v: fica[0].v, n: g.length, its: fica.sort((a, b) => a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : a.t - b.t) });
+      if (new Set(fica.map(i => i.id)).size > 1) talvez.push({ k, v: fica[0].v, n: g.length, its: fica.sort((a, b) => a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : a.t - b.t) });
     });
     const b = (c.banco || {})[ym], lanc = c2(e.fatura(c, M)), cmp = (a, b) => a.dia < b.dia ? 1 : a.dia > b.dia ? -1 : b.t - a.t;
     return { its: its.sort(cmp), rep: rep.sort(cmp), repV: c2(rep.reduce((t, i) => t + i.v, 0)), talvez: talvez.sort((a, b) => Math.abs(b.v) - Math.abs(a.v)), banco: b && +b.v > 0 ? b : null, lanc, dif: b && +b.v > 0 ? c2(lanc - b.v) : null };
@@ -488,15 +489,15 @@
       `<div class="gr-ct"><h3>Dia a dia</h3><button type="button" id="cfLanc">${icon("plus")}Lançar</button></div><p class="mute gr-t">Na ordem do app do banco. Achou lá, toque na bolinha. O que sobrar sem marcar não está na fatura de verdade.</p>
         <div class="chips scrollx" id="cfChips" role="group" aria-label="Mostrar"><button type="button" data-cff="" aria-pressed="${!so}">Todas <span class="mute">${C.its.length}</span></button><button type="button" data-cff="falta" aria-pressed="${so}">Falta conferir <span class="mute">${falta.length}</span></button></div>
         <p class="gr-t mute">${falta.length ? `Falta conferir ${esc(brl(c2(falta.reduce((t, i) => t + i.v, 0))))}.` : C.its.length ? "Tudo conferido." : ""}</p>`,
-      dias.map(d => `<h4 class="cf-d"><span>${esc(diaT(d.dia))}</span><span class="num">${esc(val(c2(d.v)))}</span></h4><div class="gls">${d.its.map(i => lin({ cls: "cf" + (i.ok ? " on" : ""), g: `<button type="button" class="cf-t" data-cft="${i.id}" aria-pressed="${i.ok}" aria-label="${esc(i.x.l.desc)}, ${esc(brl(Math.abs(i.v)))}: achei no app do banco"><i>${icon("check")}</i></button>`, n: i.x.l.desc, abre: `data-l="${i.id}"`, v: val(i.v), s: esc([i.x.l.tipo === "credito" ? "Crédito" : i.x.l.cat, i.x.sub].filter(Boolean).join(" · ")) })).join("")}</div>`).join("") || `<p class="empty">${C.its.length ? "Tudo conferido." : `Nenhuma compra na fatura de ${esc(mes)}.`}</p>`], liga: d => {
+      dias.map(d => `<h4 class="cf-d"><span>${esc(diaT(d.dia))}</span><span class="num">${esc(val(c2(d.v)))}</span></h4><div class="gls">${d.its.map(i => lin({ cls: "cf" + (i.ok ? " on" : ""), g: `<button type="button" class="cf-t" data-cft="${i.id}@${i.ch}" aria-pressed="${i.ok}" aria-label="${esc(i.x.l.desc)}, ${esc(brl(Math.abs(i.v)))}: achei no app do banco"><i>${icon("check")}</i></button>`, n: i.x.l.desc, abre: `data-l="${i.id}"`, v: val(i.v), s: esc([i.x.l.tipo === "credito" ? "Crédito" : i.x.l.cat, i.x.sub].filter(Boolean).join(" · ")) })).join("")}</div>`).join("") || `<p class="empty">${C.its.length ? "Tudo conferido." : `Nenhuma compra na fatura de ${esc(mes)}.`}</p>`], liga: d => {
         const ym = mYm(M), certo = (k, n) => Store.put("cartao", { dif: { ...(c.dif || {}), [ym]: { ...((c.dif || {})[ym] || {}), [k]: n } } }, c.id).catch(V.fail);
         clica(d, "#cfBanco", () => editBanco(c, M));
         clica(d, "#cfTodas", () => { if (confirm(`Apagar ${vzs(C.rep.length, "compra repetida", "compras repetidas")}, ${brl(C.repV)} no total?\n\nA primeira de cada uma continua na fatura.`)) apagaVarias(C.rep.map(i => i.id), `${vzs(C.rep.length, "repetida apagada", "repetidas apagadas")}.`); });
         clica(d, "#cfLanc", () => V.editLanc({ pag: "card:" + c.id, fat: ym, conta: "" }));
         clica(d, "[data-cff]", b => { st.finConfF = b.dataset.cff || null; V.refresh(); });
         clica(d, "[data-cfk]", b => { const [k, n] = b.dataset.cfk.split(":"); certo(k, +n); });
-        clica(d, "[data-cft]", b => { const l = Store.get(b.dataset.cft), a = l.conf || []; Store.putVarios([{ tipo: "lanc", id: l.id, dados: { conf: a.includes(ym) ? a.filter(x => x !== ym) : [...a, ym] } }]).catch(V.fail); });
-        clica(d, "[data-cfr]", b => { const i = C.its.find(x => x.id === b.dataset.cfr), r = C.rep.find(x => x.id === i.id), muito = +i.x.l.parcelas > 1 ? `É uma compra em ${i.x.l.parcelas} parcelas: some de todas as faturas.` : i.x.l.fixo ? "É de todo mês: some dos outros meses também." : "";
+        clica(d, "[data-cft]", b => { const [id, k] = b.dataset.cft.split("@"), a = Store.get(id).conf || []; Store.putVarios([{ tipo: "lanc", id, dados: { conf: a.includes(k) ? a.filter(x => x !== k) : [...a, k] } }]).catch(V.fail); });
+        clica(d, "[data-cfr]", b => { const i = C.its.find(x => x.id === b.dataset.cfr), r = C.rep.find(x => x.id === i.id), muito = +i.x.l.parcelas > 1 ? `É uma compra em ${i.x.l.parcelas} parcelas: some de todas as faturas.` : i.x.l.fixo ? `É de ${i.x.l.semana ? "toda semana" : "todo mês"}: some dos outros meses também.` : "";
           V.acoes({ titulo: i.x.l.desc, sub: `${val(i.v)} · ${linha(i)}`, itens: [{ l: r ? "Apagar a cópia" : "Apagar esta", sub: muito || (r ? `Fica “${r.igual.x.l.desc}”` : ""), ic: "x", perigo: 1, fn: () => apagaVarias([i.id], "Compra apagada.") },
             ...(r ? [{ l: "Está certo, são duas compras", ic: "check", fn: () => certo(r.k, r.n) }] : []), { l: "Abrir e editar", ic: "edit", fn: () => V.editLanc(Store.get(i.id)) }] }); });
       } };

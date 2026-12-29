@@ -9,7 +9,7 @@
      fat (YYYY-MM): mês da 1ª fatura/parcela; vazio = calculado pelo fechamento do cartão
      ref (YYYY-MM): "conta no mês de" (ex.: salário que cai dia 30 e conta no mês seguinte)
      abre: true = entrada fixa do dia 28 em diante que cai no fim do mês anterior e abre o mês. Sem isso, cai no próprio mês
-     fixo, fim (YYYY-MM), skip [YYYY-MM] (meses pulados), venc (data), pagos [YYYY-MM]
+     fixo, semana (repete toda semana a partir de data, em vez de todo mês), fim (YYYY-MM), skip [YYYY-MM] (meses pulados), venc (data), pagos [YYYY-MM]
    Cartão: nome, vence (dia), fecha (dia), lim, pg { "YYYY-MM": valor pago naquela fatura } */
 var FinEngine = (function () {
   var pad = function (n) { return String(n).padStart(2, "0"); };
@@ -38,6 +38,16 @@ var FinEngine = (function () {
     };
     var on = function (l, b, m) { return m >= b && (!l.fim || m <= mIdx(l.fim)) && (l.skip || []).indexOf(mYm(m)) < 0; };
 
+    /** os dias em que um gasto de toda semana (fixo + semana) é cobrado no mês m: no cartão, os que caem naquela fatura; fora dele, os do mês */
+    function semanas(l, m) {
+      var c = cardOf(l), p = String(l.data).split("-").map(Number), t = Date.UTC(p[0], p[1] - 1, p[2]), sem = 6048e5, a = Date.UTC(Math.floor((m - 3) / 12), (m - 3) % 12, 1), out = [];
+      if (isNaN(t)) return out;
+      if (a > t) t += Math.floor((a - t) / sem) * sem;
+      for (; ; t += sem) { var d = new Date(t).toISOString().slice(0, 10), k = c ? autoFat(c, d) : mIdx(d); if (k > m) return out; if (k === m) out.push(d); }
+    }
+    /** quanto um gasto fixo soma no mês m, antes do ajuste do mês */
+    var fixoEm = function (l, m) { return l.semana ? r2(+l.valor * semanas(l, m).length) : +l.valor; };
+
     /** dia em que uma entrada do mês m cai de verdade. Com "abre", a do dia 30 que paga janeiro cai em 30 de dezembro. */
     function caiEm(l, m) {
       if (!l.fixo) return l.data;
@@ -51,6 +61,7 @@ var FinEngine = (function () {
       lancs.forEach(function (l) {
         var c = cardOf(l), b = base(l), n = Math.max(1, +l.parcelas || 1);
         if (l.tipo === "credito") { if (b === m) out.push({ l: l, c: c, data: l.data, valor: -(+l.valor), sub: "crédito na fatura" }); return; }
+        if (l.fixo && l.semana) { var ds = on(l, b, m) ? semanas(l, m) : []; if (ds.length) out.push({ l: l, c: c, data: ds[0], datas: ds, valor: fixoEm(l, m), sub: "toda semana, " + ds.length + (ds.length === 1 ? " vez" : " vezes") }); return; }
         if (l.fixo) { if (on(l, b, m)) out.push({ l: l, c: c, data: l.tipo === "entrada" ? caiEm(l, m) : dayIn(l.data, m), valor: +l.valor, sub: "todo mês" }); return; }
         var k = m - b;
         if (k >= (+l.pg0 || 0) && k < n) out.push({ l: l, c: c, data: (n > 1 || c || l.ref) ? dayIn(l.data, m) : l.data, valor: +l.valor / n, sub: n > 1 ? "parcela " + (k + 1) + "/" + n : "" });
@@ -109,6 +120,7 @@ var FinEngine = (function () {
       lancs.forEach(function (l) {
         var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
         var b = base(l), off = Math.max(0, b - mIdx(l.data));
+        if (l.semana) { Object.keys(ab).forEach(function (k) { if (!on(l, b, +k)) return; var ds = semanas(l, +k), f = ds.filter(function (d) { return d > hoje; }).length; if (f) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, fixoEm(l, +k)) * f / ds.length); }); return; }
         Object.keys(ab).forEach(function (k) { if (on(l, b, +k) && dayIn(l.data, k - off) > hoje) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, +l.valor)); });
       });
       Object.keys(ab).forEach(function (k) { t += ab[k]; }); return Math.max(0, r2(t - lg.extra));
@@ -173,9 +185,10 @@ var FinEngine = (function () {
         var b = base(l), n = Math.max(1, +l.parcelas || 1), k, tot = 0;
         if (l.tipo === "credito") { if (b >= m) usa[c.id] -= Math.abs(valorEm(l, b, +l.valor)); return; }
         if (l.fixo) {
-          if (on(l, b, m)) usa[c.id] += valorEm(l, m, +l.valor);
+          if (on(l, b, m)) usa[c.id] += valorEm(l, m, fixoEm(l, m));
           for (k = m + 1; k <= m + 2; k++) {
             if (!on(l, b, k)) continue;
+            if (l.semana) { semanas(l, k).forEach(function (d, i, ds) { var v = valorEm(l, k, fixoEm(l, k)) / ds.length; if (d < d1) usa[c.id] += v; else if (d <= fim) ev.push({ d: d, v: 0, uso: v, k: "uso", desc: l.desc, id: l.id, card: c.id, cartao: c.nome }); }); continue; }
             var dc = dayIn(l.data, k - Math.max(0, b - mIdx(l.data)));
             if (dc < d1) usa[c.id] += valorEm(l, k, +l.valor);
             else if (dc <= fim) ev.push({ d: dc, v: 0, uso: valorEm(l, k, +l.valor), k: "uso", desc: l.desc, id: l.id, card: c.id, cartao: c.nome });
@@ -263,8 +276,8 @@ var FinEngine = (function () {
         var b = base(l), n = Math.max(1, +l.parcelas || 1), o = { l: l, c: cardOf(l), dia: +String(l.data).slice(8, 10), ano: 0, chave: chave(l.desc) }, i;
         if (l.fixo) {
           if (l.fim && m > mIdx(l.fim)) return;
-          o.tipo = "mes"; o.valor = +l.valor;
-          for (i = 0; i < 12; i++) if (on(l, b, m + i)) o.ano += valorEm(l, m + i, o.valor);
+          o.tipo = "mes"; o.valor = l.semana ? r2(l.valor * 52 / 12) : +l.valor; /* toda semana: a média por mês */
+          for (i = 0; i < 12; i++) if (on(l, b, m + i)) o.ano += valorEm(l, m + i, fixoEm(l, m + i));
         } else if (n > 1) {
           if (b + n - 1 < m) return;
           o.tipo = "parc"; o.valor = l.valor / n; o.n = n; o.k = Math.max(1, m - b + 1); o.ultima = b + n - 1;
@@ -273,8 +286,9 @@ var FinEngine = (function () {
         out.push(o);
       });
       var q = {}, kk = function (o) { return o.chave + "|" + (o.c ? o.c.id : "") + "|" + r2(o.valor); };
-      out.forEach(function (o) { q[kk(o)] = (q[kk(o)] || 0) + 1; });
-      out.forEach(function (o) { o.rep = q[kk(o)]; });
+      /* só o que se repete pode estar cadastrado duas vezes. As lançadas uma vez são cobranças de verdade (a Apple dele cobra toda semana) */
+      out.forEach(function (o) { if (o.tipo !== "uma") q[kk(o)] = (q[kk(o)] || 0) + 1; });
+      out.forEach(function (o) { o.rep = o.tipo === "uma" ? 1 : q[kk(o)]; });
       return out.sort(function (a, b) { return b.valor - a.valor; });
     }
 
