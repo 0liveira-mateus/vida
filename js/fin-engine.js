@@ -258,6 +258,8 @@ var FinEngine = (function () {
           else em = pg.filter(function (d) { return d <= alvo; }).pop() || pg[0];
           return { desc: x.desc, id: x.id, m: m, d: x.d, em: em, k: x.k, card: x.k === "fat", pago: x.k !== "gasto" && x.pago, falta: -x.v, n: 0 };
         });
+        /* dia em que não cai dinheiro, mas uma conta passa no cartão: aparece no plano */
+        (s.marca || []).forEach(function (d) { if (mIdx(d) === m && pg.indexOf(d) < 0) pg.push(d); }); pg.sort();
         pg.forEach(function (d) {
           dia = { d: d, itens: [] };
           ev.forEach(function (x) { if (x.v > 0 && x.d === d) { conta = r2(conta + x.v); dia.itens.push({ k: "ent", desc: x.desc, v: x.v, m: m }); } });
@@ -352,6 +354,13 @@ var FinEngine = (function () {
       lançado, segue o planejado). s.hoje "YYYY-MM" só pra teste. */
   /** contas de todo mês que aceitam cartão direto, sem taxa. As outras vão por Pix ou boleto no crédito, que cobra taxa */
   function semTaxa(l) { return /internet|celular|telefone|\bluz\b|energia|\b[aá]gua\b/i.test(l.desc || ""); }
+  /** quanto custa passar v no crédito por Pix no dia d, na fatura que vence em vc. Com s.pixJ (os juros ao mês que o app do banco mostra), é por dia até o
+      vencimento: juros simples mais IOF (confere com a tela do banco, com até 3 centavos de diferença). Sem ele, ou com s.fixa, vale a taxa fixa s.taxa, em % */
+  function custoPix(v, s, d, vc) {
+    if (s.pixJ == null || s.fixa) return { v: r2(r2(v * (1 + (+s.taxa || 0) / 100)) - v) };
+    var n = Math.max(0, Math.round((Date.parse(vc) - Date.parse(d)) / 864e5)), jr = r2(v * (+s.pixJ || 0) / 100 * n / 30), io = r2(v * (IOF + IOFD * n)); return { v: r2(jr + io), jr: jr, iof: io, n: n, vc: vc };
+  }
+  function vencFat(c, m) { return mYm(m) + "-" + pad(Math.min(+c.vence || 10, dim(m))); }
   function simular(lancs, cards, s, M) {
     var real = create(lancs, cards), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
     var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = o.pag || "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
@@ -359,15 +368,15 @@ var FinEngine = (function () {
     /* s.por { "YYYY-MM": [{ id, d }] }: contas de todo mês passadas no cartão simulado naquele mês (quem escolhe é o prever). Saem do mês e entram
        na fatura em que o dia d cai, com a taxa (s.taxa, em %) quando não aceitam cartão direto. s.pix { "YYYY-MM": { v, d } }: Pix no
        crédito pra ele mesmo, que entra na conta no dia d e volta na fatura com a taxa */
-    var tx = function (v, l) { return r2(v * (l && semTaxa(l) ? 1 : 1 + (+s.taxa || 0) / 100)); };
+    var tx = function (v, d, l) { return l && semTaxa(l) ? { v: 0 } : custoPix(v, s, d, vencFat(cSim, real.autoFat(cSim, d))); };
     if (cSim) Object.keys(s.por || {}).forEach(function (ym) { s.por[ym].forEach(function (q) {
       var i = out.findIndex(function (l) { return l.id === q.id; }), l = out[i], x = l && real.rows(mIdx(ym)).filter(function (x) { return x.l.id === q.id; })[0]; if (!x) return;
       out[i] = Object.assign({}, l, { skip: (l.skip || []).concat(ym) });
-      novo({ desc: l.desc, valor: tx(x.valor, l), semTx: x.valor, cat: l.cat || "Outros", fat: mYm(real.autoFat(cSim, q.d)), noCartao: ym, em: q.d, deId: q.id });
+      var k = tx(x.valor, q.d, l); novo({ desc: l.desc, valor: r2(x.valor + k.v), semTx: x.valor, custo: k, cat: l.cat || "Outros", fat: mYm(real.autoFat(cSim, q.d)), noCartao: ym, em: q.d, deId: q.id });
     }); });
     if (cSim) Object.keys(s.pix || {}).forEach(function (ym) { var q = s.pix[ym];
       out.push({ id: "sim" + out.length, tipo: "entrada", desc: "Seu Pix pelo cartão", valor: q.v, data: q.d, parcelas: 1, pag: "pix", para: q.para });
-      novo({ desc: "Pix pra você", valor: tx(q.v), semTx: q.v, cat: "Outros", fat: mYm(real.autoFat(cSim, q.d)), noCartao: ym, em: q.d, ePix: true });
+      var k = tx(q.v, q.d); novo({ desc: "Pix pra você", valor: r2(q.v + k.v), semTx: q.v, custo: k, cat: "Outros", fat: mYm(real.autoFat(cSim, q.d)), noCartao: ym, em: q.d, ePix: true });
     });
     /* s.enc: multa e juros que o prever calculou. O do cartão vem na fatura seguinte (se o app do banco já deu o valor dela, já está lá dentro) */
     (s.enc || []).forEach(function (q) {
@@ -396,7 +405,7 @@ var FinEngine = (function () {
   function prever(lancs, cards, s, M) {
     var c = cards.filter(function (c) { return c.id === s.card; })[0], real = create(lancs, cards), n = new Date(), hoje = s.dia || n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
     var J = s.juros && s.juros.on ? s.juros : null, enc = [], ab = {}, atraso = {}, encM = {}, dias = function (a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); };
-    var por = {}, pix = {}, usa = {}, e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(s, ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
+    var por = {}, pix = {}, usa = {}, marca = [], e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(Object.assign({}, s, { marca: marca }), ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
     var cm = s.comeca || {};
     if (J && +cm.v < 0 && cm.desde && mIdx(s.de) >= mIdx(hoje)) {
       roda(mIdx(s.de)); var dv = -cm.v, ult0 = cm.desde, jr = 0, io = dv * IOF;
@@ -421,17 +430,22 @@ var FinEngine = (function () {
       if (i) fecha(i - 1);
       roda(m); var ym = mYm(m), falta = r2(-P[i].fim); if (!(s.cartao && c) || falta <= 0.004 || P[i].real != null || m < mIdx(hoje)) continue;
       /* dias em que cai dinheiro e que ainda entram na fatura do mês seguinte: é quando o crédito acabou de voltar */
-      var dd0 = P[i].dias.map(function (d) { return d.d; }), f1 = real.autoFat(c, ym + "-01"), bons = dd0.filter(function (d) { return d >= hoje && real.autoFat(c, d) === f1; });
+      var dd0 = P[i].dias.map(function (d) { return d.d; }), f1 = real.autoFat(c, ym + "-01"), v1 = vencFat(c, f1), cabe = function (d) { return d >= hoje && real.autoFat(c, d) === f1 && dias(d, v1) > 7; }, bons = dd0.filter(cabe);
+      /* o último dia do mês que ainda entra na fatura seguinte. Ela fecha uma semana antes de vencer: em fevereiro, antes do dia de sempre */
+      for (var nd = dim(m), fimF = ""; nd > 0 && !fimF; nd--) if (cabe(ym + "-" + pad(nd))) fimF = ym + "-" + pad(nd);
       if (!bons.length) bons = [dd0[0] > hoje ? dd0[0] : hoje];
       var cs = real.contas(m).filter(function (x) { return x.kind === "lanc" && x.fixo && !x.pago && !x.parcial && !/empr[eé]stimo/i.test(x.desc || "") && (s.fora || []).indexOf(x.id) < 0; }).sort(function (a, b) { return b.valor - a.valor; }).slice(0, 12).map(function (x) {
         var q = (s.quando || {})[x.id], alvo = q ? dayIn("2000-01-" + pad(q), m) : x.due;
-        return { id: x.id, v: x.valor, tx: semTaxa(x) ? 0 : r2(r2(x.valor * (1 + (+s.taxa || 0) / 100)) - x.valor), d: bons.filter(function (d) { return d <= alvo; }).pop() || bons[0] };
+        var d = bons.filter(function (d) { return d <= alvo; }).pop() || bons[0], tx = function (d) { return semTaxa(x) ? 0 : custoPix(x.valor, s, d, vencFat(c, real.autoFat(c, d))).v; };
+        /* juros por dia: perto da fatura fechar sai mais barato. Se ele só paga essa conta mais tarde, passa mais tarde (menos de R$ 10 não vale um dia a mais) */
+        var td = fimF && fimF < alvo ? fimF : alvo; if (td > d && fimF && tx(d) - tx(td) >= 10) d = td;
+        return { id: x.id, v: x.valor, tx: tx(d), d: d };
       }), melhor = null;
       for (var k = 1; k < 1 << cs.length; k++) {
         var v = 0, t = 0; for (var b = 0; b < cs.length; b++) if (k >> b & 1) { v += cs[b].v; t += cs[b].tx; }
         if (v >= falta - 0.004 && (!melhor || t < melhor.t - 0.004 || Math.abs(t - melhor.t) <= 0.004 && v < melhor.v)) melhor = { k: k, v: v, t: t };
       }
-      por[ym] = cs.filter(function (x, b) { return !melhor || melhor.k >> b & 1; }); roda(m);
+      por[ym] = cs.filter(function (x, b) { return !melhor || melhor.k >> b & 1; }); por[ym].forEach(function (x) { if (dd0.indexOf(x.d) < 0 && marca.indexOf(x.d) < 0) marca.push(x.d); }); roda(m);
       var resta = r2(-P[i].fim), u = usa[ym] = { falta: falta, passa: soma(por[ym], function (x) { return x.v; }), taxa: soma(por[ym], function (x) { return x.tx; }), pix: 0 };
       if (resta > 0.004) {
         /* o Pix sai na véspera do último pagamento do mês, se ainda der pra entrar na mesma fatura. Contando juros, sai na véspera
@@ -444,7 +458,7 @@ var FinEngine = (function () {
         var pagas = {}; P[i].dias.forEach(function (y) { if (y.d <= ate) y.itens.forEach(function (q) { if (q.k === "fat" && q.m === m) pagas[q.id] = r2((pagas[q.id] || 0) - q.v); }); });
         var toco = J ? soma(cards, function (x) { var f = pagas[x.id] ? r2(e.fatura(x, m) - pagas[x.id]) : 0; return f > 0.004 && f <= 50 ? f : 0; }) : 0;
         if (toco) { resta = r2(resta + toco); pix[ym].v = resta; roda(m); }
-        u.pix = resta; u.taxa = r2(u.taxa + r2(resta * (1 + (+s.taxa || 0) / 100)) - resta);
+        u.pix = resta; u.taxa = r2(u.taxa + custoPix(resta, s, d, vencFat(c, real.autoFat(c, d))).v);
       }
     }
     roda(M); if (J && P.length) { fecha(P.length - 1); roda(M); }
@@ -468,12 +482,12 @@ var FinEngine = (function () {
       /* o Pix pra ele mesmo sai antes de pagar a fatura: é ele que completa o dinheiro. As outras contas passam depois, com o limite já de volta */
       var doDia = passa.filter(function (l) { return l.em === y.d; }), px = soma(doDia, function (l) { return l.ePix ? l.valor : 0; });
       livre = r2(livre - o.gastos - px); if (!out.menor || livre < out.menor.v) out.menor = { d: y.d, v: livre };
-      o.usar = livre = r2(livre + pg); o.itens = doDia.map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix }; });
+      o.usar = livre = r2(livre + pg); o.itens = doDia.map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix, custo: l.custo }; });
       o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.pix ? 0 : l.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
       out.cr[y.d] = o; ant = y.d;
     }); });
     return out;
   }
-  return { create: create, simular: simular, prever: prever, semTaxa: semTaxa, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, simular: simular, prever: prever, semTaxa: semTaxa, custoPix: custoPix, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
