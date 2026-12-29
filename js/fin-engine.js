@@ -333,7 +333,7 @@ var FinEngine = (function () {
     /* s.cart: contas de todo mês que ele passa no cartão simulado. Saem do mês e entram na fatura do mês seguinte (passando até o dia 29), com a
        taxa (s.taxa, em %) quando não aceitam cartão direto. Mês que já passou ou já foi pago fica como está */
     if (cSim) (s.cart || []).forEach(function (id) {
-      var i = out.findIndex(function (l) { return l.id === id; }), l = out[i]; if (!l || l.tipo !== "gasto" || !l.fixo || real.cardOf(l)) return;
+      var i = out.findIndex(function (l) { return l.id === id; }), l = out[i]; if (!l || (l.tipo !== "gasto" && l.tipo !== "guardar") || !l.fixo || real.cardOf(l)) return;
       var h = new Date(), de = Math.max(mIdx(s.de), h.getFullYear() * 12 + h.getMonth() + 1, real.base(l)); (l.pagos || []).forEach(function (p) { de = Math.max(de, mIdx(p) + 1); });
       if (l.fim && mIdx(l.fim) < de) return;
       if (de > real.base(l)) out[i] = Object.assign({}, l, { fim: mYm(de - 1) }); else out.splice(i, 1);

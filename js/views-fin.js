@@ -356,7 +356,7 @@
   /** a mesma compra já lançada de verdade: pelo nome ou pelo valor total, dali pra frente. Com ela, a simulação conta em dobro */
   const jaLancou = S => { const o = simCompra(S), e = o && eng(); return o ? Store.list("lanc").find(l => l.tipo === "gasto" && !l.fixo && e.base(l) >= mIdx(o.de) - 1 && (semAc(l.desc).includes(semAc(simNome(o))) || Math.abs(+l.valor - o.p * o.k) < 1)) : null; };
   /** contas de todo mês fora do cartão, que dá pra passar no cartão simulado. Parcela de empréstimo não entra */
-  const simContas = () => { const e = eng(); return Store.list("lanc").filter(l => l.tipo === "gasto" && l.fixo && !e.cardOf(l) && !/empr[eé]stimo/i.test(l.desc || "") && (!l.fim || mIdx(l.fim) >= tIdx())).sort((a, b) => +b.valor - +a.valor); };
+  const simContas = () => { const e = eng(); return Store.list("lanc").filter(l => (l.tipo === "gasto" || l.tipo === "guardar") && l.fixo && !e.cardOf(l) && !/empr[eé]stimo/i.test(l.desc || "") && (!l.fim || mIdx(l.fim) >= tIdx())).sort((a, b) => +b.valor - +a.valor); };
   const simCart = S => simContas().filter(l => (S.cart || []).includes(l.id));
   const chaveSim = (S, id) => `<button type="button" class="sw" role="switch" id="${id}" data-simon aria-checked="${!!S.on}" aria-label="Simulação"><span>${S.on ? "Ligada" : "Desligada"}</span><i aria-hidden="true"></i></button>`;
   /** tira da simulação a compra que virou de verdade. Desfazer põe de volta (e apaga o lançamento, se foi feito aqui) */
