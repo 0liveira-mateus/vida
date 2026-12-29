@@ -1167,12 +1167,12 @@ dialog.evd{width:min(560px,calc(100% - 24px))}
 .ext-a{margin:0 0 12px;font-size:16px;line-height:1.5}.ext-a b{font-weight:500;white-space:nowrap}.ext-a .neg,.ext-i .neg{color:var(--neg)}
 .ext-i{display:flex;justify-content:space-between;align-items:center;gap:8px 16px;min-height:52px;padding:4px 0;border-top:1px solid var(--line);font-size:15px}.ext-i>span:last-child{display:flex;align-items:center;gap:8px;flex:none}.ext-i b{font-weight:500;white-space:nowrap}.ext-i button{min-height:44px}
 .ext,.ext ul{list-style:none;margin:0;padding:0}
-.ext>li{display:grid;grid-template-columns:64px minmax(0,1fr) 176px;gap:0 24px;padding:10px 0;border-top:1px solid var(--line)}
+.ext>li{display:grid;grid-template-columns:64px minmax(0,1fr) 208px;gap:0 24px;padding:10px 0;border-top:1px solid var(--line)}
 .ext>li.ng{background:#ff7a6b14;box-shadow:-12px 0 0 #ff7a6b14,12px 0 0 #ff7a6b14;border-top-color:transparent}
 .ext-d{font:500 13px/26px var(--mono);color:var(--mute);white-space:nowrap}
 .ext ul li{display:flex;justify-content:space-between;align-items:baseline;gap:16px;font-size:15px;line-height:20px;padding:3px 0}.ext ul li>span{min-width:0;overflow-wrap:anywhere}
 .ext ul b{font-weight:400;font-size:14px;white-space:nowrap;flex:none}.ext .ent b,.ext small.ok{color:var(--pos)}.ext small.ok{font-size:13px}
-.ext-s{align-self:end;text-align:right;white-space:nowrap;line-height:26px}.ext-s small{font-size:13px;color:var(--mute)}.ext-s b{font-weight:500;font-size:15px}.ng .ext-s b,.ng .ext-s small{color:var(--neg)}
+.ext-s{align-self:end;display:grid;text-align:right;white-space:nowrap;line-height:26px}.ext-s .pos,.ext-s .pos small{color:var(--pos)}.ext-s .neg b,.ext-s .neg small{color:var(--neg)}.ext-s small{font-size:13px;color:var(--mute)}.ext-s b{font-weight:500;font-size:15px}.ng .ext-s b,.ng .ext-s small{color:var(--neg)}
 .ext-f{display:flex;justify-content:space-between;align-items:baseline;gap:16px;margin:0;padding:12px 0 0;border-top:1px solid var(--line);font-size:16px}.ext-f b{font-size:20px;font-weight:500;white-space:nowrap;flex:none}.ext-f .pos{color:var(--pos)}.ext-f .neg{color:var(--neg)}
 .ext.sem>li{grid-template-columns:64px minmax(0,1fr)}
 /* Grana, a tela: mês, entra, sai e sobra, os botões que abrem as janelas e a lista dia a dia */
@@ -1265,3 +1265,11 @@ input[type=range]{min-height:44px;height:44px;padding:0;border:0;background:none
 .finj .sim-m{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}.lim-c [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 @media(min-width:701px){.gr-n.q4{grid-template-columns:repeat(4,minmax(0,1fr))}.gr-n.q4 dd{font-size:clamp(18px,2.2vw,26px)}}
 @media(max-width:700px){.sim{grid-template:"h s" auto "p p" auto "b b" auto/minmax(0,1fr) auto;padding:8px 16px 16px}.sim-b{margin-top:12px}.sim-b button{flex:1}.sim-m{grid-template-columns:repeat(2,minmax(0,1fr))}.mcar{grid-auto-columns:42%}.gr-n .ab button::after{inset:0 -8px}.gr-n dt small{margin-left:0}.gr-n>.ab{min-height:44px}}
+/* Grana: pagando no cartão. O crédito do cartão embaixo de cada dia, a fatura com e sem a simulação e os passos na janela (29/12) */
+.ext-q{display:block;margin-top:2px;font-size:13px;line-height:1.45;color:var(--mute)}.ext-q .num{color:#f4f2eeb8;white-space:nowrap}
+.ext-c{grid-column:2/-1;margin:10px 0 4px;padding:10px 16px;border-radius:14px;background:#494fdf1f}.ext-c h3{margin:0 0 4px;font-size:13px;font-weight:400;color:#aab0ff}.ext-c .tt{font-weight:500}.ext-c .tt b{font-weight:500}.ext-c .ps>span:first-child{color:var(--ink)}
+.fat-c{margin:0}.fat-c>div{display:flex;justify-content:space-between;align-items:baseline;gap:16px;padding:6px 0;font-size:15px;line-height:20px}.fat-c dt{min-width:0;overflow-wrap:anywhere}.fat-c dt small{font-size:13px;color:var(--mute)}.fat-c dd{margin:0;font-size:14px;white-space:nowrap}.fat-c .tt{font-weight:500;border-top:1px solid var(--line);padding:10px 0}.fat-c .tt dd{font-size:17px}.fat-c .tt:not(:last-child){margin-bottom:4px;border-bottom:1px solid var(--line)}
+#simCc{display:grid;gap:12px}#simCc[hidden]{display:none}#simP h4{margin:8px 0 4px;font-size:16px;font-weight:500}#simP h4 b{font-weight:500}#simP .neg{color:var(--neg)}#simP .pos b{color:var(--pos)}
+.sim-p{list-style:none;margin:0;padding:0}.sim-p li{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:0 12px;align-items:baseline;padding:6px 0;font-size:15px;line-height:20px}.sim-p li>span:first-child{font:400 13px/20px var(--mono);color:var(--mute);white-space:nowrap}.sim-p li>span{overflow-wrap:anywhere}.sim-p small{display:block;font-size:13px;color:var(--mute)}.sim-p b{font-weight:400;font-size:14px;white-space:nowrap}.sim-p .tt{border-top:1px solid var(--line);padding:8px 0}.sim-p .tt b{font-weight:500}
+.gr-j.neg{color:var(--neg)}
+@media(max-width:700px){.ext>li>.ext-c{grid-column:1/-1;padding:10px 12px}}
