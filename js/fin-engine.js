@@ -461,9 +461,11 @@ var FinEngine = (function () {
       var o = { de: ant || hoje, tinha: livre, gastos: r2(tot), gd: Object.keys(g).map(function (k) { g[k].v = r2(g[k].v); return g[k]; }).sort(function (a, b) { return b.prev - a.prev || b.v - a.v; }), pagou: pg };
       /* as linhas somam o total no centavo */
       if (o.gd.length) o.gd[0].v = r2(o.gd[0].v + o.gastos - soma(o.gd, function (q) { return q.v; })); o.gd.forEach(function (q) { q.ds.sort(); });
-      livre = r2(livre - o.gastos); if (!out.menor || livre < out.menor.v) out.menor = { d: y.d, v: livre };
-      o.usar = livre = r2(livre + pg); o.itens = passa.filter(function (l) { return l.em === y.d; }).map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix }; });
-      o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
+      /* o Pix pra ele mesmo sai antes de pagar a fatura: é ele que completa o dinheiro. As outras contas passam depois, com o limite já de volta */
+      var doDia = passa.filter(function (l) { return l.em === y.d; }), px = soma(doDia, function (l) { return l.ePix ? l.valor : 0; });
+      livre = r2(livre - o.gastos - px); if (!out.menor || livre < out.menor.v) out.menor = { d: y.d, v: livre };
+      o.usar = livre = r2(livre + pg); o.itens = doDia.map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix }; });
+      o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.pix ? 0 : l.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
       out.cr[y.d] = o; ant = y.d;
     }); });
     return out;
