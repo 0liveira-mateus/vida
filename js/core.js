@@ -344,7 +344,11 @@ window.V = (() => {
     });
   };
 
+  /* enquanto ele arrasta um item, o redesenho espera: um aviso da nuvem no meio trocaria a lista debaixo do dedo */
+  let seg = false, segPend = false;
+  V.segura = on => { seg = on; if (!on && segPend) { segPend = false; V.refresh(); } };
   V.refresh = () => {
+    if (seg) { segPend = true; return; }
     const root = $("#view"); if (!root) return;
     const a = document.activeElement, id = a && a.id, s0 = a && a.selectionStart, s1 = a && a.selectionEnd;
     const r = V.route(), view = V.views[r] || V.views.hoje;

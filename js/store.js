@@ -145,6 +145,21 @@ window.Store = (() => {
       } else saveLocal();
       return rec.id;
     },
+    /** altera vários registros que já existem, de uma vez: a tela redesenha uma vez só e a nuvem grava por trás, 6 por vez. itens: [{ tipo, dados, id }] */
+    async putVarios(itens) {
+      const agora = new Date().toISOString(), L = itens.filter(x => recs.has(x.id)).map(x => { const old = recs.get(x.id); return { ...x, old, rec: { ...old, dados: { ...old.dados, ...x.dados }, atualizado: agora } }; });
+      if (!L.length) return;
+      L.forEach(x => { if (cloud) mexe(x.id, 1); recs.set(x.id, x.rec); }); emit();
+      if (!cloud) return saveLocal();
+      const igual = (a, b) => { const k = Object.keys(a); return k.length === Object.keys(b).length && k.every(i => JSON.stringify(a[i]) === JSON.stringify(b[i])); }, fila = [...L]; let erro = null, mudou = false;
+      const grava = async () => { for (let x; (x = fila.shift());) {
+        try { const g = await emFila(x.id, () => gravarJunto(x.id, x.tipo, x.dados, x.rec.dados)); if (recs.get(x.id) === x.rec && !igual(g, x.rec.dados)) { recs.set(x.id, { ...x.rec, dados: g }); mudou = true; } }
+        catch (e) { erro = erro || e; if (recs.get(x.id) === x.rec) { recs.set(x.id, x.old); mudou = true; } }
+        finally { mexe(x.id, -1); }
+      } };
+      await Promise.all(Array.from({ length: Math.min(6, L.length) }, grava));
+      if (mudou) emit(); if (erro) throw erro;
+    },
     async del(id) {
       const old = recs.get(id); if (!old) return;
       if (cloud) mexe(id, 1);

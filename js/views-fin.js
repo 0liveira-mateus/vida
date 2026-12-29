@@ -105,44 +105,67 @@
     });
   };
 
-  /* arrastar e soltar as contas (mouse e dedo), com os vizinhos abrindo espaço. Teclado: setas na alça. */
-  /* compras da fatura: a ordem fica em ordFat no registro */
-  const salvarOrdFat = ks => Promise.all(ks.map((k, i) => { const id = k.split(":")[1], o = Store.get(id); return o && o.ordFat !== i ? Store.put("lanc", { ordFat: i }, id) : null; })).catch(V.fail);
-  const salvarOrdem = ks => Promise.all(ks.map((k, i) => { const [kind, id] = k.split(":"), o = Store.get(id); return o && o.ordConta !== i ? Store.put(kind === "fat" ? "cartao" : "lanc", { ordConta: i }, id) : null; })).catch(V.fail);
+  /* compras da fatura: a ordem fica em ordFat no registro (sem ordem = recém-lançada, vai pro topo). Quem mudou de lugar ganha um número
+     entre os vizinhos, então quase sempre só um registro é gravado. ks: a lista na ordem nova; k: quem ele moveu */
+  const salvarOrdFat = (ks, k) => {
+    const L = ks.map(x => { const id = x.split(":")[1], o = Store.get(id) || {}; return { id, v: o.ordFat == null ? null : +o.ordFat }; }), i = ks.indexOf(k), poe = (de, ate, v) => L.slice(de, ate).map((x, n) => ({ tipo: "lanc", id: x.id, dados: { ordFat: v + n } }));
+    let j = i + 1; while (j < L.length && L[j].v == null) j++;
+    const antes = i ? L[i - 1].v : null, depois = j < L.length ? L[j].v : null;
+    if (antes == null) return Store.putVarios(poe(i, j, depois == null ? 0 : depois - (j - i)));
+    if (depois == null && j === i + 1) return Store.putVarios(poe(i, j, antes + 1));
+    if (j === i + 1 && depois - antes > 1e-6) return Store.putVarios(poe(i, j, (antes + depois) / 2));
+    return Store.putVarios(poe(0, L.length, 0));
+  };
+  const salvarOrdem = ks => Store.putVarios(ks.map((k, i) => { const [kind, id] = k.split(":"); return { tipo: kind === "fat" ? "cartao" : "lanc", id, dados: { ordConta: i } }; }).filter(x => (Store.get(x.id) || {}).ordConta !== x.dados.ordConta));
+  /* arrastar e soltar (mouse e dedo), com os vizinhos abrindo espaço. Perto da borda a janela rola sozinha, mais rápido quanto mais perto,
+     até o fim da lista. Teclado: setas na alça. */
+  const rolavel = el => { for (let p = el.parentElement; p; p = p.parentElement) if (p.scrollHeight > p.clientHeight + 1 && /auto|scroll/.test(getComputedStyle(p).overflowY)) return p; return document.scrollingElement; };
   function ordenar(list, ct, salvar = salvarOrdem) {
     if (!list) return;
-    const keys = ct.map(c => c.kind + ":" + c.id);
+    const keys = ct.map(c => c.kind + ":" + c.id), muda = (from, to) => { const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]); return salvar(k, keys[from]); };
     list.querySelectorAll("[data-grip]").forEach(g => {
       const from = +g.dataset.grip;
       g.onkeydown = ev => {
         const d = ev.key === "ArrowUp" ? -1 : ev.key === "ArrowDown" ? 1 : 0, to = from + d;
         if (!d || to < 0 || to >= keys.length) return;
-        ev.preventDefault(); const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]);
-        V.state.focoGrip = keys[from]; clearTimeout(V.state.focoT); V.state.focoT = setTimeout(() => { V.state.focoGrip = null; }, 800); salvar(k);
+        ev.preventDefault();
+        V.state.focoGrip = keys[from]; clearTimeout(V.state.focoT); V.state.focoT = setTimeout(() => { V.state.focoGrip = null; }, 800); muda(from, to).catch(V.fail);
       };
       g.onpointerdown = ev => {
-        if (ev.button > 0) return;
-        ev.preventDefault(); g.setPointerCapture(ev.pointerId);
-        const rows = [...list.querySelectorAll(".gl")], row = rows[from], rc = rows.map(r => r.getBoundingClientRect());
-        const mid = i => rc[i].top + rc[i].height / 2, h = rc[from].height, y0 = ev.clientY;
-        let to = from;
+        if (ev.button > 0 || list.classList.contains("sorting")) return;
+        ev.preventDefault(); g.setPointerCapture(ev.pointerId); V.segura(true);
+        const rows = [...list.querySelectorAll(".gl")], row = rows[from], rc = rows.map(r => r.getBoundingClientRect()), n = rows.length - 1, h = rc[from].height, meio = rc.map(r => r.top + r.height / 2);
+        const cx = rolavel(list), s0 = cx.scrollTop, bx = cx === document.scrollingElement ? { top: 0, bottom: innerHeight } : cx.getBoundingClientRect(), zona = Math.min(96, (bx.bottom - bx.top) * .22), y0 = ev.clientY;
+        let y = y0, to = from, era = null, t0 = 0, pos = s0, quadro = 0, cima = false, baixo = false;
         row.classList.add("dragging"); list.classList.add("sorting");
-        g.onpointermove = e2 => {
-          const dy = e2.clientY - y0, c = mid(from) + dy;
-          row.style.transform = `translateY(${dy}px) scale(1.02)`;
-          to = rows.filter((r, i) => i !== from && mid(i) < c).length;
-          rows.forEach((r, i) => { if (i === from) return; r.style.transform = from < to && i > from && i <= to ? `translateY(${-h}px)` : to < from && i >= to && i < from ? `translateY(${h}px)` : ""; });
+        const poe = () => {
+          const dy = Math.max(rc[0].top - rc[from].top, Math.min(rc[n].bottom - rc[from].bottom, y - y0 + cx.scrollTop - s0)), topo = rc[from].top + dy, pe = topo + h;
+          if (dy !== era) { row.style.transform = `translateY(${dy}px) scale(1.02)`; era = dy; }
+          const novo = from + meio.filter((m, i) => i > from && m < pe).length - meio.filter((m, i) => i < from && m > topo).length;
+          if (novo !== to) { to = novo; rows.forEach((r, i) => { if (i !== from) r.style.transform = i > from && i <= to ? `translateY(${-h}px)` : i >= to && i < from ? `translateY(${h}px)` : ""; }); }
         };
-        const fim = () => {
-          g.onpointermove = g.onpointerup = g.onpointercancel = null;
-          const alvo = to > from ? rc[to].bottom - rc[from].bottom : to < from ? rc[to].top - rc[from].top : 0;
-          row.classList.add("settle"); row.style.transform = `translateY(${alvo}px)`;
+        const anda = t => {
+          const dt = Math.min(48, t0 ? t - t0 : 16) / 1000, f = Math.min(1, (bx.top + zona - y) / zona), b = Math.min(1, (y - bx.bottom + zona) / zona), rolou = cx.scrollTop - s0; t0 = t;
+          /* quem já começa perto da borda só rola depois de ir na direção dela */
+          if (f <= 0 || y < y0 - 4) cima = true; if (b <= 0 || y > y0 + 4) baixo = true;
+          const v = f > 0 && cima && rc[0].top - rolou < bx.top + 8 ? -(80 + 800 * f * f) : b > 0 && baixo && rc[n].bottom - rolou > bx.bottom - 8 ? 80 + 800 * b * b : 0;
+          if (Math.abs(pos - cx.scrollTop) > 2) pos = cx.scrollTop;
+          if (v) { pos = Math.max(0, Math.min(cx.scrollHeight - cx.clientHeight, pos + v * dt)); cx.scrollTop = pos; }
+          poe(); quadro = requestAnimationFrame(anda);
+        };
+        quadro = requestAnimationFrame(anda);
+        g.onpointermove = e2 => { y = e2.clientY; };
+        const fim = solta => {
+          g.onpointermove = g.onpointerup = g.onpointercancel = g.onlostpointercapture = null; cancelAnimationFrame(quadro);
+          if (solta) poe(); else { to = from; rows.forEach((r, i) => { if (i !== from) r.style.transform = ""; }); }
+          row.classList.add("settle"); row.style.transform = `translateY(${to > from ? rc[to].bottom - rc[from].bottom : to < from ? rc[to].top - rc[from].top : 0}px)`;
           setTimeout(() => {
-            if (to === from) { rows.forEach(r => { r.style.transform = ""; r.classList.remove("dragging", "settle"); }); list.classList.remove("sorting"); return; }
-            const k = [...keys]; k.splice(to, 0, k.splice(from, 1)[0]); salvar(k).then(() => V.toast("Ordem salva."));
-          }, 200);
+            list.classList.remove("sorting"); rows.forEach(r => { r.style.transform = ""; r.classList.remove("dragging", "settle"); });
+            if (to !== from) muda(from, to).then(() => V.toast("Ordem salva."), V.fail);
+            V.segura(false);
+          }, calmo() ? 0 : 180);
         };
-        g.onpointerup = g.onpointercancel = fim;
+        g.onpointerup = () => fim(true); g.onpointercancel = g.onlostpointercapture = () => fim(false);
       };
     });
     if (V.state.focoGrip) list.querySelector(`[data-k="${V.state.focoGrip}"] .grip`)?.focus();
@@ -424,7 +447,7 @@
   };
   const pFatura = ({ st, M, e, s, ct }, c) => {
     const F = fatDe(c, M, e), f = F.tot, prox = planoDe(M + 4).e, fc = ct.find(x => x.kind === "fat" && x.id === c.id), u = e.usado(c), /* sem ordem salva = recém-lançada: vai para o topo, a mais nova primeiro */
-      sem = x => x.l.ordFat == null, ordF = x => sem(x) ? -1 : +x.l.ordFat,
+      sem = x => x.l.ordFat == null, ordF = x => sem(x) ? -Infinity : +x.l.ordFat,
       todas = s.r.filter(x => x.c && x.c.id === c.id).map((x, i) => ({ ...x, _i: i })).sort((a, b) => ordF(a) - ordF(b) || (sem(a) && sem(b) ? String(b.l._criado || "").localeCompare(String(a.l._criado || "")) : 0) || a._i - b._i);
     const catDe = x => x.l.tipo === "credito" ? "Crédito" : x.l.cat || "Outros", fcats = [...new Set(todas.map(catDe))];
     if (st.fatCat && !fcats.includes(st.fatCat)) st.fatCat = null;
