@@ -207,20 +207,27 @@ var FinEngine = (function () {
       out.fim = saldo; return out;
     }
 
-    /** plano dos meses: paga cada conta quando o dinheiro entra. O que não coube fica pra próxima entrada. O que falta passa pro mês
-        seguinte; o que sobra não: vai pro "junto" (o que ele guardaria se não gastasse mais nada), que só é usado se um mês não fechar.
-        s = { de: "YYYY-MM", comeca: { v, desc }, tenho: { "YYYY-MM": quanto tinha na conta }, card: id do cartão pago primeiro, quando: { id: dia } }.
-        Devolve um item por mês, de s.de até M: { ini, ent, sai, dias: [{ d, itens, conta }], conta, falta: [{ desc, m, v }], fim, junto, usou } */
+    /** plano dos meses: paga cada conta quando o dinheiro entra. O que não coube fica pra próxima entrada. Cada mês começa com o que
+        ficou do anterior, sobra ou falta. Isso é o planejado: quando ele diz como o mês terminou de verdade (real), o seguinte começa dali.
+        s = { de: "YYYY-MM", comeca: { v, desc }, real: { "YYYY-MM": como o mês terminou, negativo se faltou }, card: id do cartão pago primeiro, quando: { id: dia } }.
+        Devolve um item por mês, de s.de até M: { ini, iniPlano, iniReal, ent, sai, dias: [{ d, itens, conta }], conta, falta: [{ desc, m, v }], fim, real } */
     function plano(s, M) {
-      var de = mIdx(s.de), conta = 0, junto = 0, fila = [], out = [], lista = function (x) { return x.falta > 0.004; };
+      var de = mIdx(s.de), conta = 0, fila = [], out = [], real = s.real || {}, lista = function (x) { return x.falta > 0.004; };
       var deve = function () { return r2(fila.reduce(function (t, x) { return t + x.falta; }, 0)); };
-      var abre = function (v, desc, m) { fila = v < 0 ? [{ desc: desc || "Saldo negativo", m: m, d: "", card: false, falta: r2(-v), n: 0 }] : []; conta = Math.max(0, v); junto = 0; };
-      var paga = function (x, q, dia, usou) { x.falta = r2(x.falta - q); x.n++; dia.itens.push({ k: x.k, id: x.id, desc: x.desc, v: -q, m: x.m, pago: x.pago, usou: usou, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
-      if (s.comeca) abre(+s.comeca.v || 0, s.comeca.desc, de);
+      /* passa a valer este saldo. Se falta menos que a conta dizia, abate das contas mais antigas; se falta mais, entra a diferença */
+      var fica = function (v, desc, m) {
+        conta = Math.max(0, r2(v)); if (v >= 0) { fila = []; return; }
+        var dif = r2(-v - deve());
+        if (dif > 0) fila.unshift({ desc: desc || "Saldo negativo", m: m, d: "", card: false, falta: dif, n: 0 });
+        else fila.forEach(function (x) { var q = Math.min(-dif, x.falta); x.falta = r2(x.falta - q); dif = r2(dif + q); });
+        fila = fila.filter(lista);
+      };
+      var paga = function (x, q, dia) { x.falta = r2(x.falta - q); x.n++; dia.itens.push({ k: x.k, id: x.id, desc: x.desc, v: -q, m: x.m, pago: x.pago, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
+      if (s.comeca) fica(+s.comeca.v || 0, s.comeca.desc, de);
       for (var m = de; m <= M; m++) {
-        var tem = (s.tenho || {})[mYm(m)];
-        if (tem != null) abre(+tem || 0, "", m); else if (m > de) { junto = r2(junto + conta); conta = 0; }
-        var f = fluxo(m), ev = [], pg = [], dia = null, mes = { m: m, ini: r2(conta - deve()), ent: 0, sai: 0, dias: [], usou: 0 };
+        var tem = real[mYm(m - 1)], era = r2(conta - deve());
+        if (tem != null) fica(+tem || 0, "", m);
+        var f = fluxo(m), ev = [], pg = [], dia = null, mes = { m: m, ini: r2(conta - deve()), iniPlano: era, iniReal: tem != null, ent: 0, sai: 0, dias: [], real: real[mYm(m)] };
         (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k !== "uso") ev.push(x); }); });
         ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
         if (!pg.length) pg.push(mYm(m) + "-01");
@@ -240,11 +247,8 @@ var FinEngine = (function () {
           fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; mes.dias.push(dia);
         });
-        /* o mês não fechou com o dinheiro dele: usa o que sobrou dos outros */
-        fila.forEach(function (x) { var q = r2(Math.min(junto, x.falta)); if (q > 0) { junto = r2(junto - q); mes.usou = r2(mes.usou + q); paga(x, q, dia, true); } });
-        fila = fila.filter(lista);
         mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; });
-        mes.fim = r2(conta - deve()); mes.junto = r2(junto + mes.fim); out.push(mes);
+        mes.fim = r2(conta - deve()); out.push(mes);
       }
       return out;
     }
@@ -302,14 +306,17 @@ var FinEngine = (function () {
   }
   /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
       extra [{ desc, valor, de, ate }] no cartão; ops [{ id, n, p (parcela), k (vezes), de }] com op = a escolhida;
-      gs { comida, mercado, transporte } por mês, da fatura gde em diante. Do que já foi comprado de verdade, só entra o que falta pro valor. */
+      gs { comida, mercado, transporte } por mês, da fatura gde em diante. Do que já foi comprado de verdade, só entra o que falta pro valor.
+      Quando o mês da fatura chega, as compras dela acabaram: vale o que foi gasto de verdade, mais ou menos que o planejado (se nada foi
+      lançado, segue o planejado). s.hoje "YYYY-MM" só pra teste. */
   function simular(lancs, cards, s, M) {
     var real = create(lancs, cards), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
     var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
     (s.extra || []).forEach(function (x) { novo({ desc: x.desc, valor: +x.valor, cat: "Outros", fixo: true, fat: x.de, fim: x.ate || x.de }); });
     if (op && op.k) novo({ desc: op.n, valor: r2(op.p * op.k), parcelas: op.k, cat: "Outros", fat: op.de });
+    var d = new Date(), agora = s.hoje ? mIdx(s.hoje) : d.getFullYear() * 12 + d.getMonth() + 1;
     if (s.gs) for (var m = mIdx(s.gde || s.de); m <= M; m++) {
-      var g = real.diaADia(m);
+      var g = real.diaADia(m); if (m <= agora && g.tot > 0) continue;
       [["comida", "Comida", "Restaurantes e delivery"], ["mercado", "Mercado", "Mercado"], ["transporte", "Transporte", "Transporte"]].forEach(function (k) {
         var v = r2((+s.gs[k[0]] || 0) - g[k[0]].tot); if (v > 0) novo({ desc: k[1], valor: v, cat: k[2], fat: mYm(m) });
       });
