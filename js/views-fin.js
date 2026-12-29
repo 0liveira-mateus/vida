@@ -360,8 +360,10 @@
   const simTira = lancId => { const S = simula(), o = simOp(S); return prefPut({ simula: { ...S, op: "", comprou: S.op } })
     .then(() => V.toast(`${simNome(o)}: ${lancId ? "compra lançada e fora" : "fora"} da simulação.`, () => { prefPut({ simula: { ...simula(), op: S.op, comprou: "" } }).catch(V.fail); if (lancId) Store.del(lancId).catch(V.fail); })).catch(V.fail); };
   const comprei = () => {
-    const S = simula(), o = simCompra(S), c = o && Store.get(S.card); if (!o) return; const l = jaLancou(S), tot = c2(o.p * o.k);
-    const lancar = { l: "Lançar a compra agora", sub: `${brl(tot)} em ${o.k}x${c ? " no " + c.nome : ""}. Dá pra mudar antes de salvar.`, ic: "plus", fn: () => V.editLanc({ desc: simNome(o), valor: tot, parcelas: o.k, cat: /rem[eé]dio/i.test(o.n) ? "Saúde" : "Outros", pag: "card:" + S.card, fat: mYm(c ? Math.max(mIdx(o.de), eng().autoFat(c, today())) : mIdx(o.de)), conta: "" }, id => simTira(id)) };
+    const S = simula(), o = simCompra(S), c = o && Store.get(S.card); if (!o) return; const l = jaLancou(S), tot = c2(o.p * o.k), de = mIdx(o.de);
+    /* sem o dia de fechar no cadastro do cartão, vale o mês que ele escolheu na simulação */
+    const fat = !c || !c.fecha && tIdx() < de ? de : Math.max(de, eng().autoFat(c, today()));
+    const lancar = { l: "Lançar a compra agora", sub: `${brl(tot)} em ${o.k}x${c ? " no " + c.nome : ""}. Dá pra mudar antes de salvar.`, ic: "plus", fn: () => V.editLanc({ desc: simNome(o), valor: tot, parcelas: o.k, cat: /rem[eé]dio/i.test(o.n) ? "Saúde" : "Outros", pag: "card:" + S.card, fat: mYm(fat), conta: "" }, id => simTira(id)) };
     const tirar = { l: "Já está lançada", sub: l ? `Achei “${l.desc}”, ${brl(+l.valor)}. Só tira da simulação.` : "Só tira da simulação.", ic: "check", fn: () => simTira() };
     V.acoes({ titulo: `${simNome(o)}: já comprou?`, sub: "A compra de verdade entra no lugar da simulada.", itens: l ? [tirar, lancar] : [lancar, tirar] });
   };
@@ -369,7 +371,7 @@
   /** a fatura do mês como a tela mostra: já lançado + o que a simulação prevê */
   const fatDe = (c, M, e, pl = planoDe(M)) => { const its = pl.S ? pl.e.rows(M).filter(x => x.c && x.c.id === c.id && !Store.get(x.l.id)) : [], lanc = e.fatura(c, M), sim = its.reduce((t, x) => t + x.valor, 0); return { its, lanc, sim, tot: lanc + sim }; };
   const simFaixa = S => { const o = simCompra(S), l = o && jaLancou(S), g = simSoma(S);
-    return `<section class="sim${S.on ? "" : " off"}" aria-label="Simulação"><b class="sim-h">Simulação</b><p>${!S.on ? "Só o que está lançado." : esc([l ? `“${l.desc}” já está lançado. Se é o mesmo ${simNome(o).toLowerCase()}, toque em Já comprei, senão conta duas vezes.` : o ? `${o.n}, ainda não comprado.` : "", g ? `${brl(g)} por mês em comida, mercado e transporte.` : "Comida, mercado e transporte em zero."].filter(Boolean).join(" "))}</p>
+    return `<section class="sim${S.on ? "" : " off"}" aria-label="Simulação"><b class="sim-h">Simulação</b><p>${!S.on ? "Só o que está lançado." : esc([l ? `“${l.desc}” já está lançado. Se é o mesmo ${simNome(o).toLowerCase()}, toque em Já comprei, senão conta duas vezes.` : o ? `${o.n}, ainda não comprado. Primeira parcela em ${mMin(mIdx(o.de))}.` : "", g ? `${brl(g)} por mês em comida, mercado e transporte.` : "Comida, mercado e transporte em zero."].filter(Boolean).join(" "))}</p>
       <div class="sim-b">${o ? `<button type="button" data-comprei aria-haspopup="dialog">Já comprei</button>` : ""}<button type="button" data-sim="faixa" aria-haspopup="dialog">Mudar</button></div>${chaveSim(S, "simOn")}</section>`; };
   /* como cada mês termina. Na tela é um carrossel que leva pro mês; na janela da simulação é só leitura (vai = false) */
   const simMeses = (P, vai) => `<div class="${vai ? "mcar" : "sim-m"}" role="group" aria-label="Como cada mês termina">${P.map(x => { const t = vai ? "button" : "div", f = x.real ?? x.fim;
@@ -399,22 +401,25 @@
   };
   /* escolher a opção e o gasto por mês, vendo na hora como cada mês termina */
   const abrirSim = () => {
-    const S = simula(); if (!S) return; const v = { ...S, gs: { ...S.gs } }, ate = mIdx(S.de) + 3;
+    const S = simula(); if (!S) return; const v = { ...S, gs: { ...S.gs }, ops: (S.ops || []).map(o => ({ ...o })) }, ate = mIdx(S.de) + 3, m1 = Math.max(mIdx(S.de), tIdx());
     const { d, fechar } = janela("limj", "Simulação", `
       ${(S.ops || []).length && !S.comprou ? `<div class="lim-c" role="group" aria-label="Opções">${S.ops.map(o => `<button type="button" data-op="${esc(o.id)}">${esc(o.n)}</button>`).join("")}</div>` : ""}
+      ${!S.comprou && v.ops.some(o => o.k) ? `<div id="simDe"><h3 class="as-h"><span>Primeira parcela na fatura de</span></h3><div class="lim-c" role="group" aria-label="Primeira parcela na fatura de">${[0, 1, 2].map(i => `<button type="button" data-de="${mYm(m1 + i)}">${esc(mNu(m1 + i))}</button>`).join("")}</div></div>` : ""}
       ${G3.map(([k, n]) => `<div class="lim-r"><label for="sim_${k}"><span>${n} por mês</span><output class="num" id="simv_${k}" for="sim_${k}"></output></label><input type="range" id="sim_${k}" min="0" max="${Math.max(2500, +S.gs[k] || 0)}" step="10"></div>`).join("")}
       <p class="mute gr-t" id="simT"></p><div id="simR"></div>
       <div class="da"><button type="button" data-can>Cancelar</button><button type="button" class="pri" data-ok>${S.on ? "Atualizar" : "Simular"}</button></div>`);
     const pinta = () => {
       d.querySelectorAll("[data-op]").forEach(b => b.setAttribute("aria-pressed", b.dataset.op === v.op));
+      const op = v.ops.find(o => o.id === v.op), q = d.querySelector("#simDe"); if (q) q.hidden = !(op && op.k); d.querySelectorAll("[data-de]").forEach(b => b.setAttribute("aria-pressed", !!op && b.dataset.de === op.de));
       G3.forEach(([k]) => { const i = d.querySelector("#sim_" + k); i.value = v.gs[k]; i.setAttribute("aria-valuetext", brl(v.gs[k])); d.querySelector("#simv_" + k).textContent = brl(v.gs[k]); });
       d.querySelector("#simT").textContent = `Total de ${brl(simSoma(v))} por mês. Como cada mês termina:`;
       d.querySelector("#simR").innerHTML = simMeses(simPlano(v, ate), false);
     };
     G3.forEach(([k]) => { d.querySelector("#sim_" + k).oninput = ev => { v.gs[k] = +ev.target.value; pinta(); }; });
     clica(d, "[data-op]", b => { v.op = b.dataset.op; pinta(); });
+    clica(d, "[data-de]", b => { v.ops.forEach(o => { if (o.k) o.de = b.dataset.de; }); pinta(); });
     d.querySelector("[data-can]").onclick = fechar;
-    d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; prefPut({ simula: { ...simula(), op: v.op, gs: v.gs, on: true } }).then(() => { fechar(); V.toast("Simulação ligada."); }).catch(x => { ev.target.disabled = false; V.fail(x); }); };
+    d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; prefPut({ simula: { ...simula(), op: v.op, ops: v.ops, gs: v.gs, on: true } }).then(() => { fechar(); V.toast("Simulação ligada."); }).catch(x => { ev.target.disabled = false; V.fail(x); }); };
     pinta();
   };
 
