@@ -188,7 +188,6 @@ button.cat{grid-template-columns:minmax(0,1fr);justify-content:stretch}
 .seg i:first-child{border-radius:9999px 4px 4px 9999px}.seg i:last-child{border-radius:4px 9999px 9999px 4px}.seg i:only-child{border-radius:9999px}
 @keyframes segin{from{transform:scaleX(0);opacity:0}}
 /* contas do mês, versão enxuta */
-.nogrip .grip{visibility:hidden}
 /* funil */
 .fun{display:grid;gap:2px}
 .fr{display:grid;grid-template-columns:minmax(7.5em,10.5em) 1fr 2.5ch;align-items:center;gap:12px;min-height:36px;padding:0 8px;margin:0 -8px;border-radius:10px;color:inherit;text-decoration:none;font-size:14px}
@@ -310,9 +309,6 @@ button.cat:hover{background:var(--bg)}button.cat svg{width:14px;height:14px;vert
 .catw.on button.cat{background:var(--bg)}
 .catl{margin:-2px 0 14px;padding-left:6px;border-left:2px solid var(--line)}
 /* cartão: próximas faturas */
-.nextf{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:14px}
-.nextf .kpi{padding:10px;text-align:left;cursor:pointer;border:0;font-weight:400}.nextf .kpi b{font-size:15px}
-@media(max-width:520px){.nextf{grid-template-columns:repeat(2,minmax(0,1fr))}}
 button.cat svg{transition:transform .2s}.catw.on button.cat svg{transform:rotate(90deg)}
 /* ---------- ficha em abas ---------- */
 .fhead{display:grid;grid-template-columns:auto minmax(0,1fr) auto;gap:14px;align-items:center;margin:4px 0 14px}
@@ -1200,17 +1196,11 @@ dialog.finp{height:min(780px,calc(100dvh - 48px));overflow:hidden}dialog.finp[op
 .gr-l{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px;margin:0 0 12px}.gr-l dt{font-size:13px;color:var(--mute)}.gr-l dd{margin:2px 0 0;font-size:19px;line-height:1.2;letter-spacing:-.03em;white-space:nowrap}.gr-l small{display:block;margin-top:2px;font-size:13px;line-height:1.4;color:var(--mute)}
 .gr-t{font-size:13px;margin:0}.gr-l~.gr-t{margin-top:10px}.gr-t .linkb{min-height:44px;color:#aab0ff}.gr-w{width:100%}
 /* conferir a fatura com o app do banco */
-.gr-pg.cf-b{margin:14px 0 4px}.cf-b span{display:inline-flex;align-items:center;gap:6px;white-space:nowrap}.cf-b span+span{color:var(--mute);font-size:14px}.cf-b .i{width:16px;height:16px}
 .finj-c .cf-m{font-size:15px;line-height:1.5;color:var(--ink);margin:0 0 12px;text-wrap:pretty}.gr-ct+.gr-t{margin-top:4px}
-.cf-g{padding:10px 0 4px;border-top:1px solid var(--line)}.gr-t+.cf-g{margin-top:10px}.cf-gh{display:flex;align-items:center;gap:10px}.cf-gh b{font-size:16px;font-weight:500}.cf-gh span{font-size:13px;color:var(--mute);flex:1}.cf-g .gl-v{font-size:14px;color:var(--mute)}
-.cf-d{display:flex;justify-content:space-between;gap:12px;margin:0;padding:14px 0 4px;font-size:13px;font-weight:500;color:var(--mute)}
-.gl.mv.cf{grid-template-columns:30px minmax(0,1fr) auto}#cfChips{margin:12px 0 8px}.gl.cf{padding:2px 0}.cf-t{all:unset;box-sizing:border-box;width:44px;height:48px;margin-left:-10px;display:grid;place-items:center;cursor:pointer;border-radius:12px;-webkit-tap-highlight-color:transparent}
-.cf-t i{width:24px;height:24px;border-radius:50%;border:1.5px solid #ffffff4d;display:grid;place-items:center}.cf-t .i{width:14px;height:14px;opacity:0;color:#fff;stroke-width:2.6}.cf-t[aria-pressed=true] i{background:var(--acc);border-color:var(--acc)}.cf-t[aria-pressed=true] .i{opacity:1}
-.cf-t:focus-visible{outline:2px solid var(--acc2);outline-offset:-2px}.cf-t:active i{transform:scale(.92)}.gl.cf.on .gl-t,.gl.cf.on .gl-v{color:var(--mute)}
 .gr-pg{width:100%;justify-content:space-between;border-color:#ffffff14;background:var(--soft)}.gr-pg+.gls{margin-top:4px}
 .gr-ct{display:flex;justify-content:space-between;align-items:center;gap:12px}.gr-ct h3{margin:0;font-size:17px;min-width:0}.gr-ct h3 b{font-weight:500;margin-left:4px;white-space:nowrap}.gr-ct .pos{color:var(--pos)}.gr-ct button{flex:none}
 .gr-f{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px;margin-bottom:8px}.gr-f>div:first-child{display:grid;justify-items:start;gap:4px}.gr-f b{font-size:26px;line-height:1.1;font-weight:500;letter-spacing:-.03em}.gr-fa{display:flex;gap:8px}.gr-t+.bar{margin-top:10px}
-.finp .search,.finp .search input{width:100%;max-width:none}.finp .chips button{min-height:44px}.finp .chips [aria-pressed=true] .mute{color:#06070a99}.finp .nextf{margin:0}.finp .nextf .kpi{min-height:60px;border-radius:14px;justify-content:start}.finp .nextf .kpi b{font:500 15px var(--mono);letter-spacing:-.02em}.finp button.cat{margin:0 -6px;min-height:52px}.finp .catl{margin:4px 0 6px;padding-left:12px}
+.finp .search,.finp .search input{width:100%;max-width:none}.finp .chips button{min-height:44px}.finp .chips [aria-pressed=true] .mute{color:#06070a99}.finp button.cat{margin:0 -6px;min-height:52px}.finp .catl{margin:4px 0 6px;padding-left:12px}
 .finp .ccs{gap:12px;grid-template-columns:repeat(auto-fill,minmax(min(100%,240px),1fr))}.finp .cc-lim small{font-family:var(--f)}.finp .ccs .cc{aspect-ratio:auto;min-height:164px;padding:16px 18px;justify-content:stretch}.finp .as-av{margin-top:12px}.finp .as-p{margin-bottom:4px}.finp .sg-p{margin-bottom:6px}.finp .sg-p .linkb{display:flex}.legend+.gr-t{margin-top:10px}
 .finp #toast{bottom:calc(20px + env(safe-area-inset-bottom,0px))}
 body:has(.gr-h) .fab{display:none}/* aqui o "Gasto" e o "Entrada" já ficam no topo; o + flutuante cobria os valores da lista */
