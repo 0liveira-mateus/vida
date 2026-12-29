@@ -110,7 +110,7 @@ window.V = (() => {
       let ctl;
       if (f.t === "textarea") ctl = `<textarea id="${id}" name="${f.k}" placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`;
       else if (f.t === "select") ctl = `<select id="${id}" name="${f.k}">${f.opts.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
-      else if (f.t === "check") return `<label class="${cls}" data-k="${f.k}" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" id="${id}" name="${f.k}" ${v ? "checked" : ""}><span>${esc(f.l)}</span></label>`;
+      else if (f.t === "check") return `<label class="${cls}" data-k="${f.k}" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" id="${id}" name="${f.k}" ${v ? "checked" : ""}><span>${esc(f.l)}</span>${f.hint ? `<small style="grid-column:2;font-weight:400">${esc(f.hint)}</small>` : ""}</label>`;
       else if (f.t === "money") ctl = `<input id="${id}" name="${f.k}" inputmode="numeric" placeholder="R$ 0,00" autocomplete="off" value="${v ? esc(brl(v)) : ""}">`;
       else if (f.t === "number") ctl = `<input id="${id}" name="${f.k}" type="number" inputmode="decimal" step="any" value="${esc(v)}" placeholder="${esc(f.ph || "")}">`;
       else ctl = `<input id="${id}" name="${f.k}" type="${f.t || "text"}" value="${esc(v)}" placeholder="${esc(f.ph || "")}" autocomplete="off" ${f.list ? `list="l_${f.k}"` : ""} ${f.t === "tel" ? 'inputmode="tel"' : ""}>${f.list ? `<datalist id="l_${f.k}">${f.list.map(x => `<option value="${esc(x)}">`).join("")}</datalist>` : ""}`;
