@@ -245,6 +245,24 @@
     V.$("#lsu").onclick = () => run(Store.signUp.bind(Store));
   }
 
+  /* 28/12: a aba que já estava aberta ficava na versão antiga até ele fechar. Agora compara com a que está no ar ao abrir, ao voltar pra aba
+     e de 5 em 5 min com ela parada. Se mudou, recarrega uma vez, nunca com janela aberta, campo em uso, texto por enviar ou vídeo tocando. */
+  (() => {
+    const lista = t => [...new Set(t.match(/[\w./-]+\.(?:css|js)\?v=\w+/g) || [])].sort().join(), minha = lista(document.documentElement.outerHTML), K = "vida-versao";
+    let mexeu = Date.now(), vendo = false;
+    ["pointerdown", "keydown", "wheel", "touchmove"].forEach(e => addEventListener(e, () => { mexeu = Date.now(); }, { passive: true }));
+    const pode = voltou => { const a = document.activeElement; return !document.hidden && (voltou || Date.now() - mexeu > 60e3) && !document.querySelector("dialog[open]") && ![...document.querySelectorAll("textarea")].some(t => t.value.trim()) && !(a && (/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName) || a.isContentEditable)) && ![...document.querySelectorAll("video,audio")].some(v => !v.paused); };
+    const confere = async voltou => {
+      if (vendo || !pode(voltou)) return; vendo = true;
+      try {
+        const r = await fetch("index.html?t=" + Date.now(), { cache: "no-store" }), nova = r.ok ? lista(await r.text()) : "";
+        if (nova && nova !== minha && sessionStorage.getItem(K) !== nova && pode(voltou)) { sessionStorage.setItem(K, nova); location.reload(); }
+      } catch (e) { /* sem internet: tenta na próxima */ }
+      vendo = false;
+    };
+    document.addEventListener("visibilitychange", () => confere(true)); setTimeout(() => confere(true), 4000); setInterval(() => confere(false), 3e5);
+  })();
+
   Store.init().then(s => s === "login" ? login() : shell()).catch(e => {
     console.error(e);
     document.body.innerHTML = `<main class="login"><div class="card"><h2>Não consegui conectar</h2><p class="mute">${esc(e.message || e)}</p><p class="mute">Confira a internet e o arquivo config.js. Para usar sem nuvem, deixe os campos do config.js vazios.</p><button class="pri" onclick="location.reload()">Tentar de novo</button></div></main>`;
