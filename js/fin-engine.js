@@ -370,7 +370,7 @@ var FinEngine = (function () {
     if (s.gs) for (var m = mIdx(s.gde || s.de); m <= M; m++) {
       var g = real.diaADia(m); if (m <= agora && g.tot > 0) continue;
       [["comida", "Comida pronta", "Restaurantes e delivery"], ["mercado", "Mercado", "Mercado"], ["transporte", "Uber e transporte", "Transporte"]].forEach(function (k) {
-        var v = r2((+s.gs[k[0]] || 0) - g[k[0]].tot); if (v > 0) novo({ desc: k[1], valor: v, cat: k[2], fat: mYm(m), prev: true });
+        var v = r2((+s.gs[k[0]] || 0) - g[k[0]].tot); if (v > 0) novo({ desc: k[1], valor: v, cat: k[2], fat: mYm(m), prev: +s.gs[k[0]] });
       });
     }
     return create(out, cards);
@@ -406,15 +406,17 @@ var FinEngine = (function () {
     /* crédito livre, passo a passo: compras gastam, fatura paga devolve, conta passada gasta. s.cred.dif acerta a diferença entre o Vida e o app do banco */
     var op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0], livre = r2(+c.lim - real.usado(c) + (+(s.cred || {}).dif || 0)), ev = real.cobrancas(c, hoje, M + 1), ant = "", pagou = {};
     out.ini = { d: hoje, livre: livre, compra: op && op.k ? { desc: op.n, v: r2(op.p * op.k) } : null }; if (out.ini.compra) livre = r2(livre - out.ini.compra.v);
-    var sims = []; for (var f = mIdx(s.de); f <= M + 1; f++) e.rows(f).forEach(function (x) { if (x.l.prev && x.c && x.c.id === c.id) sims.push({ f: f, desc: x.l.desc, v: x.valor }); });
+    var sims = []; for (var f = mIdx(s.de); f <= M + 1; f++) e.rows(f).forEach(function (x) { if (x.l.prev && x.c && x.c.id === c.id) sims.push({ f: f, desc: x.l.desc, v: x.valor, mes: x.l.prev }); });
     /* mercado, comida e transporte da fatura f são gastos no mês anterior, um pouco por dia, de hoje em diante */
-    sims.forEach(function (x) { var a = x.f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return; if (n < 1) { d0 = dim(a); n = 1; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.v / n, desc: x.desc, prev: true }); });
+    sims.forEach(function (x) { var a = x.f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return; if (n < 1) { d0 = dim(a); n = 1; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.v / n, desc: x.desc, prev: true, mes: x.mes }); });
     var passa = []; P.forEach(function (x) { e.rows(x.m + 1).concat(e.rows(x.m)).forEach(function (q) { if (q.l.noCartao && passa.indexOf(q.l) < 0) passa.push(q.l); }); });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = 0; y.itens.forEach(function (q) { if (q.k !== "fat" || q.id !== c.id || q.pago) return; var ym = mYm(q.m); if (!(ym in pagou)) pagou[ym] = +(c.pg || {})[ym] || 0; var j = Math.min(pagou[ym], -q.v); pagou[ym] = r2(pagou[ym] - j); pg = r2(pg - q.v - j); });
       if (y.d <= hoje) return;
-      var g = {}, tot = 0; ev.forEach(function (q) { if (q.d < y.d && q.d >= ant) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, n: 0, prev: !!q.prev }; g[k].v += q.v; g[k].n++; tot += q.v; } });
+      var g = {}, tot = 0; ev.forEach(function (q) { if (q.d < y.d && q.d >= ant) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes }; g[k].v += q.v; g[k].ds.push(q.d); tot += q.v; } });
       var o = { de: ant || hoje, tinha: livre, gastos: r2(tot), gd: Object.keys(g).map(function (k) { g[k].v = r2(g[k].v); return g[k]; }).sort(function (a, b) { return b.prev - a.prev || b.v - a.v; }), pagou: pg };
+      /* as linhas somam o total no centavo */
+      if (o.gd.length) o.gd[0].v = r2(o.gd[0].v + o.gastos - soma(o.gd, function (q) { return q.v; })); o.gd.forEach(function (q) { q.ds.sort(); });
       livre = r2(livre - o.gastos); if (!out.menor || livre < out.menor.v) out.menor = { d: y.d, v: livre };
       o.usar = livre = r2(livre + pg); o.itens = passa.filter(function (l) { return l.em === y.d; }).map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix }; });
       o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
