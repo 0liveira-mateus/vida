@@ -248,7 +248,9 @@ var FinEngine = (function () {
       var fica = function (v, desc, m) {
         conta = Math.max(0, r2(v)); if (v >= 0) { fila = []; return; }
         var dif = r2(-v - deve());
-        if (dif > 0) fila.unshift({ desc: desc || "Saldo negativo", m: m, d: "", card: false, falta: dif, n: 0 });
+        var ja = desc && fila.filter(function (x) { return x.desc === desc; })[0];
+        if (dif > 0 && ja) ja.falta = r2(ja.falta + dif);
+        else if (dif > 0) fila.unshift({ desc: desc || "Saldo negativo", m: m, d: "", card: false, falta: dif, n: 0 });
         else fila.forEach(function (x) { var q = Math.min(-dif, x.falta); x.falta = r2(x.falta - q); dif = r2(dif + q); });
         fila = fila.filter(lista);
       };
@@ -256,7 +258,7 @@ var FinEngine = (function () {
       if (s.comeca) fica(+s.comeca.v || 0, s.comeca.desc, de);
       for (var m = de; m <= M; m++) {
         var tem = real[mYm(m - 1)], era = r2(conta - deve());
-        if (tem != null) fica(+tem || 0, "", m);
+        if (tem != null) fica(+tem || 0, m === de && s.comeca ? s.comeca.desc : "", m);
         var f = fluxo(m), ev = [], pg = [], dia = null, mes = { m: m, ini: r2(conta - deve()), iniPlano: era, iniReal: tem != null, ent: 0, sai: 0, dias: [], real: real[mYm(m)] };
         (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k !== "uso") ev.push(x); }); });
         ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
@@ -419,10 +421,13 @@ var FinEngine = (function () {
     var por = {}, pix = {}, usa = {}, mix = {}, misto = !!(s.misto && s.cartao && c), marca = [], e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(Object.assign({}, s, { marca: marca }), ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
     var cm = s.comeca || {};
     if (J && +cm.v < 0 && cm.desde && mIdx(s.de) >= mIdx(hoje)) {
-      roda(mIdx(s.de)); var dv = -cm.v, ult0 = cm.desde, jr = 0, io = dv * IOF;
+      /* o que ele registrou que usou vale mais que o previsto. guardou["YYYY-MM"]: a parte que pegou e ainda tem com ele: não falta no mês, mas paga juros igual */
+      var k0 = mYm(mIdx(s.de) - 1), rl = (s.real || {})[k0], gu = rl != null ? +(s.guardou || {})[k0] || 0 : 0, dv = rl != null ? Math.max(0, -rl) : -cm.v, usou = r2(dv + gu);
+      roda(mIdx(s.de)); var ult0 = cm.desde, jr = 0, io = usou * IOF;
       P[0].dias.forEach(function (y) { y.itens.forEach(function (q) { if (q.k || q.desc !== cm.desc) return; var n = dias(ult0, y.d); jr += dv * (+J.ce || 0) / 100 * n / 30; io += dv * IOFD * n; dv = r2(dv + q.v); ult0 = y.d; }); });
+      if (gu > 0.004) { var ng = dias(cm.desde, ult0); jr += gu * (+J.ce || 0) / 100 * ng / 30; io += gu * IOFD * ng; }
       /* jurosCe "YYYY-MM": o banco já cobrou e ele registrou; vale o de verdade */
-      if (jr + io > 0.004 && ult0 > cm.desde && !lancs.some(function (l) { return l.jurosCe === s.de; })) { enc.push({ desc: "Juros do cheque especial", v: r2(jr + io), d: ult0, base: -cm.v, n: dias(cm.desde, ult0), taxa: +J.ce || 0 }); encM[s.de] = { fat: 0, ce: r2(jr + io) }; }
+      if (jr + io > 0.004 && ult0 > cm.desde && !lancs.some(function (l) { return l.jurosCe === s.de; })) { enc.push({ desc: "Juros do cheque especial", v: r2(jr + io), d: ult0, base: usou, n: dias(cm.desde, ult0), taxa: +J.ce || 0 }); encM[s.de] = { fat: 0, ce: r2(jr + io) }; }
     }
     /* depois de fechar o plano do mês: o que cada fatura paga com atraso gera, dia por dia, sobre o que ainda faltava dela */
     var atrasa = function (x) {
