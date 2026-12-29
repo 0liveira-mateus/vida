@@ -84,13 +84,16 @@
     if (l.pixCc) l = { ...l, pag: "pixcc:" + String(l.pag).slice(5), valor: +l.pixV, tot: +l.valor };
     /* o que já é dele todo mês: escolhendo aqui, o salário fica como recebido e a conta como paga. Assim a simulação não soma de novo */
     const ms = l.id ? [] : [...new Set([V.state.finM || mesBase(), mesBase(), mesBase() - 1])].filter(m => m >= M0()), pendDe = m => eng("tudo").contas(m).filter(c => c.falta > .004).map(c => ({ k: `${c.kind}:${c.id}:${m}`, m, n: c.desc, v: c.falta })), pend = ms.flatMap(pendDe);
-    const caemDe = m => eng("tudo").rows(m).filter(r => prevista(r.l, m) && !(r.l.receb || {})[mYm(m)]).map(r => ({ k: `ent:${r.l.id}:${m}`, m, n: r.l.desc, v: r.valor, d: r.l.fixo ? r.data : r.l.data })).sort((a, b) => a.d < b.d ? -1 : a.d > b.d ? 1 : 0), caem = ms.flatMap(caemDe), txE = q => `${q.n}, ${diaT(q.d)}`, txG = q => `${q.n}, ${mMin(q.m)}: ${brl(q.v)}`;
+    /* as entradas já cadastradas, cada uma uma vez só e pelo dia de sempre (29/12: "padronize pra ser dia 10, 15 e 30, não especificando o mês"). O mês é o da data */
+    const mesD = d => Math.max(M0(), mIdx(d || today())), caemDe = D => [D, D + 1].flatMap(m => eng("tudo").rows(m).filter(r => r.l.tipo === "entrada" && !r.l.jaPassou && (r.l.fixo || noPl(r.l)) && (mIdx(r.data) === D || m === D && D === M0() && mIdx(r.data) < D))
+      .map(r => ({ k: "ent:" + r.l.id, id: r.l.id, m, n: r.l.desc, v: r.valor, d: r.l.fixo ? r.data : r.l.data, dia: +String(r.l.data).slice(8, 10), ja: !!(r.l.receb || {})[mYm(m)] || estreia(r.l, m) }))).sort((a, b) => a.dia - b.dia);
+    let caem = l.id ? [] : caemDe(mesD(l.data)); const txE = q => `${q.n}, dia ${q.dia}${q.ja ? ", já registrado" : ""}`, txG = q => `${q.n}, ${mMin(q.m)}: ${brl(q.v)}`;
     const qual = o => o.tipo === "entrada" ? o.qe : o.tipo === "gasto" ? o.pgx : "";
     const dlg = V.form({
       title: l.id ? "Editar registro" : "Registrar", values: { tipo: "gasto", data: today(), parcelas: 1, pg0: 0, cat: "Outros", pag: "pix", conta: sel() === "tudo" ? "pessoal" : sel(), ...l, abre: l.abre === true },
       fields: [
         { k: "tipo", l: "O que é", t: "select", opts: [["gasto", "Gasto"], ["entrada", "Entrada (dinheiro que entrou)"], ["guardar", "Guardar (reserva, investimento)"], ["credito", "Crédito ou desconto na fatura"]] },
-        ...(caem.length ? [{ k: "qe", l: "Qual entrada", t: "select", full: true, opts: [["", "Outra entrada"], ...caem.map(q => [q.k, txE(q)])], show: o => o.tipo === "entrada", hint: "Se é uma que já está cadastrada, escolha ela." }] : []),
+        ...(caem.length ? [{ k: "qe", l: "Qual entrada", t: "select", full: true, opts: [["", "Outra entrada"], ...caem.map(q => [q.k, txE(q)])], show: o => o.tipo === "entrada", hint: "Se é uma que já está cadastrada, escolha ela. O mês é o da data." }] : []),
         ...(l.id ? [] : [{ k: "pgx", l: "O que você pagou", t: "select", full: true, opts: [["", "Um gasto novo"], ...pend.map(q => [q.k, txG(q)]), ["eu", "Mandei Pix no crédito pra minha conta"]], show: o => o.tipo === "gasto", hint: "Se é uma conta do mês, escolha ela." }]),
         { k: "valor", l: "Valor (o total, se for parcelado)", t: "money", req: true },
         { k: "desc", l: "Descrição", req: true, full: true, ph: "Mercado, cliente Dora, Spotify…", show: o => !qual(o) },
@@ -112,7 +115,7 @@
         if (o.tipo === "credito" && !isCard(o)) throw new Error("Escolha o cartão do crédito.");
         if (o.tipo === "credito" && String(o.pag).startsWith("pixcc:")) o.pag = "card:" + String(o.pag).slice(6);
         const px = isPx(o), qe = o.tipo === "entrada" && o.qe, pgx = o.tipo === "gasto" && o.pgx, tot = +o.tot; delete o.qe; delete o.pgx; delete o.tot;
-        if (qe) { const [, id, m] = qe.split(":"); return caiu(id, +m, c2(+o.valor), o.data); }
+        if (qe) { const q = caemDe(mesD(o.data)).find(q => q.k === qe); if (!q) throw new Error("Essa entrada não cai no mês dessa data. Confira a data."); if (q.ja) throw new Error(`${q.n} já está registrado em ${mMin(q.m)}. Se entrou outra vez, escolha “Outra entrada”.`); return caiu(q.id, q.m, c2(+o.valor), o.data); }
         if (pgx && !px) { const [kind, id, m] = pgx.split(":"), M = +m, x = eng("tudo").contas(M).find(x => x.kind === kind && x.id === id), v = c2(+o.valor); if (!x) throw new Error("Pra mandar dinheiro pra sua conta, escolha Pix no crédito em Como pagou.");
           if (!isCard(o)) return somaPago(x, M, v, o.data).then(() => mostraReg(id, M));
           if (kind === "fat") throw new Error("Fatura não dá pra pagar direto no cartão. Escolha Pix no crédito em Como pagou."); if (v > x.falta + .004) throw new Error(`Essa conta é de ${brl(x.falta)}. O valor no cartão não pode ser maior.`);
@@ -134,17 +137,19 @@
         V.remove(l.id, n > 1 ? "Compra parcelada" : "Registro"); } : null
     });
     /* escolheu um salário ou uma conta: o valor vem pronto (dá pra mudar). Escreveu o nome de um deles sem escolher, escolhe por ele uma vez */
-    if (!l.id) { const el = k => dlg.querySelector("#f_" + k), muda = e => e.dispatchEvent(new Event("change", { bubbles: true })), num = () => (parseInt(el("valor").value.replace(/\D/g, "")) || 0) / 100; let veio = 0, avisou = false, meu = false;
-      dlg.addEventListener("change", ev => { const k = ev.target.id, ent = el("tipo").value === "entrada", sl = el(ent ? "qe" : "pgx"); if (!sl) return;
+    if (!l.id) { const el = k => dlg.querySelector("#f_" + k), muda = e => e.dispatchEvent(new Event("change", { bubbles: true })), num = () => (parseInt(el("valor").value.replace(/\D/g, "")) || 0) / 100; let veio = 0, avisou = false, meu = false, suaData = false;
+      const pintaQe = () => { const sl = el("qe"); if (!sl) return; const era = sl.value; caem = caemDe(mesD(el("data").value)); sl.replaceChildren(new Option("Outra entrada", ""), ...caem.map(q => { const o = new Option(txE(q), q.k); o.disabled = q.ja; return o; })); sl.value = caem.some(q => q.k === era) ? era : ""; if (sl.value !== era) muda(sl); };
+      pintaQe();
+      dlg.addEventListener("change", ev => { const k = ev.target.id; if (k === "f_data") { suaData = true; pintaQe(); } const ent = el("tipo").value === "entrada", sl = el(ent ? "qe" : "pgx"); if (!sl) return;
         if (k === "f_qe" || k === "f_pgx") { if (!meu) avisou = true; const q = [...caem, ...pend].find(q => q.k === ev.target.value); if (!q && ev.target.value !== "eu") { if (veio && num() === veio) el("valor").value = ""; veio = 0; return; }
           if (!q) { if (!isPx({ tipo: "gasto", pag: el("pag").value })) { el("pag").value = "pixcc:" + ((cs.find(c => c.id === (simula() || {}).card) || cs[0] || {}).id || ""); muda(el("pag")); } return; }
-          if (!num() || num() === veio) { el("valor").value = brl(q.v); veio = c2(q.v); } if (ent) el("data").value = q.m > tIdx() || q.d < today() ? q.d : today(); }
+          if (!num() || num() === veio) { el("valor").value = brl(q.v); veio = c2(q.v); } if (ent && !suaData) el("data").value = q.m > tIdx() || q.d < today() ? q.d : today(); }
         if (k === "f_desc" && !avisou && !sl.value && ["entrada", "gasto"].includes(el("tipo").value)) { const dd = el("data").value || today(), m = Math.max(M0(), mIdx(dd)), v = num();
-          if (!ms.includes(m)) { ms.push(m); const mais = ent ? caemDe(m) : pendDe(m); (ent ? caem : pend).push(...mais); sl.append(...mais.map(q => new Option((ent ? txE : txG)(q), q.k))); }
+          if (!ent && !ms.includes(m)) { ms.push(m); const mais = pendDe(m); pend.push(...mais); sl.append(...mais.map(q => new Option(txG(q), q.k))); }
           /* "Salário da loja" é a mesma "Loja" de todo mês: as palavras que não dizem de quem é não contam */
-          const pal = t => semAc(t).split(/[^a-z0-9]+/).filter(p => p.length > 1 && !/^(salario|pagamento|pix|conta|de|do|da|dos|das|recebi|recebido|entrada|mensal|mes)$/.test(p)), t = semAc(ev.target.value).trim(), ps = pal(t), junta = t => pal(t).sort().join(" "), base = ent ? caem : pend;
-          const ig = base.filter(q => semAc(q.n) === t || ps.length && junta(q.n) === junta(t)), L = ig.length || !ent || t.length < 4 ? ig : caem.filter(q => semAc(q.n).startsWith(t) || ps.length && ps.every(p => pal(q.n).includes(p)));
-          const q = L.filter(q => q.m === m).sort((a, b) => v ? Math.abs(a.v - v) - Math.abs(b.v - v) : Math.abs(difDias(dd, a.d || dd)) - Math.abs(difDias(dd, b.d || dd)))[0]; if (q) { sl.value = q.k; avisou = meu = true; muda(sl); meu = false; const dica = sl.closest("label").querySelector("small"); if (dica) dica.textContent = `Achei pelo nome. Se for outra, escolha “${ent ? "Outra entrada" : "Um gasto novo"}”.`; } } }); }
+          const pal = t => semAc(t).split(/[^a-z0-9]+/).filter(p => p.length > 1 && !/^(salario|pagamento|pix|conta|de|do|da|dos|das|recebi|recebido|entrada|mensal|mes)$/.test(p)), t = semAc(ev.target.value).trim(), ps = pal(t), junta = t => pal(t).sort().join(" "), base = ent ? caem.filter(q => !q.ja) : pend;
+          const ig = base.filter(q => semAc(q.n) === t || ps.length && junta(q.n) === junta(t)), L = ig.length || !ent || t.length < 4 ? ig : base.filter(q => semAc(q.n).startsWith(t) || ps.length && ps.every(p => pal(q.n).includes(p)));
+          const q = L.filter(q => ent || q.m === m).sort((a, b) => v ? Math.abs(a.v - v) - Math.abs(b.v - v) : Math.abs(difDias(dd, a.d || dd)) - Math.abs(difDias(dd, b.d || dd)))[0]; if (q) { sl.value = q.k; avisou = meu = true; muda(sl); meu = false; const dica = sl.closest("label").querySelector("small"); if (dica) dica.textContent = `Achei pelo nome. Se for outra, escolha “${ent ? "Outra entrada" : "Um gasto novo"}”.`; } } }); }
     /* a conta dos juros aparece no campo enquanto ele digita */
     const tt = dlg.querySelector("#f_tot"), q = k => dlg.querySelector("#f_" + k), mostra = () => { const o = { tipo: q("tipo").value, pag: q("pag").value }; if (!isPx(o)) return; const c = cdPx(o), v = (parseInt(q("valor").value.replace(/\D/g, "")) || 0) / 100, t = v && q("data").value && !(+q("parcelas").value > 1) ? totPix(c, v, q("data").value) : null;
       tt.placeholder = t ? brl(t) : "R$ 0,00"; tt.closest("label").querySelector("small").textContent = t ? `Pela taxa que você passou, dá ${brl(t)}. Se o app do banco mostrar outro valor, coloque aqui.` : "O valor que o app do banco mostrou."; };
