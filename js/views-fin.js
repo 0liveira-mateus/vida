@@ -399,7 +399,7 @@
   };
   /** de que a fatura é feita: { tot, lanc (sem a simulação), sim: [[nome, valor]] } */
   const fatPartes = (e, id, m) => { const its = e.rows(m).filter(r => r.c && r.c.id === id), sim = new Map(); let tot = 0, lanc = 0;
-    its.forEach(r => { tot += r.valor; if (Store.get(r.l.id)) lanc += r.valor; else { const k = r.l.noCartao ? `contas de ${mMin(mIdx(r.l.noCartao))} no cartão` : r.l.desc; sim.set(k, (sim.get(k) || 0) + r.valor); } });
+    its.forEach(r => { tot += r.valor; if (Store.get(r.l.id)) lanc += r.valor; else { const k = r.l.noCartao ? `contas de ${mMin(mIdx(r.l.noCartao))} no cartão` : +r.l.parcelas > 1 ? `${simNome({ n: r.l.desc })} (${r.sub})` : r.l.desc; sim.set(k, (sim.get(k) || 0) + r.valor); } });
     return { tot, lanc, sim: [...sim].sort((a, b) => b[1] - a[1]) }; };
   const simDias = (x, pl) => {
     const S = pl.S, R = pl.R, cc = R && S && Store.get(S.card), num = v => `<span class="num">${esc(brl(v))}</span>`, ja = new Set();
