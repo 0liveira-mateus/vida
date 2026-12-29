@@ -611,7 +611,7 @@
   const tudo = M => guarda("t" + M, () => {
     const a = agora(M), quando = z => z.q.d || (z.q.c || {}).due || "", L = [...a.L.map((q, i) => ({ q, i })), ...a.dep.map((q, i) => ({ q, i: "d" + i, fut: 1 }))].sort((x, y) => quando(x) < quando(y) ? -1 : quando(x) > quando(y) ? 1 : 0);
     const vai = z => ["ent", "sai", "cc"].includes(z.q.k) && z.q.d > today(), s = (k, so) => c2(L.filter(z => z.q.k === k && (!so || vai(z))).reduce((t, z) => t + z.q.v, 0)), deixou = a.ini == null && M > M0() ? tudo(M - 1).fim : null, ini = a.ini ?? deixou, ent = s("ent"), sai = c2(-s("sai")), cc = s("cc"), mov = c2(ent - sai + cc), tem = ini == null ? null : c2(ini + mov);
-    return { L, ini, deixou, ent, sai, cc, mov, tem, fim: reais()[mYm(M)] ?? tem, fut: M > tIdx() || L.some(vai), falta: c2(s("ent", 1) + s("sai", 1) + s("cc", 1)) };
+    return { L, ini, deixou, ent, sai, cc, mov, tem, fim: reais()[mYm(M)] ?? tem ?? (L.some(z => z.q.k !== "cp") ? mov : null), fut: M > tIdx() || L.some(vai), falta: c2(s("ent", 1) + s("sai", 1) + s("cc", 1)) };
   });
   const difDias = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 864e5), vzDia = n => n === 1 ? "1 dia" : `${n} dias`;
   /** confere um registro com o esperado: { t (o que dizer), c: "ok" | "neg" | "pos" | "late" | "fora" } */
@@ -720,7 +720,7 @@
   };
   const heroReal = (M, n) => {
     const a = tudo(M), mes = mNu(M), T = tIdx(), fechou = reais()[mYm(M)], total = fechou ?? a.tem ?? a.mov, saldoT = z => `${z < 0 ? "− " : ""}${brl(Math.abs(z))}`, g = +guardou()[mYm(M - 1)] || 0;
-    if (!a.L.length && M > T && M > M0() && fechou == null) return `<p class="gr-ain"><b>${esc(mes)} está vazio.</b> Só aparece aqui o que você adicionar.</p>`;
+    if (!a.L.length && a.tem == null && M > T && M > M0() && fechou == null) return `<p class="gr-ain"><b>${esc(mes)} está vazio.</b> Só aparece aqui o que você adicionar.</p>`;
     const solto = fechou != null && a.tem != null ? c2(fechou - a.tem) : 0;
     return `<dl class="gr-n re ${a.cc ? "q5" : "q4"}">${n("Começou com", a.ini == null ? "falta dizer" : saldoT(a.ini), { a: `data-real="${M - 1}"`, diz: "Colocar o valor", sub: g ? `já com ${brl(g)} guardados` : a.deixou != null ? `o que ${mMin(M - 1)} deixou` : "", sin: a.ini < 0 ? "neg" : a.ini == null ? "fd" : "" })}${n("Entrou", a.ent ? sinal(a.ent) : brl(0), { a: `data-p="entradas"`, diz: "Ver as entradas" })}${n("Saiu", a.sai ? sinal(-a.sai) : brl(0), { a: `data-p="sai"`, diz: "Ver o que saiu" })}${a.cc ? n("Passou no cartão", sinal(a.cc)) : ""}${n(fechou != null ? "Terminou com" : a.tem == null ? "Soma do registrado" : M < T ? "Pelo registrado" : a.fut ? "Fica com" : "Tem agora", saldoT(total), { c: "tot", sin: total < -.004 ? "neg" : "pos", sub: fechou == null && a.fut && M === T ? `hoje, ${saldoT(c2(total - a.falta))}` : "" })}</dl>${Math.abs(solto) > .004 ? `<p class="gr-j">${esc(brl(Math.abs(solto)))} não ${Math.abs(solto) < 2 ? "tem" : "têm"} registro.</p>` : ""}${M < T && fechou == null ? `<div class="gr-v"><span>${esc(mes)} acabou<small>Com quanto terminou de verdade?</small></span><button type="button" class="pri" data-real="${M}" aria-haspopup="dialog">Dizer</button></div>` : ""}`;
   };
@@ -741,9 +741,10 @@
     return `<div class="card" id="extCard" data-rc="fixo"><div class="sect"><h2>O que você adicionou${vis.some(z => !z.q.d || z.q.d >= mYm(M)) || !vis.length ? ` em ${esc(mes)}` : ""}</h2></div>
       ${lista ? `<ol class="et">${lista}</ol>` : `<p class="empty">Nada ainda. Toque em Gasto ou Entrada pra adicionar.</p>`}</div>`;
   };
-  /* todos os meses do ano, sempre os mesmos, em qualquer mês aberto (29/12: "agora só aparece janeiro e julho"). O que não tem nada diz que está vazio */
+  /* todos os meses do ano, sempre os mesmos, em qualquer mês aberto (29/12: "agora só aparece janeiro e julho"). O que sobra segue pros meses seguintes, mesmo sem
+     nada adicionado neles, e muda a cada coisa que ele põe. "Vazio" só quando ainda não tem saldo nenhum pra levar */
   const mesesReal = M => { const T = tIdx(), de = M0(), n = ateDe(M, de) - de + 1;
-    return `<div class="mcar rl" role="group" aria-label="Meses">${Array.from({ length: n }, (_, i) => de + i).map(m => { const a = tudo(m), fechou = reais()[mYm(m)], f = fechou ?? a.tem ?? a.mov, nada = !a.L.length && m > T && fechou == null;
+    return `<div class="mcar rl" role="group" aria-label="Meses">${Array.from({ length: n }, (_, i) => de + i).map(m => { const a = tudo(m), fechou = reais()[mYm(m)], f = fechou ?? a.tem ?? a.mov, nada = !a.L.length && a.tem == null && m > T && fechou == null;
       return `<button type="button" data-fm="${m}"><span>${esc(mNu(m))}${m % 12 === 1 && m > de ? ` ${Math.floor((m - 1) / 12)}` : ""}</span>${nada ? `<small class="nd">vazio</small>` : `<small>${fechou != null ? "terminou com" : a.tem == null ? "soma" : m < T ? "pelo registrado" : a.fut ? "fica com" : "tem agora"}</small><b class="num ${f < -.004 ? "neg" : "pos"}">${esc(`${f < 0 ? "− " : ""}${brl(Math.abs(f))}`)}</b>`}</button>`; }).join("")}</div>`; };
   /** a janela com o que ainda falta acontecer no mês, somando até o esperado */
   const pVem = ({ M }) => {
