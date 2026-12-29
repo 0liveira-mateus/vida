@@ -409,6 +409,7 @@
       else if (l.tipo === "credito") poe("cr", "Créditos e descontos", v, l.desc);
       else if (parc) poe("pa", "Parcelas de compras antigas", v, l.desc);
       else if (l.fixo) poe("as", "Assinaturas", v, l.desc);
+      else if (/^fatura anterior/i.test(l.desc || "")) poe("ant", "Fatura anterior, que ficou em aberto", v);
       else poe("co", "Compras", v, l.desc); });
     return { tot: c2(tot), gs: [...G.values()].sort((a, b) => !!a.sim - !!b.sim || b.v - a.v) }; };
   const nomes = q => q.length > 5 ? `${q.slice(0, 4).join(", ")} e mais ${q.length - 4}` : q.join(", ");
@@ -430,7 +431,7 @@
           const f = c2(F.tot - pg[k]); if (i.parte && i.m === x.m) s.push(f > .004 ? `a fatura inteira é ${num(F.tot)}, ainda faltam ${num(f)}` : "com isso, a fatura está paga");
           const at = R && R.atraso[k]; if (at && d.d > at.venc) { const n = Math.round((Date.parse(d.d) - Date.parse(at.venc)) / 864e5); s.push(`venceu em ${esc(diaT(at.venc))}, ${vzs(n, "dia", "dias")} de atraso${f > .004 ? "" : `. Multa e juros de ${num(at.tot)}, cobrados na fatura de ${esc(mMin(at.fat))}`}`); }
           l.s = s.join("<br>");
-          if (!ja.has(k)) l.sub = `<div class="dd-s"><p>De onde vem ${i.parte ? `a fatura de ${num(F.tot)}` : "esse valor"}: gastos de ${esc(mMin(i.m - 1))} no ${esc(c ? c.nome : "cartão")} e parcelas</p><dl>${F.gs.map(g => `<div><dt>${esc(g.n)}${g.q.length ? `<small>${esc(nomes(g.q))}</small>` : ""}</dt><dd class="num">${esc(g.v < 0 ? sinal(g.v) : brl(g.v))}</dd></div>`).join("")}</dl></div>`; ja.add(k); }
+          if (!ja.has(k)) l.sub = `<div class="dd-s"><p>De onde vem ${i.parte ? `a fatura de ${num(F.tot)}` : "esse valor"}${F.gs.some(g => /^Fatura anterior/.test(g.n)) ? "" : `: gastos de ${esc(mMin(i.m - 1))} no ${esc(c ? c.nome : "cartão")} e parcelas`}</p><dl>${F.gs.map(g => `<div><dt>${esc(g.n)}${g.q.length ? `<small>${esc(nomes(g.q))}</small>` : ""}</dt><dd class="num">${esc(g.v < 0 ? sinal(g.v) : brl(g.v))}</dd></div>`).join("")}</dl></div>`; ja.add(k); }
         return l; });
       if (tinha > .004) L.unshift({ t: de, v: null });
       return `<section class="dd-b"><h4>Dinheiro na conta</h4>${extrato(tinha, L, "Termina o dia com")}</section>`; };
@@ -456,7 +457,7 @@
       return `<h4>${esc(mNu(x.m))}: faltam <b class="num neg">${esc(brl(u.falta))}</b></h4><ol class="sim-p">${its.map(l => { const d = l.em === ult ? "" : diaT(l.em); ult = l.em; const tx = c2(l.valor - l.semTx); return li(d, `${l.ePix ? "Pix pra você" : esc(l.desc)}<small>${tx ? `${esc(brl(l.semTx))} mais ${esc(brl(tx))} de taxa` : "sem taxa"}</small>`, brl(l.valor)); }).join("")}${li("", `Vai pra fatura de ${esc(mMin(x.m + 1))}<small>de ${esc(brl(F - mais))} pra ${esc(brl(F))}</small>`, "+ " + brl(mais), "tt")}${li("", x.fim < 0 ? `Ainda falta em ${esc(mMin(x.m))}` : `${esc(mNu(x.m))} fecha com`, brl(Math.abs(x.fim)), "tt " + (x.fim < 0 ? "neg" : "pos"))}</ol>`; }).join("") || `<p class="mute gr-t">Nesses meses o dinheiro cobre tudo. Nada passa no cartão.</p>`; };
   /* escolher a opção e o gasto por mês, vendo na hora como cada mês termina */
   const abrirSim = () => {
-    const S = simula(); if (!S) return; const v = { ...S, gs: { ...S.gs }, ops: (S.ops || []).map(o => ({ ...o })) }, ate = mIdx(S.de) + 3, m1 = Math.max(mIdx(S.de), tIdx()), cc = Store.get(S.card), cts = cc ? simContas() : [], uso = cc ? eng().usado(cc) : 0; v.fora = (S.fora || []).slice(); v.taxa = S.taxa ?? 5; v.cartao = !!S.cartao && !!cc;
+    const S = simula(); if (!S) return; const v = { ...S, gs: { ...S.gs }, ops: (S.ops || []).map(o => ({ ...o })) }, ate = mIdx(S.de) + 3, m1 = Math.max(mIdx(S.de), tIdx()), cc = Store.get(S.card), cts = cc ? simContas() : [], uso = cc ? eng().usado(cc) : 0; v.fora = (S.fora || []).slice(); v.taxa = S.taxa ?? 5; v.cartao = !!S.cartao && !!cc; v.inteira = (S.inteira || []).slice();
     /* juros por mês de cada banco: o cheque especial e as faturas em atraso */
     v.juros = { on: false, ce: 8, ...S.juros, cards: { ...(S.juros || {}).cards } }; const JUR = [...(S.comeca && +S.comeca.v < 0 ? [["ce", "Cheque especial"]] : []), ...cards().map(c => [c.id, "Fatura " + c.nome])], jv = k => k === "ce" ? v.juros.ce : v.juros.cards[k] ?? 15;
     const { d, fechar } = janela("limj", "Simulação", `
@@ -470,6 +471,7 @@
       ${G3.map(([k, n]) => `<div class="lim-r"><label for="sim_${k}"><span>${n} por mês${cc ? ` <small class="mute">no ${esc(cc.nome)}</small>` : ""}</span><output class="num" id="simv_${k}" for="sim_${k}"></output></label><input type="range" id="sim_${k}" min="0" max="${Math.max(2500, +S.gs[k] || 0)}" step="10"></div>`).join("")}
       <h3 class="as-h"><span>Multa e juros do atraso</span></h3><div class="lim-c" role="group" aria-label="Multa e juros do atraso"><button type="button" data-jr="1">Contar</button><button type="button" data-jr="">Não contar</button></div>
       <div id="simJ"><p class="mute gr-t">Fatura paga depois do vencimento: multa de 2%, mais 1% ao mês, IOF e os juros do banco, por dia. Vem na fatura seguinte.</p><div class="sim-j">${JUR.map(([k, n]) => `<label><span>${esc(n)}, % ao mês</span><input inputmode="decimal" autocomplete="off" data-jv="${k}" value="${esc(String(jv(k)).replace(".", ","))}"></label>`).join("")}</div>${S.juros?.fonte ? `<p class="mute gr-t">${esc(S.juros.fonte)}</p>` : ""}</div>
+      ${cards().length > 1 ? `<h3 class="as-h"><span>Faturas pagas de uma vez, antes das outras</span></h3><div class="lim-c" role="group" aria-label="Faturas pagas de uma vez, antes das outras">${cards().filter(c => c.id !== S.card).map(c => `<button type="button" data-int="${c.id}">${esc(c.nome)}</button>`).join("")}</div>` : ""}
       <p class="mute gr-t" id="simT"></p><div id="simR"></div>
       <div class="da"><button type="button" data-can>Cancelar</button><button type="button" class="pri" data-ok>${S.on ? "Atualizar" : "Simular"}</button></div>`);
     const pinta = () => {
@@ -477,6 +479,7 @@
       const op = v.ops.find(o => o.id === v.op), q = d.querySelector("#simDe"); if (q) q.hidden = !(op && op.k); d.querySelectorAll("[data-de]").forEach(b => b.setAttribute("aria-pressed", !!op && b.dataset.de === op.de));
       G3.forEach(([k]) => { const i = d.querySelector("#sim_" + k); i.value = v.gs[k]; i.setAttribute("aria-valuetext", brl(v.gs[k])); d.querySelector("#simv_" + k).textContent = brl(v.gs[k]); });
       d.querySelectorAll("[data-cart]").forEach(b => b.setAttribute("aria-pressed", !v.fora.includes(b.dataset.cart)));
+      d.querySelectorAll("[data-int]").forEach(b => b.setAttribute("aria-pressed", v.inteira.includes(b.dataset.int)));
       d.querySelectorAll("[data-jr]").forEach(b => b.setAttribute("aria-pressed", !!b.dataset.jr === !!v.juros.on)); d.querySelector("#simJ").hidden = !v.juros.on;
       const R = simPrev(v, ate);
       if (cc) { d.querySelectorAll("[data-cc]").forEach(b => b.setAttribute("aria-pressed", !!b.dataset.cc === v.cartao)); d.querySelector("#simCc").hidden = !v.cartao; const i = d.querySelector("#sim_taxa"); i.value = v.taxa; i.setAttribute("aria-valuetext", pct(v.taxa)); d.querySelector("#simv_taxa").textContent = pct(v.taxa); d.querySelector("#simP").innerHTML = v.cartao ? simPassos(R, v) : ""; }
@@ -488,12 +491,13 @@
     clica(d, "[data-de]", b => { v.ops.forEach(o => { if (o.k) o.de = b.dataset.de; }); pinta(); });
     clica(d, "[data-cart]", b => { const id = b.dataset.cart; v.fora = v.fora.includes(id) ? v.fora.filter(x => x !== id) : [...v.fora, id]; pinta(); });
     clica(d, "[data-cc]", b => { v.cartao = !!b.dataset.cc; pinta(); });
+    clica(d, "[data-int]", b => { const id = b.dataset.int; v.inteira = v.inteira.includes(id) ? v.inteira.filter(x => x !== id) : [...v.inteira, id]; pinta(); });
     clica(d, "[data-jr]", b => { v.juros.on = !!b.dataset.jr; pinta(); });
     d.querySelectorAll("[data-jv]").forEach(i => { i.oninput = () => { const q = Math.min(100, Math.max(0, parseFloat(i.value.replace(",", ".")) || 0)); if (i.dataset.jv === "ce") v.juros.ce = q; else v.juros.cards[i.dataset.jv] = q; pinta(); }; });
     const cr = d.querySelector("#sim_cred"); if (cr) cr.oninput = () => { const q = (parseInt(cr.value.replace(/\D/g, "").slice(0, 11)) || 0) / 100; cr.value = brl(q); v.cred = { dif: c2(q - (cc.lim - uso)), em: today() }; pinta(); };
     if (cc) d.querySelector("#sim_taxa").oninput = ev => { v.taxa = +ev.target.value; pinta(); };
     d.querySelector("[data-can]").onclick = fechar;
-    d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; const { cart, ...S1 } = simula(); prefPut({ simula: { ...S1, op: v.op, ops: v.ops, gs: v.gs, cartao: v.cartao, fora: v.fora, taxa: v.taxa, cred: v.cred, juros: v.juros, on: true } }).then(() => { fechar(); V.toast("Simulação ligada."); }).catch(x => { ev.target.disabled = false; V.fail(x); }); };
+    d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; const { cart, ...S1 } = simula(); prefPut({ simula: { ...S1, op: v.op, ops: v.ops, gs: v.gs, cartao: v.cartao, fora: v.fora, taxa: v.taxa, cred: v.cred, juros: v.juros, inteira: v.inteira, on: true } }).then(() => { fechar(); V.toast("Simulação ligada."); }).catch(x => { ev.target.disabled = false; V.fail(x); }); };
     pinta();
   };
 

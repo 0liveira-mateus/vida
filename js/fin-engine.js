@@ -261,11 +261,13 @@ var FinEngine = (function () {
         pg.forEach(function (d) {
           dia = { d: d, itens: [] };
           ev.forEach(function (x) { if (x.v > 0 && x.d === d) { conta = r2(conta + x.v); dia.itens.push({ k: "ent", desc: x.desc, v: x.v, m: m }); } });
-          /* primeiro as contas da casa, depois os cartões: a fatura mais antiga antes, e no mesmo mês o cartão da simulação */
+          /* primeiro as contas da casa, depois os cartões: a fatura mais antiga antes, e no mesmo mês as que têm que ser pagas de uma vez
+             (s.inteira: ids de cartão) e o cartão da simulação */
+          var so1 = function (x) { return x.card && (s.inteira || []).indexOf(x.id) >= 0; };
           fila = fila.concat(novas.filter(function (x) { return x.em === d; })).sort(function (a, b) {
-            return a.card - b.card || (a.card ? a.m - b.m || (b.id === s.card) - (a.id === s.card) : 0) || (a.d < b.d ? -1 : a.d > b.d ? 1 : b.falta - a.falta);
+            return a.card - b.card || (a.card ? a.m - b.m || so1(b) - so1(a) || (b.id === s.card) - (a.id === s.card) : 0) || (a.d < b.d ? -1 : a.d > b.d ? 1 : b.falta - a.falta);
           });
-          fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0) { conta = r2(conta - q); paga(x, q, dia); } });
+          fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0 && !(so1(x) && q < x.falta - 0.004)) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); if (dia.itens.length || !cedo[d]) mes.dias.push(dia);
         });
         mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; });
@@ -433,7 +435,12 @@ var FinEngine = (function () {
         /* o Pix sai na véspera do último pagamento do mês, se ainda der pra entrar na mesma fatura. Contando juros, sai antes: no último dia em que
            cai dinheiro e o crédito acabou de voltar, pra fatura ficar menos tempo atrasada */
         var ult = dd0[dd0.length - 1], dd = +ult.slice(8, 10), ves = dd > 1 ? ym + "-" + pad(dd - 1) : ult, d = !J && real.autoFat(c, ves) === f1 && ves >= hoje ? ves : bons[bons.length - 1];
-        pix[ym] = { v: resta, d: d }; roda(m); u.pix = resta; u.taxa = r2(u.taxa + r2(resta * (1 + (+s.taxa || 0) / 100)) - resta);
+        pix[ym] = { v: resta, d: d }; roda(m);
+        /* se faltou até R$ 50 pra quitar a fatura naquele dia, o Pix já cobre, em vez de deixar o restinho pro fim do mês */
+        var pagas = {}; P[i].dias.forEach(function (y) { if (y.d <= d) y.itens.forEach(function (q) { if (q.k === "fat" && q.m === m) pagas[q.id] = r2((pagas[q.id] || 0) - q.v); }); });
+        var toco = J ? soma(cards, function (x) { var f = pagas[x.id] ? r2(e.fatura(x, m) - pagas[x.id]) : 0; return f > 0.004 && f <= 50 ? f : 0; }) : 0;
+        if (toco) { resta = r2(resta + toco); pix[ym].v = resta; roda(m); }
+        u.pix = resta; u.taxa = r2(u.taxa + r2(resta * (1 + (+s.taxa || 0) / 100)) - resta);
       }
     }
     roda(M); if (J && P.length) { fecha(P.length - 1); roda(M); }
