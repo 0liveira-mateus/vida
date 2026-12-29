@@ -114,6 +114,11 @@ var FinEngine = (function () {
       Object.keys(ab).forEach(function (k) { t += ab[k]; }); return Math.max(0, r2(t - lg.extra));
     }
 
+    /** quanto de uma conta fora do cartão já foi pago no mês. "Paguei" marca o mês em pagos; "paguei uma parte" soma em partes["YYYY-MM"] */
+    function pagoDe(l, m, v) {
+      if ((l.pagos || []).indexOf(mYm(m)) >= 0) return { pago: true, parte: v };
+      var p = Math.max(0, +(l.partes || {})[mYm(m)] || 0); return { pago: p > 0 && p >= v - 0.004, parte: Math.min(p, v) };
+    }
     /** contas a pagar no mês: faturas, fixos, parcelas fora do cartão, contas com vencimento e o que guardar */
     function contas(m) {
       var ym = mYm(m), out = []; if (m < ini) return out;
@@ -126,8 +131,8 @@ var FinEngine = (function () {
         var l = x.l; if (x.c || l.tipo === "entrada" || l.tipo === "credito") return;
         var n = Math.max(1, +l.parcelas || 1);
         if (!(l.fixo || n > 1 || l.venc || l.tipo === "guardar")) return;
-        var pago = (l.pagos || []).indexOf(ym) >= 0;
-        out.push({ kind: "lanc", id: l.id, fixo: !!l.fixo, sav: l.tipo === "guardar", desc: l.desc, sub: l.tipo === "guardar" ? "guardar" : [l.cat, x.sub].filter(Boolean).join(" · "), valor: x.valor, orig: x.orig, juros: x.juros || 0, falta: pago ? 0 : x.valor, pago: pago, due: l.venc && !l.fixo && n === 1 ? l.venc : dayIn(l.venc || l.data, m) });
+        var pg = pagoDe(l, m, x.valor), pago = pg.pago;
+        out.push({ kind: "lanc", id: l.id, fixo: !!l.fixo, sav: l.tipo === "guardar", desc: l.desc, sub: l.tipo === "guardar" ? "guardar" : [l.cat, x.sub].filter(Boolean).join(" · "), valor: x.valor, orig: x.orig, juros: x.juros || 0, falta: pago ? 0 : r2(x.valor - pg.parte), pago: pago, parcial: !pago && pg.parte > 0, due: l.venc && !l.fixo && n === 1 ? l.venc : dayIn(l.venc || l.data, m) });
       });
       return out.sort(function (a, b) { return (a.pago - b.pago) || (a.due < b.due ? -1 : a.due > b.due ? 1 : 0); });
     }
@@ -136,7 +141,7 @@ var FinEngine = (function () {
     function dividas(hojeIdx) {
       var cache = {};
       var pagoEm = function (l, c, m) {
-        if (!c) return (l.pagos || []).indexOf(mYm(m)) >= 0;
+        if (!c) return pagoDe(l, m, valorEm(l, m, l.valor / (+l.parcelas || 1))).pago;
         var k = c.id + ":" + m; if (!(k in cache)) cache[k] = r2(fatura(c, m)) > 0 && aberto(c, m) <= 0.004; return cache[k];
       };
       return lancs.filter(function (l) { return l.tipo === "gasto" && !l.fixo && Math.max(1, +l.parcelas || 1) > 1; }).map(function (l) {
@@ -144,7 +149,7 @@ var FinEngine = (function () {
         var prox = null;
         for (var k = 0; k < n; k++) { if (k < p0 || b + k < ini || pagoEm(l, c, b + k)) pagas++; else if (prox === null) prox = b + k; }
         var falta = 0;
-        for (var q = p0; q < n; q++) { var mq = b + q; if (mq < ini || pagoEm(l, c, mq)) continue; var aj = l.ajuste && l.ajuste[mYm(mq)]; falta += aj != null && aj !== "" && !isNaN(+aj) ? +aj : l.valor / n; }
+        for (var q = p0; q < n; q++) { var mq = b + q; if (mq < ini || pagoEm(l, c, mq)) continue; var vq = valorEm(l, mq, l.valor / n); falta += vq - (c ? 0 : pagoDe(l, mq, vq).parte); }
         return { l: l, c: cardOf(l), n: n, pagas: pagas, falta: r2(falta), parcela: l.valor / n, ultima: b + n - 1, prox: prox, parc: prox === null ? null : prox - b + 1 };
       }).filter(function (d) { return d.pagas < d.n; }).sort(function (a, b) { return a.ultima - b.ultima; });
     }
@@ -202,15 +207,20 @@ var FinEngine = (function () {
       out.fim = saldo; return out;
     }
 
-    /** plano dos meses: paga cada conta quando o dinheiro entra. O que não coube fica pra próxima entrada, e o que falta (ou sobra)
-        passa pro mês seguinte. s = { de: "YYYY-MM", comeca: { v, desc }, card: id do cartão pago primeiro, quando: { id: dia } }.
-        Devolve um item por mês, de s.de até M: { ini, ent, sai, dias: [{ d, itens, conta }], conta, falta: [{ desc, m, v }], fim } */
+    /** plano dos meses: paga cada conta quando o dinheiro entra. O que não coube fica pra próxima entrada. O que falta passa pro mês
+        seguinte; o que sobra não: vai pro "junto" (o que ele guardaria se não gastasse mais nada), que só é usado se um mês não fechar.
+        s = { de: "YYYY-MM", comeca: { v, desc }, tenho: { "YYYY-MM": quanto tinha na conta }, card: id do cartão pago primeiro, quando: { id: dia } }.
+        Devolve um item por mês, de s.de até M: { ini, ent, sai, dias: [{ d, itens, conta }], conta, falta: [{ desc, m, v }], fim, junto, usou } */
     function plano(s, M) {
-      var de = mIdx(s.de), conta = +(s.comeca || {}).v || 0, fila = [], out = [], lista = function (x) { return x.falta > 0.004; };
+      var de = mIdx(s.de), conta = 0, junto = 0, fila = [], out = [], lista = function (x) { return x.falta > 0.004; };
       var deve = function () { return r2(fila.reduce(function (t, x) { return t + x.falta; }, 0)); };
-      if (conta < 0) { fila.push({ desc: s.comeca.desc || "Saldo negativo", m: de, d: "", card: false, falta: r2(-conta), n: 0 }); conta = 0; }
+      var abre = function (v, desc, m) { fila = v < 0 ? [{ desc: desc || "Saldo negativo", m: m, d: "", card: false, falta: r2(-v), n: 0 }] : []; conta = Math.max(0, v); junto = 0; };
+      var paga = function (x, q, dia, usou) { x.falta = r2(x.falta - q); x.n++; dia.itens.push({ k: x.k, desc: x.desc, v: -q, m: x.m, pago: x.pago, usou: usou, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
+      if (s.comeca) abre(+s.comeca.v || 0, s.comeca.desc, de);
       for (var m = de; m <= M; m++) {
-        var f = fluxo(m), ev = [], pg = [], mes = { m: m, ini: r2(conta - deve()), ent: 0, sai: 0, dias: [] };
+        var tem = (s.tenho || {})[mYm(m)];
+        if (tem != null) abre(+tem || 0, "", m); else if (m > de) { junto = r2(junto + conta); conta = 0; }
+        var f = fluxo(m), ev = [], pg = [], dia = null, mes = { m: m, ini: r2(conta - deve()), ent: 0, sai: 0, dias: [], usou: 0 };
         (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k !== "uso") ev.push(x); }); });
         ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
         if (!pg.length) pg.push(mYm(m) + "-01");
@@ -218,23 +228,23 @@ var FinEngine = (function () {
           var q = (s.quando || {})[x.id], alvo = q ? dayIn("2000-01-" + pad(q), m) : x.d, em;
           if (q) em = pg.filter(function (d) { return d >= alvo; })[0] || pg[pg.length - 1];
           else em = pg.filter(function (d) { return d <= alvo; }).pop() || pg[0];
-          return { desc: x.desc, id: x.id, m: m, d: x.d, em: em, k: x.k, card: x.k === "fat", falta: -x.v, n: 0 };
+          return { desc: x.desc, id: x.id, m: m, d: x.d, em: em, k: x.k, card: x.k === "fat", pago: x.k !== "gasto" && x.pago, falta: -x.v, n: 0 };
         });
         pg.forEach(function (d) {
-          var dia = { d: d, itens: [] };
+          dia = { d: d, itens: [] };
           ev.forEach(function (x) { if (x.v > 0 && x.d === d) { conta = r2(conta + x.v); dia.itens.push({ k: "ent", desc: x.desc, v: x.v, m: m }); } });
           /* primeiro as contas da casa, depois os cartões: a fatura mais antiga antes, e no mesmo mês o cartão da simulação */
           fila = fila.concat(novas.filter(function (x) { return x.em === d; })).sort(function (a, b) {
             return a.card - b.card || (a.card ? a.m - b.m || (b.id === s.card) - (a.id === s.card) : 0) || (a.d < b.d ? -1 : a.d > b.d ? 1 : b.falta - a.falta);
           });
-          fila.forEach(function (x) {
-            var q = r2(Math.min(conta, x.falta)); if (q <= 0) return;
-            conta = r2(conta - q); x.falta = r2(x.falta - q); x.n++;
-            dia.itens.push({ k: x.k, desc: x.desc, v: -q, m: x.m, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 });
-          });
+          fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; mes.dias.push(dia);
         });
-        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; }); mes.fim = r2(conta - deve()); out.push(mes);
+        /* o mês não fechou com o dinheiro dele: usa o que sobrou dos outros */
+        fila.forEach(function (x) { var q = r2(Math.min(junto, x.falta)); if (q > 0) { junto = r2(junto - q); mes.usou = r2(mes.usou + q); paga(x, q, dia, true); } });
+        fila = fila.filter(lista);
+        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; });
+        mes.fim = r2(conta - deve()); mes.junto = r2(junto + mes.fim); out.push(mes);
       }
       return out;
     }
