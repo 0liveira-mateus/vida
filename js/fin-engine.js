@@ -131,8 +131,10 @@ var FinEngine = (function () {
     }
     function aberto(c, m) { if (m < ini) return 0; var e = ledger(c).L[m]; return e ? e.open : Math.max(0, r2(fatura(c, m))); }
     /** limite ocupado hoje: o que falta pagar, com todas as parcelas. Assinatura que ainda não foi cobrada não ocupa. */
-    function usado(c) {
-      var lg = ledger(c), t = 0, ab = {}, hoje = hojeE();
+    function usado(c) { var o = ocupa(c), t = 0; Object.keys(o.ab).forEach(function (k) { t += o.ab[k]; }); return Math.max(0, r2(t - o.extra)); }
+    /** o mesmo, separado por fatura: { ab: { mês: quanto falta pagar dela }, extra: pago a mais } */
+    function ocupa(c) {
+      var lg = ledger(c), ab = {}, hoje = hojeE();
       Object.keys(lg.L).forEach(function (k) { ab[k] = lg.L[k].open; });
       lancs.forEach(function (l) {
         var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
@@ -140,7 +142,7 @@ var FinEngine = (function () {
         if (l.semana) { Object.keys(ab).forEach(function (k) { if (!on(l, b, +k)) return; var ds = semanas(l, +k), f = ds.filter(function (d) { return d > hoje; }).length; if (f) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, fixoEm(l, +k)) * f / ds.length); }); return; }
         Object.keys(ab).forEach(function (k) { if (on(l, b, +k) && dayIn(l.data, k - off) > hoje) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, +l.valor)); });
       });
-      Object.keys(ab).forEach(function (k) { t += ab[k]; }); return Math.max(0, r2(t - lg.extra));
+      return { ab: ab, extra: lg.extra };
     }
 
     /** quanto de uma conta fora do cartão já foi pago no mês. "Paguei" marca o mês em pagos; "paguei uma parte" soma em partes["YYYY-MM"] */
@@ -353,7 +355,7 @@ var FinEngine = (function () {
       return out;
     }
     var nowIdx = function () { return mIdx(hojeE()); };
-    return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, assinaturas: assinaturas, diaADia: diaADia, cardOf: cardOf, base: base, autoFat: autoFat };
+    return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, assinaturas: assinaturas, diaADia: diaADia, cardOf: cardOf, base: base, autoFat: autoFat };
   }
   /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
       extra [{ desc, valor, de, ate }] no cartão (o de um mês só é a diferença pro app do banco: quando ele põe o valor do banco no cartão,
