@@ -105,7 +105,7 @@ var FinEngine = (function () {
         else if (x.l.tipo === "guardar") s.sav += x.valor;
         else {
           s.gas += x.valor; if (x.c) s.card += x.valor;
-          if (x.l.tipo === "gasto") { var k = x.l.cat || "Outros"; s.cats[k] = (s.cats[k] || 0) + x.valor; }
+          if (x.l.tipo === "gasto" && !x.l.jaPassou) { var k = x.l.cat || "Outros"; s.cats[k] = (s.cats[k] || 0) + x.valor; }
         }
       });
       s.saldo = s.ent - s.gas - s.sav; s.juros = r2(s.juros); s.dif = r2(s.dif); s.previsto = r2(s.saldo - s.dif); return s;
@@ -427,8 +427,11 @@ var FinEngine = (function () {
     var atrasa = function (x) {
       var ym = mYm(x.m), fim = ym + "-" + pad(dim(x.m)), corre = function (a, d) { var n = dias(a.ate, d); if (n <= 0) return; a.v += a.falta * (a.r / 100 * n / 30 + IOFD * n); a.ate = d; };
       var vence = function (a, d) { if (d <= a.venc) return; if (!a.ate) { a.ate = a.venc; a.v += a.falta * (0.02 + IOF); } corre(a, d); };
-      e.contas(x.m).forEach(function (q) { if (q.kind === "fat" && !q.pago) ab[q.id + ":" + x.m] = { id: q.id, m: x.m, venc: q.due, falta: q.falta, ate: "", v: 0, r: 1 + ((J.cards || {})[q.id] != null ? +J.cards[q.id] || 0 : 15) }; });
-      x.dias.forEach(function (y) { y.itens.forEach(function (q) { var a = q.k === "fat" && ab[q.id + ":" + q.m]; if (!a) return; vence(a, y.d); a.falta = Math.max(0, r2(a.falta + q.v)); a.fim = y.d; }); });
+      e.contas(x.m).forEach(function (q) { if (q.kind !== "fat") return; var r = 1 + ((J.cards || {})[q.id] != null ? +J.cards[q.id] || 0 : 15), tv = 0, td = "";
+        /* o que ele registrou que passou no cartão pra pagar esta fatura depois de vencer: a multa daquele pedaço continua contando */
+        lancs.forEach(function (l) { if (l.jaPassou && l.noCartao === ym && l.em > q.due) (l.pagou || []).forEach(function (p) { if (p.t === "cartao" && p.id === q.id) { tv += p.v * (0.02 + IOF + (r / 3000 + IOFD) * dias(q.due, l.em)); if (l.em > td) td = l.em; } }); });
+        if (!q.pago || tv) ab[q.id + ":" + x.m] = { id: q.id, m: x.m, venc: q.due, falta: q.falta, ja: r2(q.valor - q.falta), ate: "", v: tv, fim: td, r: r }; });
+      x.dias.forEach(function (y) { y.itens.forEach(function (q) { var a = q.k === "fat" && ab[q.id + ":" + q.m]; if (!a) return; var j = Math.min(a.ja || 0, -q.v), w = r2(-q.v - j); a.ja = r2((a.ja || 0) - j); if (w <= 0) return; /* o pedaço já pago vem primeiro */ vence(a, y.d); a.falta = Math.max(0, r2(a.falta - w)); a.fim = y.d; }); });
       Object.keys(ab).forEach(function (k) {
         var a = ab[k]; if (a.falta > 0.004) { vence(a, fim); a.fim = fim; }
         var v = r2(a.v); a.v = 0; if (a.falta <= 0.004) delete ab[k]; if (v <= 0) return;
@@ -510,7 +513,7 @@ var FinEngine = (function () {
     });
     /* os juros do atraso ocupam limite assim que a fatura é quitada */
     enc.forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso" }); });
-    var passa = []; P.forEach(function (x) { e.rows(x.m + 1).concat(e.rows(x.m)).forEach(function (q) { if (q.l.noCartao && passa.indexOf(q.l) < 0) passa.push(q.l); }); });
+    var passa = []; P.forEach(function (x) { e.rows(x.m + 1).concat(e.rows(x.m)).forEach(function (q) { if (q.l.noCartao && !q.l.jaPassou && passa.indexOf(q.l) < 0) passa.push(q.l); /* o que ele já registrou (jaPassou) já está no limite usado */ }); });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = 0; y.itens.forEach(function (q) { if (q.k !== "fat" || q.id !== c.id || q.pago) return; var ym = mYm(q.m); if (!(ym in pagou)) pagou[ym] = +(c.pg || {})[ym] || 0; var j = Math.min(pagou[ym], -q.v); pagou[ym] = r2(pagou[ym] - j); pg = r2(pg - q.v - j); });
       if (y.d <= hoje) return;
