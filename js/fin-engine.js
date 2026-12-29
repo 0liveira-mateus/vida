@@ -215,7 +215,7 @@ var FinEngine = (function () {
       var de = mIdx(s.de), conta = 0, junto = 0, fila = [], out = [], lista = function (x) { return x.falta > 0.004; };
       var deve = function () { return r2(fila.reduce(function (t, x) { return t + x.falta; }, 0)); };
       var abre = function (v, desc, m) { fila = v < 0 ? [{ desc: desc || "Saldo negativo", m: m, d: "", card: false, falta: r2(-v), n: 0 }] : []; conta = Math.max(0, v); junto = 0; };
-      var paga = function (x, q, dia, usou) { x.falta = r2(x.falta - q); x.n++; dia.itens.push({ k: x.k, desc: x.desc, v: -q, m: x.m, pago: x.pago, usou: usou, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
+      var paga = function (x, q, dia, usou) { x.falta = r2(x.falta - q); x.n++; dia.itens.push({ k: x.k, id: x.id, desc: x.desc, v: -q, m: x.m, pago: x.pago, usou: usou, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
       if (s.comeca) abre(+s.comeca.v || 0, s.comeca.desc, de);
       for (var m = de; m <= M; m++) {
         var tem = (s.tenho || {})[mYm(m)];

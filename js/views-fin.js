@@ -317,6 +317,8 @@
   const simLiga = on => { const S = simula(); return prefPut({ simula: { ...S, on } }).then(() => V.toast(on ? "Simulação ligada." : "Simulação desligada. Ficou só o que está lançado.")).catch(V.fail); };
   const simOp = S => (S.ops || []).find(o => o.id === S.op);
   const mNu = m => mName(m).replace(/ de \d+$/, "");
+  /** a fatura do mês como a tela mostra: já lançado + o que a simulação prevê */
+  const fatDe = (c, M, e, pl = planoDe(M)) => { const its = pl.S ? pl.e.rows(M).filter(x => x.c && x.c.id === c.id && !Store.get(x.l.id)) : [], lanc = e.fatura(c, M), sim = its.reduce((t, x) => t + x.valor, 0); return { its, lanc, sim, tot: lanc + sim }; };
   const simFaixa = S => S.on ? `<section class="sim" aria-label="Simulação"><p><b>Simulação ligada:</b> ${esc([(simOp(S) || {}).n, `${brl(simSoma(S))} por mês em comida, mercado e transporte`].filter(Boolean).join(", com "))}.</p>
     <div class="sim-b"><button type="button" id="simMuda">Mudar</button><button type="button" id="simDesf">${icon("volta")}Desfazer</button></div></section>`
     : `<section class="sim off" aria-label="Simulação"><p><b>Sem simulação:</b> só o que está lançado.</p><div class="sim-b"><button type="button" id="simLig">Ligar simulação</button></div></section>`;
@@ -336,8 +338,8 @@
   const simDias = (x, S) => {
     const nome = i => `${i.desc}${i.m !== x.m ? " de " + mMin(i.m) : ""}${i.parte ? `, ${i.parte}ª parte` : ""}`, mes = esc(mMin(x.m));
     const dia = d => { const g = d.itens.filter(i => i.k === "gasto"), junta = g.length > 3, its = junta ? [...d.itens.filter(i => i.k !== "gasto"), { desc: `${g.length} gastos do dia a dia`, v: g.reduce((t, i) => t + i.v, 0), m: x.m }] : d.itens;
-      return `<li><span class="ext-d">${esc(diaT(d.d))}</span><ul>${its.map(i => `<li class="${i.v > 0 ? "ent" : ""}"><span>${esc(nome(i))}${pagoT(i)}${i.usou ? ` <small class="mute">com o que sobrou antes</small>` : ""}</span><b class="num">${esc(sinal(i.v))}</b></li>`).join("")}</ul><span class="ext-s"><small>fica</small> <b class="num">${esc(brl(d.conta))}</b></span></li>`; };
-    return `<div class="card" id="extCard" data-rc="fixo"><div class="sect"><h2>${esc(mNu(x.m))} dia a dia</h2></div><p class="ext-a">Cada conta é paga quando o dinheiro entra.</p>
+      return `<li><span class="ext-d">${esc(diaT(d.d))}</span><ul>${its.map(i => `<li class="${i.v > 0 ? "ent" : i.k === "fat" ? "ab" : ""}"><span>${i.k === "fat" ? `<button type="button" data-fat="${i.id}:${i.m}" aria-haspopup="dialog" aria-label="${esc(nome(i))}: ver item por item">${esc(nome(i))}${icon("right")}</button>` : esc(nome(i))}${pagoT(i)}${i.usou ? ` <small class="mute">com o que sobrou antes</small>` : ""}</span><b class="num">${esc(sinal(i.v))}</b></li>`).join("")}</ul><span class="ext-s"><small>fica</small> <b class="num">${esc(brl(d.conta))}</b></span></li>`; };
+    return `<div class="card" id="extCard" data-rc="fixo"><div class="sect"><h2>${esc(mNu(x.m))} dia a dia</h2></div><p class="ext-a">Cada conta é paga quando o dinheiro entra. Toque numa fatura pra ver item por item.</p>
       ${S ? "" : `<div class="ext-i"><span>${tenho()[mYm(x.m)] != null ? "Na conta no dia 1" : "Quanto você já tem na conta?"}</span><span>${tenho()[mYm(x.m)] != null ? `<b class="num ${x.ini < 0 ? "neg" : ""}">${esc(brl(x.ini))}</b>` : ""}<button type="button" id="extTem">${tenho()[mYm(x.m)] != null ? "Mudar" : "Colocar valor"}</button></span></div>`}
       <ol class="ext">${x.dias.map(dia).join("")}</ol>
       <p class="ext-f"><span>${x.fim < 0 ? "Falta pagar no fim" : "Sobra no fim"} de ${mes}</span><b class="num ${x.fim < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(x.fim)))}</b></p>
@@ -378,11 +380,12 @@
   };
 
   /* as janelas */
-  const pContas = ({ st, M, s, ct, total, falta }) => {
+  const pContas = ({ st, M, e, s, cs, ct, total, falta }) => {
     const pend = ct.filter(c => !c.pago), pagas = ct.filter(c => c.pago), pago = total - falta, sai = s.gas + s.sav, naMao = s.saldo + falta;
+    const pl = planoDe(M), simF = Object.fromEntries((pl.S ? cs : []).map(c => [c.id, fatDe(c, M, e, pl)]));
     const jurFat = {}; s.r.forEach(x => { if (x.l.jurosFat === mYm(M) && x.c) jurFat[x.c.id] = (jurFat[x.c.id] || 0) + x.valor; });
     const row = (c, i, mov) => lin({ k: c.kind + ":" + c.id, g: mov ? alca(i, c.desc) : null, n: c.desc, abre: `data-open="${c.kind}:${c.id}"`, v: c.parcial ? `Falta ${brl(c.falta)}` : brl(c.valor), cls: c.pago ? "ct pg" : "ct",
-      s: `${c.pago ? `<span class="chip ok">${c.sav ? "Guardado" : "Pago"}</span>` : V.dueChip(c.due)} ${esc(c.kind === "fat" ? "" : c.sub)}${c.kind === "lanc" ? ajuste(c.juros, c.orig) : ajuste(jurFat[c.id])}`,
+      s: `${c.pago ? `<span class="chip ok">${c.sav ? "Guardado" : "Pago"}</span>` : V.dueChip(c.due)} ${esc(c.kind === "fat" ? simF[c.id]?.sim ? `Com a simulação, ${brl(simF[c.id].tot)}` : "" : c.sub)}${c.kind === "lanc" ? ajuste(c.juros, c.orig) : ajuste(jurFat[c.id])}`,
       x: c.parcial ? `${c.sav ? "Guardou" : "Pagou"} <span class="num">${esc(brl(c.valor - c.falta))}</span> de <span class="num">${esc(brl(c.valor))}</span><span class="bar ok"><i style="width:${(c.valor - c.falta) / c.valor * 100}%"></i></span>` : "",
       a: `<button type="button" class="${c.pago ? "" : "pri"}" data-pay="${c.kind}:${c.id}">${c.pago ? "Desfazer" : c.sav ? "Guardei" : "Paguei"}</button>${pontos(c.desc, `data-cm="${c.kind}:${c.id}"`)}` });
     const q = (r, v, x = "", id = "") => `<div><dt>${r}</dt><dd class="num" ${id}>${esc(brl(v))}</dd>${x ? `<small>${x}</small>` : ""}</div>`;
@@ -398,19 +401,19 @@
   };
 
   const pCartoes = c => {
-    const { st, M, e, cs } = c, k = cs.find(x => x.id === st.finCard), f = e.fluxo(M); if (k) return pFatura(c, k);
-    return { t: "Cartões", partes: [`<div class="ccs">${cs.map(c => { const f = e.fatura(c, M), u = e.usado(c), t = temaDe(c), livre = c.lim ? Math.max(0, c.lim - u) : 0;
+    const { st, M, e, cs } = c, k = cs.find(x => x.id === st.finCard), pl = planoDe(M), f = pl.e.fluxo(M); if (k) return pFatura(c, k);
+    return { t: "Cartões", plano: 1, partes: [`<div class="ccs">${cs.map(c => { const F = fatDe(c, M, e, pl), f = F.tot, u = e.usado(c), t = temaDe(c), livre = c.lim ? Math.max(0, c.lim - u) : 0;
         return `<button type="button" class="cc" data-card="${c.id}" aria-label="Cartão ${esc(c.nome)}, fatura de ${esc(mTiny(M))} ${esc(brl(f))}. Ver as compras" style="--cc-bg:${t.bg};--cc-fg:${t.fg || "#fff"}">
           <span class="cc-top"><span class="cc-brand" ${t.bb ? `style="background:${t.bb}"` : ""}>${esc(t.brand || c.nome)}</span>${t.tag ? `<span class="cc-tag">${esc(t.tag)}</span>` : ""}${(c.conta || "pessoal") === "estudio" && !t.tag ? `<span class="cc-tag">Estúdio</span>` : ""}${NFC}</span>
           <span class="cc-mid"><span class="cc-chip" aria-hidden="true"></span><span class="cc-name">${esc(c.nome)}</span></span>
-          <span class="cc-val"><small>Fatura de ${esc(mTiny(M))} · vence dia ${esc(c.vence)}</small><b class="num">${esc(brl(f))}</b></span>
+          <span class="cc-val"><small>Fatura de ${esc(mTiny(M))} · vence dia ${esc(c.vence)}</small><b class="num">${esc(brl(f))}</b>${F.sim ? `<small>${esc(brl(F.lanc))} já lançado</small>` : ""}</span>
           <span class="cc-lim">${c.lim ? `<span class="cc-bar"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></span><small class="num">Livre ${esc(brl(livre))} de ${esc(brl(c.lim))}</small>` : `<small class="num">${esc(brl(u))} a pagar no total</small>`}</span>
         </button>`; }).join("") || `<p class="mute">Cadastre seus cartões para as compras caírem na fatura certa.</p>`}</div>`,
       f && f.temLim ? `<p class="mute gr-t">Crédito livre no fim de ${esc(mMin(M))}, somando os cartões: ${esc(brl(f.dias[f.dias.length - 1].credito))}.</p>` : "",
       `<button type="button" class="gr-w" id="cAdd">${icon("plus")}Novo cartão</button>`] };
   };
   const pFatura = ({ st, M, e, s, ct }, c) => {
-    const f = e.fatura(c, M), fc = ct.find(x => x.kind === "fat" && x.id === c.id), u = e.usado(c), /* sem ordem salva = recém-lançada: vai para o topo, a mais nova primeiro */
+    const F = fatDe(c, M, e), f = F.tot, prox = planoDe(M + 4).e, fc = ct.find(x => x.kind === "fat" && x.id === c.id), u = e.usado(c), /* sem ordem salva = recém-lançada: vai para o topo, a mais nova primeiro */
       sem = x => x.l.ordFat == null, ordF = x => sem(x) ? -1 : +x.l.ordFat,
       todas = s.r.filter(x => x.c && x.c.id === c.id).map((x, i) => ({ ...x, _i: i })).sort((a, b) => ordF(a) - ordF(b) || (sem(a) && sem(b) ? String(b.l._criado || "").localeCompare(String(a.l._criado || "")) : 0) || a._i - b._i);
     const catDe = x => x.l.tipo === "credito" ? "Crédito" : x.l.cat || "Outros", fcats = [...new Set(todas.map(catDe))];
@@ -418,11 +421,12 @@
     const fq = todas.length > 2 ? (st.fatQ || "").toLowerCase() : "", filtrando = !!(st.fatCat || fq);
     const compras = todas.filter(x => (!st.fatCat || catDe(x) === st.fatCat) && (!fq || [x.l.desc, catDe(x), x.sub].join(" ").toLowerCase().includes(fq)));
     const somaF = compras.reduce((a, x) => a + (x.l.tipo === "credito" ? -1 : 1) * Math.abs(x.valor), 0);
-    return { t: c.nome, volta: () => { st.finCard = null; }, rot: "Todos os cartões", partes: [
-      `<div class="gr-f"><div><small class="mute">Fatura de ${esc(mMin(M))}</small><b class="num">${esc(brl(f))}</b>${fc ? (fc.pago ? `<span class="chip ok">Paga</span>` : fc.parcial ? `<span class="chip warn num">Falta ${esc(brl(fc.falta))}</span>` : V.dueChip(fc.due)) : ""}</div><div class="gr-fa">${fc && !fc.pago ? `<button type="button" class="pri" id="ccPay">Pagar fatura</button>` : ""}${pontos("cartão " + c.nome, `id="ccMais"`)}</div></div>
+    return { t: c.nome, plano: 1, volta: () => { st.finCard = null; }, rot: "Todos os cartões", partes: [
+      `<div class="gr-f"><div><small class="mute">Fatura de ${esc(mMin(M))}</small><b class="num">${esc(brl(f))}</b>${fc ? (fc.pago ? `<span class="chip ok">Paga</span>` : fc.parcial ? `<span class="chip warn num">Falta ${esc(brl(fc.falta))}</span>` : V.dueChip(fc.due)) : ""}${F.sim ? `<small class="gr-fs"><span class="num">${esc(brl(F.lanc))}</span> já lançado, mais <span class="num">${esc(brl(F.sim))}</span> da simulação</small>` : ""}</div><div class="gr-fa">${fc && !fc.pago ? `<button type="button" class="pri" id="ccPay">Pagar fatura</button>` : ""}${pontos("cartão " + c.nome, `id="ccMais"`)}</div></div>
         <p class="mute gr-t">${c.lim ? `Livre ${esc(brl(Math.max(0, c.lim - u)))} de ${esc(brl(c.lim))}. ` : `${esc(brl(u))} a pagar no total. `}${c.fecha ? `Fecha dia ${esc(c.fecha)} e vence dia ${esc(c.vence)}.` : `Vence dia ${esc(c.vence)}.`}</p>${c.lim ? `<div class="bar ${u / c.lim > .85 ? "" : "ok"}"><i style="width:${Math.min(100, u / c.lim * 100)}%"></i></div>` : ""}
-        <h3 class="as-h"><span>Próximas faturas</span></h3><div class="nextf">${[1, 2, 3, 4].map(i => `<button type="button" class="kpi" data-fm="${M + i}"><small>${esc(mTiny(M + i))}</small><b class="num">${esc(brl(e.fatura(c, M + i)))}</b></button>`).join("")}</div>`,
-      `<div class="gr-ct"><h3>Compras de ${esc(mMin(M))}</h3><button type="button" id="ccLanc">${icon("plus")}Lançar</button></div>`,
+        <h3 class="as-h"><span>Próximas faturas</span></h3><div class="nextf">${[1, 2, 3, 4].map(i => `<button type="button" class="kpi" data-fm="${M + i}"><small>${esc(mTiny(M + i))}</small><b class="num">${esc(brl(prox.fatura(c, M + i)))}</b></button>`).join("")}</div>`,
+      F.sim ? `<div class="gr-ct"><h3>Da simulação <b class="num">${esc(brl(F.sim))}</b></h3><button type="button" data-sim>Mudar</button></div><div class="gls">${F.its.sort((a, b) => b.valor - a.valor).map(x => lin({ n: x.l.desc, abre: "data-sim", v: brl(x.valor), s: esc(x.sub || "") })).join("")}</div>` : "",
+      `<div class="gr-ct"><h3>${F.sim ? `Já lançado <b class="num">${esc(brl(F.lanc))}</b>` : `Compras de ${esc(mMin(M))}`}</h3><button type="button" id="ccLanc">${icon("plus")}Lançar</button></div>`,
       todas.length > 2 ? `<label class="search"><span class="sr">Buscar nesta fatura</span><input id="q-fat" type="search" placeholder="Buscar na fatura…"></label>` : "",
       todas.length > 2 ? `<div class="chips scrollx" id="fatChips" role="group" aria-label="Filtrar por categoria"><button type="button" data-fcat="" aria-pressed="${!st.fatCat}">Todas <span class="mute">${todas.length}</span></button>${fcats.map(k => `<button type="button" data-fcat="${esc(k)}" aria-pressed="${st.fatCat === k}">${esc(k)} <span class="mute">${todas.filter(x => catDe(x) === k).length}</span></button>`).join("")}</div>${filtrando ? `<p class="mute gr-t">${compras.length} de ${todas.length}, ${esc(brl(somaF))}. <button type="button" class="linkb" id="fatClr">Limpar filtro</button></p>` : ""}` : "",
       `<div class="gls ${filtrando ? "nogrip" : ""}" id="fatList">${compras.map((x, i) => lin({ k: "lanc:" + x.l.id, g: filtrando ? `<span class="grip" aria-hidden="true"></span>` : alca(i, x.l.desc), n: x.l.desc, abre: `data-l="${x.l.id}"`, v: (x.l.tipo === "credito" ? "+ " : "") + brl(Math.abs(x.valor)), vc: x.l.tipo === "credito" ? "pos" : "",
@@ -440,7 +444,7 @@
 
   const pEntradas = ({ M, s }) => {
     const es = s.r.filter(x => x.l.tipo === "entrada").sort((a, b) => a.data < b.data ? -1 : a.data > b.data ? 1 : b.valor - a.valor);
-    return { t: "Entradas", partes: [`<div class="gr-ct"><h3>Total <b class="num pos">${esc(brl(s.ent))}</b></h3><button type="button" class="pri" id="eAdd2">${icon("plus")}Entrada</button></div>`,
+    return { t: "Entradas", plano: 1, partes: [`<div class="gr-ct"><h3>Total <b class="num pos">${esc(brl(s.ent))}</b></h3><button type="button" class="pri" id="eAdd2">${icon("plus")}Entrada</button></div>`,
       `<div class="gls">${es.map(x => lin({ n: x.l.desc, abre: `data-l="${x.l.id}"`, v: brl(x.valor), vc: "pos", s: esc([fdate(x.data), x.l.fixo ? "todo mês" : "", x.l.conta === "estudio" ? "Estúdio" : ""].filter(Boolean).join(" · ")), a: pontos(x.l.desc, `data-em="${x.l.id}"`) })).join("") || `<p class="empty">Nenhuma entrada neste mês.</p>`}</div>`] };
   };
 
@@ -455,11 +459,12 @@
         ${on ? `<div class="gls catl">${g.its.sort((a, b) => b.valor - a.valor).map(r => lin({ n: r.l.desc, abre: Store.get(r.l.id) ? `data-l="${r.l.id}"` : "data-sim", v: brl(r.valor), s: esc([r.c ? "Cartão " + r.c.nome : "", r.sub, Store.get(r.l.id) ? "" : "da simulação"].filter(Boolean).join(" · ")) })).join("")}</div>` : ""}</div>`; })] : [`<p class="empty">Nada sai neste mês.</p>`] };
   };
 
-  const pCats = ({ st, s }) => {
+  const pCats = ({ st, M }) => {
+    const s = planoDe(M).e.sum(M);
     const cats = Object.entries(s.cats).filter(([, v]) => v > 0).sort((a, b) => b[1] - a[1]), mx = cats[0]?.[1] || 1, tot = cats.reduce((a, [, v]) => a + v, 0) || 1;
-    return { t: "Para onde foi", partes: cats.length ? cats.map(([k, v]) => { const on = st.finCat === k, its = on ? s.r.filter(x => x.l.tipo === "gasto" && (x.l.cat || "Outros") === k).sort((a, b) => b.valor - a.valor) : [];
+    return { t: "Para onde foi", plano: 1, partes: cats.length ? cats.map(([k, v]) => { const on = st.finCat === k, its = on ? s.r.filter(x => x.l.tipo === "gasto" && (x.l.cat || "Outros") === k).sort((a, b) => b.valor - a.valor) : [];
       return `<div class="catw ${on ? "on" : ""}"><button type="button" class="cat" data-cat="${esc(k)}" aria-expanded="${on}" style="--c:${COR[k] || "#8d969e"}"><span class="r"><span>${esc(k)} ${icon("right")}</span><span class="num">${esc(brl(v))} <span class="mute pc">${Math.round(v / tot * 100)}%</span></span></span><span class="bar"><i style="width:${v / mx * 100}%"></i></span></button>
-        ${on ? `<div class="gls catl">${its.map(x => lin({ n: x.l.desc, abre: `data-l="${x.l.id}"`, v: brl(Math.abs(x.valor)), s: esc([x.c ? "Cartão " + x.c.nome : "", x.sub, fdate(x.data)].filter(Boolean).join(" · ")) })).join("")}${k === "Assinaturas" ? `<button type="button" class="gr-w" id="asVer">Ver todas as assinaturas</button>` : ""}</div>` : ""}</div>`; }) : [`<p class="empty">Nenhum gasto neste mês.</p>`] };
+        ${on ? `<div class="gls catl">${its.map(x => lin({ n: x.l.desc, abre: Store.get(x.l.id) ? `data-l="${x.l.id}"` : "data-sim", v: brl(Math.abs(x.valor)), s: esc([x.c ? "Cartão " + x.c.nome : "", x.sub, Store.get(x.l.id) ? fdate(x.data) : "da simulação"].filter(Boolean).join(" · ")) })).join("")}${k === "Assinaturas" ? `<button type="button" class="gr-w" id="asVer">Ver todas as assinaturas</button>` : ""}</div>` : ""}</div>`; }) : [`<p class="empty">Nenhum gasto neste mês.</p>`] };
   };
 
   const pReg = ({ st, M, s }) => {
@@ -521,20 +526,22 @@
 
   let jan = null; /* a janela aberta: { d, fechar, k, volta, topo } */
   const fecharP = () => { if (jan) jan.fechar(); };
-  const abrirP = (k, volta) => {
-    const st = V.state; if (k === "cartoes" && !volta) { st.finCard = null; } st.fatCat = null; st.finSai = null; st.fatQ = ""; st.qFin = ""; st._mao = null;
-    if (!jan) { const j = janela("finp", "", "", { id: "finJ", aoFechar: () => { jan = null; } }), h = j.d.querySelector(".dh");
+  const abrirP = (k, volta, card) => {
+    const st = V.state; if (k === "cartoes" && !volta) { st.finCard = card || null; } st.fatCat = null; st.finSai = null; st.fatQ = ""; st.qFin = ""; st._mao = null;
+    if (!jan) { const j = janela("finp", "", "", { id: "finJ", aoFechar: () => { const o = jan && jan.outro; jan = null; if (o && V.state.finM === o.m) irMes(o.de); } }), h = j.d.querySelector(".dh");
       h.insertAdjacentHTML("afterbegin", `<button type="button" class="ico ghost" data-volta hidden>${icon("left")}</button>`); h.insertAdjacentHTML("beforeend", `<div class="gr-m finp-m"></div>`);
       j.d.querySelector(".finj-c").tabIndex = -1; jan = j; }
     jan.k = k; jan.volta = volta || null; jan.topo = true; pintaP();
   };
+  /* fatura de outro mês que ficou pra pagar neste: abre no mês dela e, ao fechar, volta pro mês que estava na tela */
+  const abrirFat = (id, m) => { const de = V.state.finM; V.state.finM = m; abrirP("cartoes", null, id); jan.outro = m === de ? null : { de, m }; if (m !== de) V.refresh(); };
   const pintaP = () => {
     if (!jan) return; const c = dados(), r = PAINEL[jan.k](c), d = jan.d, cx = d.querySelector(".finj-c"), t = d.querySelector("#finJT"), bv = d.querySelector("[data-volta]"), a = document.activeElement;
     const dentro = d.contains(a) && a !== cx, id = dentro && a.id, dd = dentro && !id ? Object.entries(a.dataset)[0] : null, y = cx.scrollTop, x = [...cx.querySelectorAll(".chips[id]")].map(e => [e.id, e.scrollLeft]);
     if (t.textContent !== r.t) t.textContent = r.t;
     const volta = r.volta || jan.volta; bv.hidden = !volta; bv.setAttribute("aria-label", r.rot && !jan.volta ? "Voltar: " + r.rot : "Voltar"); bv.onclick = () => { if (jan.volta) return jan.volta(); r.volta(); jan.topo = true; V.refresh(); };
     pinta(d.querySelector(".finp-m"), [r.sem ? "" : navMes(c.M)]); d.classList.toggle("sem", !!r.sem);
-    const S = simula(); pinta(cx, [S && S.on && !r.plano ? `<p class="mute gr-t">Aqui são os lançamentos de verdade, sem a simulação.</p>` : "", ...r.partes]);
+    const S = simula(); pinta(cx, [S && S.on && !r.plano ? `<p class="mute gr-t">Aqui é só o que já está lançado, sem a simulação.</p>` : "", ...r.partes]);
     x.forEach(([i, l]) => { const e = document.getElementById(i); if (e) e.scrollLeft = l; }); cx.scrollTop = jan.topo ? 0 : y; jan.topo = false;
     if (dentro && !a.isConnected) { const e = id ? document.getElementById(id) : dd && d.querySelector(`[data-${dd[0].replace(/[A-Z]/g, m => "-" + m.toLowerCase())}="${CSS.escape(dd[1])}"]`); (e || cx).focus({ preventScroll: true }); }
     ligar(d, c); r.liga?.(d);
@@ -588,6 +595,7 @@
     clica(box, "[data-p]", b => abrirP(b.dataset.p));
     clica(box, "#grMais", () => V.acoes({ titulo: "Ver mais", itens: [...(simula() ? [{ l: "Simulação", sub: "Os meses com o plano, sem mexer nos lançamentos", ic: "chart", fn: abrirSim }] : []), ...MAIS.filter(([k]) => k !== "iph" || ipLinhas().length).map(([k, l, sub, ic]) => ({ l, sub, ic, fn: () => abrirP(k) }))] }));
     clica(box, "#simDesf", b => { b.disabled = true; simLiga(false).then(() => { b.disabled = false; }); });
+    clica(box, "[data-fat]", b => { const [id, m] = b.dataset.fat.split(":"); abrirFat(id, +m); });
     clica(box, "#simLig", b => { b.disabled = true; simLiga(true).then(() => { b.disabled = false; }); });
     clica(box, "#simMuda,[data-sim]", abrirSim);
     clica(box, "[data-sai]", b => { st.finSai = st.finSai === b.dataset.sai ? null : b.dataset.sai; V.refresh(); });
