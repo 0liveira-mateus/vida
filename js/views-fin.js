@@ -311,7 +311,7 @@
 
   /* ---------- a tela é o plano dos meses (29/12, pedido dele: "isso deveria ser a visualização padrão"). Cada conta é paga quando o dinheiro
      entra e cada mês começa com o que ficou do anterior: o planejado, ou o real quando ele diz (pref.real). A simulação entra por cima, sem mexer nos lançamentos: mora no registro "pref" (simula)
-     e as contas ficam no FinEngine (simular e plano). "Desfazer" só desliga. ---------- */
+     e as contas ficam no FinEngine (simular e plano). "Desligar simulação", dentro de Mudar, volta pro que está lançado. ---------- */
   const simula = () => (Store.list("pref")[0] || {}).simula || null;
   const simSoma = S => G3.reduce((t, [k]) => t + (+((S.gs || {})[k]) || 0), 0);
   const simPlano = (S, ate) => FinEngine.simular(Store.list("lanc"), cards(), S, ate).plano({ ...S, real: reais() }, ate);
@@ -327,7 +327,7 @@
   /** a fatura do mês como a tela mostra: já lançado + o que a simulação prevê */
   const fatDe = (c, M, e, pl = planoDe(M)) => { const its = pl.S ? pl.e.rows(M).filter(x => x.c && x.c.id === c.id && !Store.get(x.l.id)) : [], lanc = e.fatura(c, M), sim = its.reduce((t, x) => t + x.valor, 0); return { its, lanc, sim, tot: lanc + sim }; };
   const simFaixa = S => S.on ? `<section class="sim" aria-label="Simulação"><p><b>Simulação ligada:</b> ${esc([(simOp(S) || {}).n, `${brl(simSoma(S))} por mês em comida, mercado e transporte`].filter(Boolean).join(", com "))}.</p>
-    <div class="sim-b"><button type="button" id="simMuda">Mudar</button><button type="button" id="simDesf">${icon("volta")}Desfazer</button></div></section>`
+    <div class="sim-b"><button type="button" id="simMuda">Mudar</button></div></section>`
     : `<section class="sim off" aria-label="Simulação"><p><b>Sem simulação:</b> só o que está lançado.</p><div class="sim-b"><button type="button" id="simLig">Ligar simulação</button></div></section>`;
   /* como cada mês termina. Na tela é um carrossel que leva pro mês; na janela da simulação é só leitura (vai = false) */
   const simMeses = (P, vai) => `<div class="${vai ? "mcar" : "sim-m"}" role="group" aria-label="Como cada mês termina">${P.map(x => { const t = vai ? "button" : "div", f = x.real ?? x.fim;
@@ -359,6 +359,7 @@
       ${(S.ops || []).length ? `<div class="lim-c" role="group" aria-label="Opções">${S.ops.map(o => `<button type="button" data-op="${esc(o.id)}">${esc(o.n)}</button>`).join("")}</div>` : ""}
       ${G3.map(([k, n]) => `<div class="lim-r"><label for="sim_${k}"><span>${n} por mês</span><output class="num" id="simv_${k}" for="sim_${k}"></output></label><input type="range" id="sim_${k}" min="0" max="${Math.max(2500, +S.gs[k] || 0)}" step="10"></div>`).join("")}
       <p class="mute gr-t" id="simT"></p><div id="simR"></div>
+      ${S.on ? `<button type="button" class="gr-w" data-desl>Desligar simulação</button>` : ""}
       <div class="da"><button type="button" data-can>Cancelar</button><button type="button" class="pri" data-ok>${S.on ? "Atualizar" : "Simular"}</button></div>`);
     const pinta = () => {
       d.querySelectorAll("[data-op]").forEach(b => b.setAttribute("aria-pressed", b.dataset.op === v.op));
@@ -369,6 +370,7 @@
     G3.forEach(([k]) => { d.querySelector("#sim_" + k).oninput = ev => { v.gs[k] = +ev.target.value; pinta(); }; });
     clica(d, "[data-op]", b => { v.op = b.dataset.op; pinta(); });
     d.querySelector("[data-can]").onclick = fechar;
+    clica(d, "[data-desl]", b => { b.disabled = true; simLiga(false).then(fechar); });
     d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; prefPut({ simula: { ...simula(), op: v.op, gs: v.gs, on: true } }).then(() => { fechar(); V.toast("Simulação ligada."); }).catch(x => { ev.target.disabled = false; V.fail(x); }); };
     pinta();
   };
@@ -602,7 +604,6 @@
     clica(box, "#fNow", () => irMes(mesBase()));
     clica(box, "[data-p]", b => abrirP(b.dataset.p));
     clica(box, "#grMais", () => V.acoes({ titulo: "Ver mais", itens: [...(simula() ? [{ l: "Simulação", sub: "Os meses com o plano, sem mexer nos lançamentos", ic: "chart", fn: abrirSim }] : []), ...MAIS.filter(([k]) => k !== "iph" || ipLinhas().length).map(([k, l, sub, ic]) => ({ l, sub, ic, fn: () => abrirP(k) }))] }));
-    clica(box, "#simDesf", b => { b.disabled = true; simLiga(false).then(() => { b.disabled = false; }); });
     clica(box, "[data-fat]", b => { const [id, m] = b.dataset.fat.split(":"); abrirFat(id, +m); });
     clica(box, "#simLig", b => { b.disabled = true; simLiga(true).then(() => { b.disabled = false; }); });
     clica(box, "#simMuda,[data-sim]", abrirSim);
