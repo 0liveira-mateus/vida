@@ -172,6 +172,16 @@ window.Store = (() => {
       } else saveLocal();
       return old;
     },
+    /** apaga vários de uma vez, com um redesenho só. Devolve os que apagou, pra poder desfazer; se a nuvem recusar algum, ele volta pra tela. */
+    async delVarios(ids) {
+      const L = ids.map(id => recs.get(id)).filter(Boolean); if (!L.length) return [];
+      L.forEach(r => { if (cloud) mexe(r.id, 1); recs.delete(r.id); }); emit();
+      if (!cloud) { saveLocal(); return L; }
+      try { const { error } = await sb.from("registros").delete().in("id", L.map(r => r.id)); if (error) throw error; }
+      catch (e) { L.forEach(r => { if (!recs.has(r.id)) recs.set(r.id, r); }); emit(); throw e; }
+      finally { L.forEach(r => mexe(r.id, -1)); }
+      return L;
+    },
     /** Fábrica: link temporário (1 h) pra assistir um vídeo da pasta privada "fabrica". No modo local, o próprio caminho. */
     async arquivoUrl(caminho) {
       if (!cloud) return caminho;
