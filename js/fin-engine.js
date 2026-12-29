@@ -324,10 +324,21 @@ var FinEngine = (function () {
       gs { comida, mercado, transporte } por mês, da fatura gde em diante. Do que já foi comprado de verdade, só entra o que falta pro valor.
       Quando o mês da fatura chega, as compras dela acabaram: vale o que foi gasto de verdade, mais ou menos que o planejado (se nada foi
       lançado, segue o planejado). s.hoje "YYYY-MM" só pra teste. */
+  /** contas de todo mês que aceitam cartão direto, sem taxa. As outras vão por Pix ou boleto no crédito, que cobra taxa */
+  function semTaxa(l) { return /internet|celular|telefone|\bluz\b|energia|\b[aá]gua\b/i.test(l.desc || ""); }
   function simular(lancs, cards, s, M) {
     var real = create(lancs, cards), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
     var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = o.pag || "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
     var doApp = function (c, ym) { var b = c && c.banco && c.banco[ym]; return b && +b.v > 0 ? +b.v : null; }, cSim = cards.filter(function (c) { return c.id === s.card; })[0];
+    /* s.cart: contas de todo mês que ele passa no cartão simulado. Saem do mês e entram na fatura do mês seguinte (passando até o dia 29), com a
+       taxa (s.taxa, em %) quando não aceitam cartão direto. Mês que já passou ou já foi pago fica como está */
+    if (cSim) (s.cart || []).forEach(function (id) {
+      var i = out.findIndex(function (l) { return l.id === id; }), l = out[i]; if (!l || l.tipo !== "gasto" || !l.fixo || real.cardOf(l)) return;
+      var h = new Date(), de = Math.max(mIdx(s.de), h.getFullYear() * 12 + h.getMonth() + 1, real.base(l)); (l.pagos || []).forEach(function (p) { de = Math.max(de, mIdx(p) + 1); });
+      if (l.fim && mIdx(l.fim) < de) return;
+      if (de > real.base(l)) out[i] = Object.assign({}, l, { fim: mYm(de - 1) }); else out.splice(i, 1);
+      novo({ desc: l.desc, valor: r2(+l.valor * (semTaxa(l) ? 1 : 1 + (+s.taxa || 0) / 100)), cat: l.cat || "Outros", fixo: true, fat: mYm(de + 1), fim: l.fim ? mYm(mIdx(l.fim) + 1) : "", noCartao: true });
+    });
     cards.forEach(function (c) { Object.keys(c.banco || {}).forEach(function (ym) { var b = doApp(c, ym), v = b == null ? 0 : r2(b - real.fatura(c, mIdx(ym))); if (v > 0) novo({ desc: "Ainda não lançado, pelo app do banco", valor: v, cat: "Outros", fat: ym, pag: "card:" + c.id }); }); });
     (s.extra || []).forEach(function (x) { if ((!x.ate || x.ate === x.de) && doApp(cSim, x.de) != null) return; novo({ desc: x.desc, valor: +x.valor, cat: "Outros", fixo: true, fat: x.de, fim: x.ate || x.de }); });
     if (op && op.k) novo({ desc: op.n, valor: r2(op.p * op.k), parcelas: op.k, cat: "Outros", fat: op.de });
@@ -340,6 +351,6 @@ var FinEngine = (function () {
     }
     return create(out, cards);
   }
-  return { create: create, simular: simular, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, simular: simular, semTaxa: semTaxa, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;

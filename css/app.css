@@ -1241,7 +1241,7 @@ dialog.finj{width:min(560px,calc(100% - 24px))}.finj .dh strong{font-family:var(
 .sg-l{display:grid;grid-template-columns:minmax(0,1fr) auto 96px;gap:12px;align-items:baseline;padding:8px 0;border-top:1px solid var(--line);font-size:14px}.sg-l>span:first-child{overflow-wrap:anywhere}.sg-l .num{text-align:right;white-space:nowrap}
 .sg-b{width:100%;margin-top:16px}.bar.pass i{background:var(--neg)}
 .lim-c{display:flex;flex-wrap:wrap;gap:8px}.lim-c button{min-height:44px}
-.lim-r{display:grid;gap:2px}.lim-r label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:var(--ink);font-size:15px;font-weight:500}.lim-r output{font-size:18px}.lim-r small{font-size:13px;min-height:20px}
+.lim-r{display:grid;gap:2px}.lim-r[hidden]{display:none}@media(hover:hover){.lim-c.lim-c button[aria-pressed=true]:hover{background:var(--ink);color:var(--bg)}}.lim-r label{display:flex;justify-content:space-between;align-items:baseline;gap:12px;color:var(--ink);font-size:15px;font-weight:500}.lim-r output{font-size:18px}.lim-r small{font-size:13px;min-height:20px}
 input[type=range]{min-height:44px;height:44px;padding:0;border:0;background:none;accent-color:var(--acc2);cursor:pointer}input[type=range]:focus{box-shadow:none}input[type=range]:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:12px}
 .lim-s{display:grid;gap:2px;padding:14px 16px;border-radius:16px;background:var(--soft)}.lim-s b{font-size:26px;font-weight:500;color:var(--pos)}.lim-s b.neg{color:var(--neg)}.lim-s small{font-size:13px}
 @media(max-width:700px){
