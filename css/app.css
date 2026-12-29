@@ -1241,3 +1241,11 @@ input[type=range]{min-height:44px;height:44px;padding:0;border:0;background:none
  .ip-r{align-items:flex-start}.ip-v{flex-direction:column;align-items:flex-end;gap:4px}
  dialog.finj{width:100%}
 }
+/* Grana: simulação (28/12). Faixa no topo com o desfazer, e como cada mês termina */
+.sim{display:flex;align-items:center;justify-content:space-between;gap:12px 24px;margin-bottom:12px;padding:14px 16px 14px 20px;border-radius:20px;background:#494fdf2e;border:1px solid #7d83ff66}
+.sim b{font-weight:500;font-size:16px}.sim p{margin:2px 0 0;font-size:14px;line-height:1.45;color:#f4f2eecc}.sim-b{display:flex;gap:8px;flex:none}.sim-b button{min-height:44px}.sim-b .i{width:18px;height:18px}
+.sim-m{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;margin-bottom:12px}.sim-m>*{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:2px 8px;min-height:64px;padding:12px 14px;border-radius:16px;border:1px solid #ffffff14;background:var(--card);text-align:left;font-size:15px;font-weight:400;white-space:nowrap}
+.sim-m small{font-size:13px;color:var(--mute)}.sim-m b{grid-column:1/-1;font-size:17px;font-weight:500;letter-spacing:-.02em}.sim-m .pos{color:var(--pos)}.sim-m .neg{color:var(--neg)}.sim-m [aria-current]{border-color:var(--acc2)}
+.finj .sim-m{margin:0;grid-template-columns:repeat(2,minmax(0,1fr))}.lim-c [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+@media(min-width:701px){.gr-n.q4{grid-template-columns:repeat(4,minmax(0,1fr))}.gr-n.q4 dd{font-size:clamp(18px,2.2vw,26px)}}
+@media(max-width:700px){.sim{display:grid;padding:16px}.sim-b button{flex:1}.sim-m{grid-template-columns:repeat(2,minmax(0,1fr))}}

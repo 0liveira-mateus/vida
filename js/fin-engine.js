@@ -202,6 +202,43 @@ var FinEngine = (function () {
       out.fim = saldo; return out;
     }
 
+    /** plano dos meses: paga cada conta quando o dinheiro entra. O que não coube fica pra próxima entrada, e o que falta (ou sobra)
+        passa pro mês seguinte. s = { de: "YYYY-MM", comeca: { v, desc }, card: id do cartão pago primeiro, quando: { id: dia } }.
+        Devolve um item por mês, de s.de até M: { ini, ent, sai, dias: [{ d, itens, conta }], conta, falta: [{ desc, m, v }], fim } */
+    function plano(s, M) {
+      var de = mIdx(s.de), conta = +(s.comeca || {}).v || 0, fila = [], out = [], lista = function (x) { return x.falta > 0.004; };
+      var deve = function () { return r2(fila.reduce(function (t, x) { return t + x.falta; }, 0)); };
+      if (conta < 0) { fila.push({ desc: s.comeca.desc || "Saldo negativo", m: de, d: "", card: false, falta: r2(-conta), n: 0 }); conta = 0; }
+      for (var m = de; m <= M; m++) {
+        var f = fluxo(m), ev = [], pg = [], mes = { m: m, ini: r2(conta - deve()), ent: 0, sai: 0, dias: [] };
+        (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k !== "uso") ev.push(x); }); });
+        ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
+        if (!pg.length) pg.push(mYm(m) + "-01");
+        var novas = ev.filter(function (x) { return x.v < 0; }).map(function (x) {
+          var q = (s.quando || {})[x.id], alvo = q ? dayIn("2000-01-" + pad(q), m) : x.d, em;
+          if (q) em = pg.filter(function (d) { return d >= alvo; })[0] || pg[pg.length - 1];
+          else em = pg.filter(function (d) { return d <= alvo; }).pop() || pg[0];
+          return { desc: x.desc, id: x.id, m: m, d: x.d, em: em, k: x.k, card: x.k === "fat", falta: -x.v, n: 0 };
+        });
+        pg.forEach(function (d) {
+          var dia = { d: d, itens: [] };
+          ev.forEach(function (x) { if (x.v > 0 && x.d === d) { conta = r2(conta + x.v); dia.itens.push({ k: "ent", desc: x.desc, v: x.v, m: m }); } });
+          /* primeiro as contas da casa, depois os cartões: a fatura mais antiga antes, e no mesmo mês o cartão da simulação */
+          fila = fila.concat(novas.filter(function (x) { return x.em === d; })).sort(function (a, b) {
+            return a.card - b.card || (a.card ? a.m - b.m || (b.id === s.card) - (a.id === s.card) : 0) || (a.d < b.d ? -1 : a.d > b.d ? 1 : b.falta - a.falta);
+          });
+          fila.forEach(function (x) {
+            var q = r2(Math.min(conta, x.falta)); if (q <= 0) return;
+            conta = r2(conta - q); x.falta = r2(x.falta - q); x.n++;
+            dia.itens.push({ k: x.k, desc: x.desc, v: -q, m: x.m, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 });
+          });
+          fila = fila.filter(lista); dia.conta = conta; mes.dias.push(dia);
+        });
+        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; }); mes.fim = r2(conta - deve()); out.push(mes);
+      }
+      return out;
+    }
+
     /* nome curto pra comparar: "Assinatura da Apple" e "assinatura apple" são a mesma */
     var chave = function (s) { return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/\b(upgrade|assinatura|mensalidade)\b/g, " ").replace(/^\s*d[aeo]\s+/, "").replace(/\s+/g, " ").trim(); };
     /** assinaturas de m em diante. tipo: mes (sem data pra acabar) | parc (parcelada) | uma (lançada uma vez só, não repete) */
@@ -251,8 +288,24 @@ var FinEngine = (function () {
       return out;
     }
     var nowIdx = function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth() + 1; };
-    return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, fluxo: fluxo, caiEm: caiEm, assinaturas: assinaturas, diaADia: diaADia, cardOf: cardOf, base: base, autoFat: autoFat };
+    return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, assinaturas: assinaturas, diaADia: diaADia, cardOf: cardOf, base: base, autoFat: autoFat };
   }
-  return { create: create, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
+      extra [{ desc, valor, de, ate }] no cartão; ops [{ id, n, p (parcela), k (vezes), de }] com op = a escolhida;
+      gs { comida, mercado, transporte } por mês, da fatura gde em diante. Do que já foi comprado de verdade, só entra o que falta pro valor. */
+  function simular(lancs, cards, s, M) {
+    var real = create(lancs, cards), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
+    var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
+    (s.extra || []).forEach(function (x) { novo({ desc: x.desc, valor: +x.valor, cat: "Outros", fixo: true, fat: x.de, fim: x.ate || x.de }); });
+    if (op && op.k) novo({ desc: op.n, valor: r2(op.p * op.k), parcelas: op.k, cat: "Outros", fat: op.de });
+    if (s.gs) for (var m = mIdx(s.gde || s.de); m <= M; m++) {
+      var g = real.diaADia(m);
+      [["comida", "Comida", "Restaurantes e delivery"], ["mercado", "Mercado", "Mercado"], ["transporte", "Transporte", "Transporte"]].forEach(function (k) {
+        var v = r2((+s.gs[k[0]] || 0) - g[k[0]].tot); if (v > 0) novo({ desc: k[1], valor: v, cat: k[2], fat: mYm(m) });
+      });
+    }
+    return create(out, cards);
+  }
+  return { create: create, simular: simular, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;

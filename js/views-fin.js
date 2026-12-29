@@ -326,14 +326,58 @@
   const vazioMes = M => M < mIdx(FinEngine.INICIO + "-01") ? `O controle começa em ${mName(mIdx(FinEngine.INICIO + "-01")).toLowerCase()}.` : "Nada neste mês ainda.";
   const navMes = M => `<button type="button" class="ico" data-mv="-1" aria-label="Mês anterior">${icon("left")}</button><strong aria-live="polite">${esc(mName(M))}</strong><button type="button" class="ico" data-mv="1" aria-label="Próximo mês">${icon("right")}</button>`;
 
+  /* ---------- simulação (28/12, pedido dele): a tela mostra os meses com o plano, por cima dos lançamentos de verdade, que não mudam.
+     O plano mora no registro "pref" (simula) e as contas ficam no FinEngine (simular e plano). "Desfazer" só desliga. ---------- */
+  const simula = () => (Store.list("pref")[0] || {}).simula || null;
+  const simSoma = S => G3.reduce((t, [k]) => t + (+((S.gs || {})[k]) || 0), 0);
+  const simPlano = (S, M) => { const ate = Math.max(M, mIdx(S.de) + 3); return FinEngine.simular(Store.list("lanc"), cards(), S, ate).plano(S, ate); };
+  const simLiga = on => { const S = simula(); return prefPut({ simula: { ...S, on } }).then(() => V.toast(on ? "Simulação ligada." : "Voltou como estava. Pra simular de novo: Ver mais, Simulação.")).catch(V.fail); };
+  const simOp = S => (S.ops || []).find(o => o.id === S.op);
+  const mNu = m => mName(m).replace(/ de \d+$/, "");
+  const simFaixa = S => `<section class="sim" aria-label="Simulação"><div><b>Simulação ligada</b><p>${esc([(simOp(S) || {}).n, `${brl(simSoma(S))} por mês em comida, mercado e transporte`].filter(Boolean).join(", com "))}. Seus lançamentos não mudaram.</p></div>
+    <div class="sim-b"><button type="button" id="simMuda">Mudar</button><button type="button" class="pri" id="simDesf">${icon("volta")}Desfazer</button></div></section>`;
+  /* como cada mês termina. Na tela cada um é um botão que leva pro mês; na janela é só leitura (M = null) */
+  const simMeses = (P, M) => `<div class="sim-m" role="group" aria-label="Como cada mês termina">${P.map(x => { const t = M == null ? "div" : "button";
+    return `<${t} ${M == null ? "" : `type="button" data-fm="${x.m}"${x.m === M ? ` aria-current="true"` : ""}`}><span>${esc(mNu(x.m))}</span><small>${x.fim < 0 ? "falta" : "sobra"}</small><b class="num ${x.fim < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(x.fim)))}</b></${t}>`; }).join("")}</div>`;
+  const simDias = x => {
+    const nome = i => `${i.desc}${i.m !== x.m ? " de " + mMin(i.m) : ""}${i.parte ? `, ${i.parte}ª parte` : ""}`, mes = esc(mMin(x.m));
+    const dia = d => { const g = d.itens.filter(i => i.k === "gasto"), junta = g.length > 3, its = junta ? [...d.itens.filter(i => i.k !== "gasto"), { desc: `${g.length} gastos do dia a dia`, v: g.reduce((t, i) => t + i.v, 0), m: x.m }] : d.itens;
+      return `<li><span class="ext-d">${esc(diaT(d.d))}</span><ul>${its.map(i => `<li class="${i.v > 0 ? "ent" : ""}"><span>${esc(nome(i))}</span><b class="num">${esc(sinal(i.v))}</b></li>`).join("")}</ul><span class="ext-s"><small>fica</small> <b class="num">${esc(brl(d.conta))}</b></span></li>`; };
+    return `<div class="card" id="extCard" data-rc="fixo"><div class="sect"><h2>${esc(mNu(x.m))} dia a dia</h2></div><p class="ext-a">Cada conta é paga quando o dinheiro entra.</p>
+      <ol class="ext">${x.dias.map(dia).join("")}</ol>
+      <p class="ext-f"><span>${x.fim < 0 ? "Falta pagar" : "Na conta"} no fim de ${mes}</span><b class="num ${x.fim < 0 ? "neg" : "pos"}">${esc(brl(Math.abs(x.fim)))}</b></p>
+      ${x.falta.length ? `<p class="mute gr-t">Fica pra ${esc(mMin(x.m + 1))}: ${x.falta.map(i => `${esc(nome({ ...i, parte: 0 }))} <span class="num">${esc(brl(i.v))}</span>`).join(", ")}.</p>` : ""}</div>`;
+  };
+  /* escolher a opção e o gasto por mês, vendo na hora como cada mês termina */
+  const abrirSim = () => {
+    const S = simula(); if (!S) return; const v = { ...S, gs: { ...S.gs } }, ate = mIdx(S.de) + 3;
+    const { d, fechar } = janela("limj", "Simulação", `
+      ${(S.ops || []).length ? `<div class="lim-c" role="group" aria-label="Opções">${S.ops.map(o => `<button type="button" data-op="${esc(o.id)}">${esc(o.n)}</button>`).join("")}</div>` : ""}
+      ${G3.map(([k, n]) => `<div class="lim-r"><label for="sim_${k}"><span>${n} por mês</span><output class="num" id="simv_${k}" for="sim_${k}"></output></label><input type="range" id="sim_${k}" min="0" max="${Math.max(2500, +S.gs[k] || 0)}" step="10"></div>`).join("")}
+      <p class="mute gr-t" id="simT"></p><div id="simR"></div>
+      <div class="da"><button type="button" data-can>Cancelar</button><button type="button" class="pri" data-ok>${S.on ? "Atualizar" : "Simular"}</button></div>`);
+    const pinta = () => {
+      d.querySelectorAll("[data-op]").forEach(b => b.setAttribute("aria-pressed", b.dataset.op === v.op));
+      G3.forEach(([k]) => { const i = d.querySelector("#sim_" + k); i.value = v.gs[k]; i.setAttribute("aria-valuetext", brl(v.gs[k])); d.querySelector("#simv_" + k).textContent = brl(v.gs[k]); });
+      d.querySelector("#simT").textContent = `Total de ${brl(simSoma(v))} por mês. Como cada mês termina:`;
+      d.querySelector("#simR").innerHTML = simMeses(simPlano(v, ate), null);
+    };
+    G3.forEach(([k]) => { d.querySelector("#sim_" + k).oninput = ev => { v.gs[k] = +ev.target.value; pinta(); }; });
+    clica(d, "[data-op]", b => { v.op = b.dataset.op; pinta(); });
+    d.querySelector("[data-can]").onclick = fechar;
+    d.querySelector("[data-ok]").onclick = ev => { ev.target.disabled = true; prefPut({ simula: { ...simula(), op: v.op, gs: v.gs, on: true } }).then(() => { fechar(); V.toast("Simulação ligada."); }).catch(x => { ev.target.disabled = false; V.fail(x); }); };
+    pinta();
+  };
+
   /* a tela */
   const pTela = ({ M, e, s }) => {
+    const S = simula(), liga = !!(S && S.on), P = liga && M >= mIdx(S.de) ? simPlano(S, M) : null, x = P && P[M - mIdx(S.de)];
     const b = mesBase(), n = (r, v, c = "", x = "") => `<div class="${c}"><dt>${r}${x}</dt><dd class="num ${c ? (v < 0 ? "neg" : "pos") : ""}">${esc(brl(Math.abs(v)))}</dd></div>`;
-    return [`<section class="hero gr-h" aria-label="${esc(mName(M))}"><div class="gr-m">${navMes(M)}${M !== b ? `<button type="button" class="gr-hj" id="fNow">${b === tIdx() ? "Hoje" : esc(mName(b).replace(/ de \d+$/, ""))}</button>` : ""}</div>
-        <dl class="gr-n">${n("Entra", s.ent)}${n("Sai", s.gas + s.sav, "", s.sav ? ` <small>com ${esc(brl(s.sav))} pra guardar</small>` : "")}${n(s.saldo < 0 ? "Falta" : "Sobra", s.saldo, "tot")}</dl>
+    return [liga ? simFaixa(S) : "", `<section class="hero gr-h" aria-label="${esc(mName(M))}"><div class="gr-m">${navMes(M)}${M !== b ? `<button type="button" class="gr-hj" id="fNow">${b === tIdx() ? "Hoje" : esc(mName(b).replace(/ de \d+$/, ""))}</button>` : ""}</div>
+        <dl class="gr-n${x ? " q4" : ""}">${x ? `<div><dt>Começa com</dt><dd class="num ${x.ini < 0 ? "neg" : ""}">${x.ini < 0 ? "− " : ""}${esc(brl(Math.abs(x.ini)))}</dd></div>` + n("Entra", x.ent) + n("Sai", x.sai) + n(x.fim < 0 ? "Falta" : "Sobra", x.fim, "tot") : n("Entra", s.ent)}${x ? "" : n("Sai", s.gas + s.sav, "", s.sav ? ` <small>com ${esc(brl(s.sav))} pra guardar</small>` : "") + n(s.saldo < 0 ? "Falta" : "Sobra", s.saldo, "tot")}</dl>
         <div class="gr-r"><button type="button" class="pri" id="fAdd">${icon("plus")}Gasto</button><button type="button" id="eAdd">${icon("plus")}Entrada</button></div></section>`,
-      `<nav class="gr-b" aria-label="Abrir">${MENU.map(([k, l, ic]) => `<button type="button" data-p="${k}" aria-haspopup="dialog">${icon(ic)}<span>${l}</span></button>`).join("")}<button type="button" id="grMais" aria-haspopup="dialog">${PONTOS}<span>Ver mais</span></button></nav>`,
-      diasCard(e, M) || `<div class="card" data-rc="fixo"><p class="empty">${esc(vazioMes(M))}</p></div>`];
+      P ? simMeses(P, M) : "", `<nav class="gr-b" aria-label="Abrir">${MENU.map(([k, l, ic]) => `<button type="button" data-p="${k}" aria-haspopup="dialog">${icon(ic)}<span>${l}</span></button>`).join("")}<button type="button" id="grMais" aria-haspopup="dialog">${PONTOS}<span>Ver mais</span></button></nav>`,
+      x ? simDias(x) : diasCard(e, M) || `<div class="card" data-rc="fixo"><p class="empty">${esc(vazioMes(M))}</p></div>`];
   };
 
   /* as janelas */
@@ -481,7 +525,7 @@
     if (t.textContent !== r.t) t.textContent = r.t;
     const volta = r.volta || jan.volta; bv.hidden = !volta; bv.setAttribute("aria-label", r.rot && !jan.volta ? "Voltar: " + r.rot : "Voltar"); bv.onclick = () => { if (jan.volta) return jan.volta(); r.volta(); jan.topo = true; V.refresh(); };
     pinta(d.querySelector(".finp-m"), [r.sem ? "" : navMes(c.M)]); d.classList.toggle("sem", !!r.sem);
-    pinta(cx, r.partes.length ? r.partes : [""]);
+    const S = simula(); pinta(cx, [S && S.on ? `<p class="mute gr-t">Aqui são os lançamentos de verdade, sem a simulação.</p>` : "", ...r.partes]);
     x.forEach(([i, l]) => { const e = document.getElementById(i); if (e) e.scrollLeft = l; }); cx.scrollTop = jan.topo ? 0 : y; jan.topo = false;
     if (dentro && !a.isConnected) { const e = id ? document.getElementById(id) : dd && d.querySelector(`[data-${dd[0].replace(/[A-Z]/g, m => "-" + m.toLowerCase())}="${CSS.escape(dd[1])}"]`); (e || cx).focus({ preventScroll: true }); }
     ligar(d, c); r.liga?.(d);
@@ -512,7 +556,9 @@
     clica(box, "[data-fm]", b => irMes(+b.dataset.fm));
     clica(box, "#fNow", () => irMes(mesBase()));
     clica(box, "[data-p]", b => abrirP(b.dataset.p));
-    clica(box, "#grMais", () => V.acoes({ titulo: "Ver mais", itens: MAIS.filter(([k]) => k !== "iph" || ipLinhas().length).map(([k, l, sub, ic]) => ({ l, sub, ic, fn: () => abrirP(k) })) }));
+    clica(box, "#grMais", () => V.acoes({ titulo: "Ver mais", itens: [...(simula() ? [{ l: "Simulação", sub: "Os meses com o plano, sem mexer nos lançamentos", ic: "chart", fn: abrirSim }] : []), ...MAIS.filter(([k]) => k !== "iph" || ipLinhas().length).map(([k, l, sub, ic]) => ({ l, sub, ic, fn: () => abrirP(k) }))] }));
+    clica(box, "#simDesf", b => { b.disabled = true; simLiga(false).then(() => { b.disabled = false; }); });
+    clica(box, "#simMuda", abrirSim);
     clica(box, "#fAdd", () => V.editLanc());
     clica(box, "#eAdd,#eAdd2", () => V.editLanc({ tipo: "entrada", data: M === tIdx() ? today() : mYm(M) + "-01" }));
     clica(box, "#extTem", () => editTenho(M, comeca(e, M)));
