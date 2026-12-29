@@ -249,6 +249,8 @@ var FinEngine = (function () {
         (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k !== "uso") ev.push(x); }); });
         ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
         if (!pg.length) pg.push(mYm(m) + "-01");
+        /* contando juros, o que sobrou do mês anterior paga as faturas no vencimento, sem esperar o próximo dinheiro (menos de R$ 100 espera) */
+        var cedo = {}, p0 = pg.slice().sort()[0]; if (s.juros && s.juros.on && conta >= 100) ev.forEach(function (x) { if (x.k === "fat" && !x.pago && x.d < p0 && !cedo[x.d]) { cedo[x.d] = 1; pg.push(x.d); } }); pg.sort();
         var resta = r2(deve() + mes.sai);
         var novas = ev.filter(function (x) { return x.v < 0; }).map(function (x) {
           var q = (s.quando || {})[x.id], alvo = q ? dayIn("2000-01-" + pad(q), m) : x.d, em;
@@ -264,7 +266,7 @@ var FinEngine = (function () {
             return a.card - b.card || (a.card ? a.m - b.m || (b.id === s.card) - (a.id === s.card) : 0) || (a.d < b.d ? -1 : a.d > b.d ? 1 : b.falta - a.falta);
           });
           fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0) { conta = r2(conta - q); paga(x, q, dia); } });
-          fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); mes.dias.push(dia);
+          fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); if (dia.itens.length || !cedo[d]) mes.dias.push(dia);
         });
         mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; });
         mes.fim = r2(conta - deve()); out.push(mes);
@@ -363,6 +365,11 @@ var FinEngine = (function () {
       out.push({ id: "sim" + out.length, tipo: "entrada", desc: "Seu Pix pelo cartão", valor: q.v, data: q.d, parcelas: 1, pag: "pix" });
       novo({ desc: "Pix pra você", valor: tx(q.v), semTx: q.v, cat: "Outros", fat: mYm(real.autoFat(cSim, q.d)), noCartao: ym, em: q.d, ePix: true });
     });
+    /* s.enc: multa e juros que o prever calculou. O do cartão vem na fatura seguinte (se o app do banco já deu o valor dela, já está lá dentro) */
+    (s.enc || []).forEach(function (q) {
+      if (!q.card) out.push({ id: "sim" + out.length, tipo: "gasto", desc: q.desc, valor: q.v, data: q.d, venc: q.d, parcelas: 1, pag: "pix", cat: "Outros", enc: q });
+      else if (doApp(cards.filter(function (c) { return c.id === q.card; })[0], q.fat) == null) novo({ desc: q.desc, valor: q.v, cat: "Outros", fat: q.fat, pag: "card:" + q.card, enc: q });
+    });
     cards.forEach(function (c) { Object.keys(c.banco || {}).forEach(function (ym) { var b = doApp(c, ym), v = b == null ? 0 : r2(b - real.fatura(c, mIdx(ym))); if (v > 0) novo({ desc: "Ainda não lançado, pelo app do banco", valor: v, cat: "Outros", fat: ym, pag: "card:" + c.id }); }); });
     (s.extra || []).forEach(function (x) { if ((!x.ate || x.ate === x.de) && doApp(cSim, x.de) != null) return; novo({ desc: x.desc, valor: +x.valor, cat: "Outros", fixo: true, fat: x.de, fim: x.ate || x.de }); });
     if (op && op.k) novo({ desc: op.n, valor: r2(op.p * op.k), parcelas: op.k, cat: "Outros", fat: op.de });
@@ -377,15 +384,41 @@ var FinEngine = (function () {
   }
   /** a simulação inteira, pronta pra tela: { e (motor), P (meses do plano), cr (crédito do cartão simulado em cada dia de pagamento), ini, usa, menor }.
       Com s.cartao, em cada mês em que o dinheiro não dá, passa no cartão só as contas que cobrem o que falta, com a menor taxa (s.fora = as que
-      não podem ir). Se nem todas cobrem, entra um Pix no crédito. usa["YYYY-MM"] = { falta, passa, taxa, pix, resta } */
+      não podem ir). Se nem todas cobrem, entra um Pix no crédito. usa["YYYY-MM"] = { falta, passa, taxa, pix, resta }
+      s.juros { on, ce (cheque especial, % ao mês), cards { id: % ao mês } }: fatura paga depois do vencimento gera multa de 2%, mora de 1% ao mês, juros do
+      banco e IOF por dia, cobrados na fatura seguinte; o cheque especial (s.comeca com desde) gera juros e IOF por dia, pagos junto com ele.
+      atraso["id do cartão:mês"] = { venc, tot, dias }, enc["YYYY-MM"] = { fat, ce }: quanto o mês gera */
+  var IOF = 0.0038, IOFD = 0.000082;
   function prever(lancs, cards, s, M) {
     var c = cards.filter(function (c) { return c.id === s.card; })[0], real = create(lancs, cards), n = new Date(), hoje = s.dia || n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
-    var por = {}, pix = {}, usa = {}, e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix }), ate); P = e.plano(s, ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
-    if (s.cartao && c) for (var m = mIdx(s.de), i = 0; m <= M; m++, i++) {
-      roda(m); var ym = mYm(m), falta = r2(-P[i].fim); if (falta <= 0.004 || P[i].real != null || m < mIdx(hoje)) continue;
+    var J = s.juros && s.juros.on ? s.juros : null, enc = [], ab = {}, atraso = {}, encM = {}, dias = function (a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); };
+    var por = {}, pix = {}, usa = {}, e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(s, ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
+    var cm = s.comeca || {};
+    if (J && +cm.v < 0 && cm.desde && mIdx(s.de) >= mIdx(hoje)) {
+      roda(mIdx(s.de)); var dv = -cm.v, ult0 = cm.desde, jr = 0, io = dv * IOF;
+      P[0].dias.forEach(function (y) { y.itens.forEach(function (q) { if (q.k || q.desc !== cm.desc) return; var n = dias(ult0, y.d); jr += dv * (+J.ce || 0) / 100 * n / 30; io += dv * IOFD * n; dv = r2(dv + q.v); ult0 = y.d; }); });
+      if (jr + io > 0.004 && ult0 > cm.desde) { enc.push({ desc: "Juros do cheque especial", v: r2(jr + io), d: ult0, base: -cm.v, n: dias(cm.desde, ult0), taxa: +J.ce || 0 }); encM[s.de] = { fat: 0, ce: r2(jr + io) }; }
+    }
+    /* depois de fechar o plano do mês: o que cada fatura paga com atraso gera, dia por dia, sobre o que ainda faltava dela */
+    var atrasa = function (x) {
+      var ym = mYm(x.m), fim = ym + "-" + pad(dim(x.m)), corre = function (a, d) { var n = dias(a.ate, d); if (n <= 0) return; a.v += a.falta * (a.r / 100 * n / 30 + IOFD * n); a.ate = d; };
+      var vence = function (a, d) { if (d <= a.venc) return; if (!a.ate) { a.ate = a.venc; a.v += a.falta * (0.02 + IOF); } corre(a, d); };
+      e.contas(x.m).forEach(function (q) { if (q.kind === "fat" && !q.pago) ab[q.id + ":" + x.m] = { id: q.id, m: x.m, venc: q.due, falta: q.falta, ate: "", v: 0, r: 1 + ((J.cards || {})[q.id] != null ? +J.cards[q.id] || 0 : 15) }; });
+      x.dias.forEach(function (y) { y.itens.forEach(function (q) { var a = q.k === "fat" && ab[q.id + ":" + q.m]; if (!a) return; vence(a, y.d); a.falta = Math.max(0, r2(a.falta + q.v)); a.fim = y.d; }); });
+      Object.keys(ab).forEach(function (k) {
+        var a = ab[k]; if (a.falta > 0.004) { vence(a, fim); a.fim = fim; }
+        var v = r2(a.v); a.v = 0; if (a.falta <= 0.004) delete ab[k]; if (v <= 0) return;
+        enc.push({ desc: "Multa e juros", card: a.id, fat: mYm(x.m + 1), v: v, d: a.fim, m: a.m, venc: a.venc });
+        var t = atraso[k] = atraso[k] || { venc: a.venc, tot: 0 }; t.tot = r2(t.tot + v); t.fat = x.m + 1; var g = encM[ym] = encM[ym] || { fat: 0, ce: 0 }; g.fat = r2(g.fat + v);
+      });
+    };
+    var fecha = function (j) { if (J && P[j].real == null && P[j].m >= mIdx(hoje)) atrasa(P[j]); };
+    for (var m = mIdx(s.de), i = 0; (s.cartao && c || J) && m <= M; m++, i++) {
+      if (i) fecha(i - 1);
+      roda(m); var ym = mYm(m), falta = r2(-P[i].fim); if (!(s.cartao && c) || falta <= 0.004 || P[i].real != null || m < mIdx(hoje)) continue;
       /* dias em que cai dinheiro e que ainda entram na fatura do mês seguinte: é quando o crédito acabou de voltar */
-      var dias = P[i].dias.map(function (d) { return d.d; }), f1 = real.autoFat(c, ym + "-01"), bons = dias.filter(function (d) { return d >= hoje && real.autoFat(c, d) === f1; });
-      if (!bons.length) bons = [dias[0] > hoje ? dias[0] : hoje];
+      var dd0 = P[i].dias.map(function (d) { return d.d; }), f1 = real.autoFat(c, ym + "-01"), bons = dd0.filter(function (d) { return d >= hoje && real.autoFat(c, d) === f1; });
+      if (!bons.length) bons = [dd0[0] > hoje ? dd0[0] : hoje];
       var cs = real.contas(m).filter(function (x) { return x.kind === "lanc" && x.fixo && !x.pago && !x.parcial && !/empr[eé]stimo/i.test(x.desc || "") && (s.fora || []).indexOf(x.id) < 0; }).sort(function (a, b) { return b.valor - a.valor; }).slice(0, 12).map(function (x) {
         var q = (s.quando || {})[x.id], alvo = q ? dayIn("2000-01-" + pad(q), m) : x.due;
         return { id: x.id, v: x.valor, tx: semTaxa(x) ? 0 : r2(r2(x.valor * (1 + (+s.taxa || 0) / 100)) - x.valor), d: bons.filter(function (d) { return d <= alvo; }).pop() || bons[0] };
@@ -397,18 +430,22 @@ var FinEngine = (function () {
       por[ym] = cs.filter(function (x, b) { return !melhor || melhor.k >> b & 1; }); roda(m);
       var resta = r2(-P[i].fim), u = usa[ym] = { falta: falta, passa: soma(por[ym], function (x) { return x.v; }), taxa: soma(por[ym], function (x) { return x.tx; }), pix: 0 };
       if (resta > 0.004) {
-        /* o Pix sai na véspera do último pagamento do mês, se ainda der pra entrar na mesma fatura */
-        var ult = dias[dias.length - 1], dd = +ult.slice(8, 10), ves = dd > 1 ? ym + "-" + pad(dd - 1) : ult, d = real.autoFat(c, ves) === f1 && ves >= hoje ? ves : bons[bons.length - 1];
+        /* o Pix sai na véspera do último pagamento do mês, se ainda der pra entrar na mesma fatura. Contando juros, sai antes: no último dia em que
+           cai dinheiro e o crédito acabou de voltar, pra fatura ficar menos tempo atrasada */
+        var ult = dd0[dd0.length - 1], dd = +ult.slice(8, 10), ves = dd > 1 ? ym + "-" + pad(dd - 1) : ult, d = !J && real.autoFat(c, ves) === f1 && ves >= hoje ? ves : bons[bons.length - 1];
         pix[ym] = { v: resta, d: d }; roda(m); u.pix = resta; u.taxa = r2(u.taxa + r2(resta * (1 + (+s.taxa || 0) / 100)) - resta);
       }
     }
-    roda(M); var out = { e: e, P: P, usa: usa, cr: {}, ini: null, menor: null }; if (!c || !(+c.lim > 0)) return out;
+    roda(M); if (J && P.length) { fecha(P.length - 1); roda(M); }
+    var out = { e: e, P: P, usa: usa, cr: {}, ini: null, menor: null, atraso: atraso, enc: encM }; if (!c || !(+c.lim > 0)) return out;
     /* crédito livre, passo a passo: compras gastam, fatura paga devolve, conta passada gasta. s.cred.dif acerta a diferença entre o Vida e o app do banco */
     var op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0], livre = r2(+c.lim - real.usado(c) + (+(s.cred || {}).dif || 0)), ev = real.cobrancas(c, hoje, M + 1), ant = "", pagou = {};
     out.ini = { d: hoje, livre: livre, compra: op && op.k ? { desc: op.n, v: r2(op.p * op.k) } : null }; if (out.ini.compra) livre = r2(livre - out.ini.compra.v);
     var sims = []; for (var f = mIdx(s.de); f <= M + 1; f++) e.rows(f).forEach(function (x) { if (x.l.prev && x.c && x.c.id === c.id) sims.push({ f: f, desc: x.l.desc, v: x.valor, mes: x.l.prev }); });
     /* mercado, comida e transporte da fatura f são gastos no mês anterior, um pouco por dia, de hoje em diante */
     sims.forEach(function (x) { var a = x.f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return; if (n < 1) { d0 = dim(a); n = 1; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.v / n, desc: x.desc, prev: true, mes: x.mes }); });
+    /* os juros do atraso ocupam limite assim que a fatura é quitada */
+    enc.forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso" }); });
     var passa = []; P.forEach(function (x) { e.rows(x.m + 1).concat(e.rows(x.m)).forEach(function (q) { if (q.l.noCartao && passa.indexOf(q.l) < 0) passa.push(q.l); }); });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = 0; y.itens.forEach(function (q) { if (q.k !== "fat" || q.id !== c.id || q.pago) return; var ym = mYm(q.m); if (!(ym in pagou)) pagou[ym] = +(c.pg || {})[ym] || 0; var j = Math.min(pagou[ym], -q.v); pagou[ym] = r2(pagou[ym] - j); pg = r2(pg - q.v - j); });
