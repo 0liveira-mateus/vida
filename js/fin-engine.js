@@ -80,7 +80,7 @@ var FinEngine = (function () {
         if (l.fixo && l.semana) { var ds = on(l, b, m) ? semanas(l, m) : []; if (ds.length) out.push({ l: l, c: c, data: ds[0], datas: ds, valor: fixoEm(l, m), sub: "toda semana, " + ds.length + (ds.length === 1 ? " vez" : " vezes") }); return; }
         if (l.fixo) { if (on(l, b, m)) out.push({ l: l, c: c, data: l.tipo === "entrada" ? caiEm(l, m) : dayIn(l.data, m), valor: +l.valor, sub: "todo mês" }); return; }
         var k = m - b;
-        if (k >= (+l.pg0 || 0) && k < n) out.push({ l: l, c: c, data: (n > 1 || c || l.ref) ? dayIn(l.data, m) : l.data, valor: +l.valor / n, sub: n > 1 ? "parcela " + (k + 1) + "/" + n : "" });
+        if (k >= (+l.pg0 || 0) && k < n) out.push({ l: l, c: c, data: n === 1 && !c && m === ini && mIdx(l.data) < ini ? INICIO + "-01" /* de antes do controle, contando no primeiro mês: já aconteceu, então vem primeiro */ : (n > 1 || c || l.ref) ? dayIn(l.data, m) : l.data, valor: +l.valor / n, sub: n > 1 ? "parcela " + (k + 1) + "/" + n : "" });
       });
       /* ajuste do mês: { "YYYY-MM": novo valor } só daquela parcela/ocorrência. orig = o valor de antes, juros = a diferença */
       var ym = mYm(m);

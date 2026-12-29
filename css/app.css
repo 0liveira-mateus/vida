@@ -1218,6 +1218,7 @@ body:has(.gr-h) .fab{display:none}/* aqui o "Gasto" e o "Entrada" já ficam no t
  .gr-n{grid-template-columns:1fr;gap:0}.gr-n>div{display:flex;justify-content:space-between;align-items:baseline;gap:12px;padding:9px 0;border-top:1px solid #ffffff1a}.gr-n>div:first-child{border-top:0;padding-top:0}.gr-n>div:last-child{padding-bottom:0}.gr-n dt small{display:block}.gr-n dd{margin:0;font-size:20px}.gr-n .tot dd{font-size:26px}
  .gr-h{gap:14px}.gr-m strong{font-size:16px}.gr-hj{padding:0 10px;font-size:14px}.gr-r button{flex:1;min-width:0}.gr-b{grid-template-columns:repeat(3,minmax(0,1fr))}
 }
+@media(min-width:701px) and (max-width:1000px){.gr-b{grid-template-columns:repeat(4,minmax(0,1fr))}}
 @media(max-width:1000px){.gr-b button{flex-direction:column;gap:5px;min-height:64px;padding:8px 4px;font-size:14px;line-height:1.2}}
 @media(max-width:600px){
  dialog.finp{width:100%;height:calc(100dvh - 20px);max-height:none}
@@ -1306,4 +1307,9 @@ input[type=range]{min-height:44px;height:44px;padding:0;border:0;background:none
 .vem .gl-v{font-size:16px}.gl-s .late{color:var(--late)}.vem-t{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:baseline;gap:4px 16px;margin:0 0 24px;padding:14px 0;border-top:1px solid #ffffff3d;font-size:17px;font-weight:500}.vem-t b{font-size:24px;font-weight:500;letter-spacing:-.02em;white-space:nowrap}.vem-t .neg{color:var(--neg)}.vem-t .pos{color:var(--pos)}
 .et-g li .nq{white-space:nowrap}.et-g li small.bt{color:var(--mute)}.et-g li small.bt.neg{color:var(--neg)}.et-g li small.bt.late{color:var(--late)}.et-g li small.bt.pos{color:var(--pos)}.et-g li small.bt.fora{color:#aab0ff}.et .bt .i{width:14px;height:14px;margin:0 4px 0 0;vertical-align:-2px;color:var(--pos)}.et-g li>b.pos{color:var(--pos)}.hi-a{margin:24px 0 0;font-size:16px;font-weight:400;color:var(--mute)}.gr-at{margin:0 0 20px;padding:12px 16px 4px;border:1px solid #ffffff2e;border-radius:16px}.gr-at h3{margin:0 0 4px;font-size:16px;font-weight:500}.gr-at .gl{background:none}
 .gr-at>.gr-w{margin:4px 0 10px}@media(min-width:701px){.gr-n.re>div{display:grid;align-content:space-between}.gr-n.re dt small{display:block;margin:2px 0 0}}
-@media(hover:hover) and (pointer:fine){.gr-h button.gr-v:hover{background:none}button.gr-v:hover::after{background:#ffffff0d}}
+/* cada registro com o Desfazer à vista */
+.et-g li.hi{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:center;gap:4px 14px;padding:10px 0}.et-g li.hi+.hi{border-top:1px solid #ffffff14}.et-g li.hi>span{grid-row:1/span 2}.et-g li.hi>b{text-align:right}.et-g li.hi>b.neg{color:var(--neg)}
+.et .hi .dz,.gl-a .dz{all:unset;box-sizing:border-box;position:relative;z-index:1;display:inline-grid;place-items:center;justify-self:end;min-height:44px;padding:0 14px;border:1px solid #ffffff2e;border-radius:99px;font-size:14px;font-weight:500;white-space:nowrap;cursor:pointer;-webkit-tap-highlight-color:transparent;transition:transform .16s var(--ease)}.et .hi .dz::after{content:none}.dz:active{transform:scale(.97)}.et .hi .dz:focus-visible,.gl-a .dz:focus-visible{outline:2px solid var(--acc2);outline-offset:2px}
+@media(min-width:701px){.et-g li.hi{grid-template-columns:minmax(0,1fr) auto auto}.et-g li.hi>span{grid-row:auto}}
+.et-g li.novo::before{content:"";position:absolute;inset:0 -8px;border-radius:10px;background:#494fdf66;pointer-events:none;opacity:0;animation:novo 2.6s var(--ease)}@keyframes novo{0%,45%{opacity:1}to{opacity:0}}
+@media(hover:hover) and (pointer:fine){.dz:hover{background:#ffffff14}.gr-h button.gr-v:hover{background:none}button.gr-v:hover::after{background:#ffffff0d}}
