@@ -353,7 +353,7 @@ var FinEngine = (function () {
       banco { "YYYY-MM": { v, em } }, vale o que ainda falta lançar, que diminui sozinho); ops [{ id, n, p (parcela), k (vezes), de }] com op = a escolhida;
       gs { comida, mercado, transporte } por mês, da fatura gde em diante. Do que já foi comprado de verdade, só entra o que falta pro valor.
       Quando o mês da fatura chega, as compras dela acabaram: vale o que foi gasto de verdade, mais ou menos que o planejado (se nada foi
-      lançado, segue o planejado). s.hoje "YYYY-MM" só pra teste. */
+      lançado, segue o planejado). s.hoje "YYYY-MM" só pra teste. O mercado é uma compra só por mês, no dia s.merc (10 se não vier; 0 espalha pelos dias). */
   /** contas de todo mês que aceitam cartão direto, sem taxa. As outras vão por Pix ou boleto no crédito, que cobra taxa */
   function semTaxa(l) { return /internet|celular|telefone|\bluz\b|energia|\b[aá]gua\b/i.test(l.desc || ""); }
   /** quanto custa passar v no crédito por Pix no dia d, na fatura que vence em vc. Com s.pixJ (os juros ao mês que o app do banco mostra), é por dia até o
@@ -494,16 +494,22 @@ var FinEngine = (function () {
     /* crédito livre, passo a passo: compras gastam, fatura paga devolve, conta passada gasta. s.cred.dif acerta a diferença entre o Vida e o app do banco */
     var op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0], livre = r2(+c.lim - real.usado(c) + (+(s.cred || {}).dif || 0)), ev = real.cobrancas(c, hoje, M + 1), ant = "", pagou = {};
     out.ini = { d: hoje, livre: livre, compra: op && op.k ? { desc: op.n, v: r2(op.p * op.k) } : null }; if (out.ini.compra) livre = r2(livre - out.ini.compra.v);
-    var sims = []; for (var f = mIdx(s.de); f <= M + 1; f++) e.rows(f).forEach(function (x) { if (x.l.prev && x.c && x.c.id === c.id) sims.push({ f: f, desc: x.l.desc, v: x.valor, mes: x.l.prev }); });
-    /* mercado, comida e transporte da fatura f são gastos no mês anterior, um pouco por dia, de hoje em diante */
-    sims.forEach(function (x) { var a = x.f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return; if (n < 1) { d0 = dim(a); n = 1; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.v / n, desc: x.desc, prev: true, mes: x.mes }); });
+    var merc = s.merc == null ? 10 : +s.merc || 0, sims = []; for (var f = mIdx(s.de); f <= M + 1; f++) e.rows(f).forEach(function (x) { if (x.l.prev && x.c && x.c.id === c.id) sims.push({ f: f, desc: x.l.desc, v: x.valor, mes: x.l.prev, dia: x.l.cat === "Mercado" ? merc : 0 }); });
+    /* comida e transporte da fatura f são gastos no mês anterior, um pouco por dia, de hoje em diante. O mercado é uma compra só, no dia merc (se já passou, amanhã) */
+    sims.forEach(function (x) { var a = x.f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return; if (n < 1) { d0 = dim(a); n = 1; }
+      if (x.dia) { ev.push({ d: mYm(a) + "-" + pad(Math.min(dim(a), Math.max(d0, x.dia))), v: x.v, desc: x.desc, so: true, mes: x.mes }); return; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.v / n, desc: x.desc, prev: true, mes: x.mes }); });
+    /* o dia dessa compra aparece no plano, mesmo sem cair dinheiro nem vencer conta */
+    ev.forEach(function (q) {
+      var x = q.so && P.filter(function (x) { return x.m === mIdx(q.d); })[0]; if (!x || x.dias.some(function (y) { return y.d === q.d; })) return;
+      var a = x.dias.filter(function (y) { return y.d < q.d; }).pop(); x.dias.splice(a ? x.dias.indexOf(a) + 1 : 0, 0, { d: q.d, itens: [], conta: a ? a.conta : Math.max(0, x.ini), resta: a ? a.resta : (x.dias[0] || {}).resta || 0 });
+    });
     /* os juros do atraso ocupam limite assim que a fatura é quitada */
     enc.forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso" }); });
     var passa = []; P.forEach(function (x) { e.rows(x.m + 1).concat(e.rows(x.m)).forEach(function (q) { if (q.l.noCartao && passa.indexOf(q.l) < 0) passa.push(q.l); }); });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = 0; y.itens.forEach(function (q) { if (q.k !== "fat" || q.id !== c.id || q.pago) return; var ym = mYm(q.m); if (!(ym in pagou)) pagou[ym] = +(c.pg || {})[ym] || 0; var j = Math.min(pagou[ym], -q.v); pagou[ym] = r2(pagou[ym] - j); pg = r2(pg - q.v - j); });
       if (y.d <= hoje) return;
-      var g = {}, tot = 0; ev.forEach(function (q) { if (q.d < y.d && q.d >= ant) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes }; g[k].v += q.v; g[k].ds.push(q.d); tot += q.v; } });
+      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && q.d < y.d && q.d >= ant) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes }; g[k].v += q.v; g[k].ds.push(q.d); tot += q.v; } });
       var o = { de: ant || hoje, tinha: livre, gastos: r2(tot), gd: Object.keys(g).map(function (k) { g[k].v = r2(g[k].v); return g[k]; }).sort(function (a, b) { return b.prev - a.prev || b.v - a.v; }), pagou: pg };
       /* as linhas somam o total no centavo */
       if (o.gd.length) o.gd[0].v = r2(o.gd[0].v + o.gastos - soma(o.gd, function (q) { return q.v; })); o.gd.forEach(function (q) { q.ds.sort(); });
@@ -511,7 +517,9 @@ var FinEngine = (function () {
       var doDia = passa.filter(function (l) { return l.em === y.d; }), px = soma(doDia, function (l) { return l.ePix ? l.valor : 0; });
       livre = r2(livre - o.gastos - px); if (!out.menor || livre < out.menor.v) out.menor = { d: y.d, v: livre };
       o.usar = livre = r2(livre + pg); o.itens = doDia.map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix, para: l.para, custo: l.custo }; });
-      o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.pix ? 0 : l.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
+      /* a compra do mês vem por último no dia, com o limite da fatura paga já de volta */
+      o.compras = ev.filter(function (q) { return q.so && q.d === y.d; }).map(function (q) { return { desc: q.desc, v: q.v, mes: q.mes }; });
+      o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.pix ? 0 : l.v; }) - soma(o.compras, function (q) { return q.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
       out.cr[y.d] = o; ant = y.d;
     }); });
     return out;
