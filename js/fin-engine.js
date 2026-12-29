@@ -274,7 +274,7 @@ var FinEngine = (function () {
           fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0 && !(so1(x) && q < x.falta - 0.004)) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); if (dia.itens.length || !cedo[d]) mes.dias.push(dia);
         });
-        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta }; });
+        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta, id: x.id, k: x.k }; });
         mes.fim = r2(conta - deve()); out.push(mes);
       }
       return out;
