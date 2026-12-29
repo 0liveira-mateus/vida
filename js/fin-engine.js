@@ -516,6 +516,27 @@ var FinEngine = (function () {
     }); });
     return out;
   }
-  return { create: create, simular: simular, prever: prever, semTaxa: semTaxa, custoPix: custoPix, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  /** o padrão do "Misturando" pro mês m: os ids que passam no cartão pra fechar o mês sem faltar, dentro do limite e com o menor custo (multa, juros e taxas).
+      mix traz o que já foi escolhido nos meses de antes; o custo é contado até o mês M. Parte do que não tem taxa mais o Pix do que faltar, testa ligar cada conta
+      e cada dupla de contas, fica com a melhor e segue trocando uma por uma enquanto melhora.
+      Folga do limite abaixo de R$ 100 pesa um real por real, pra não escolher um jeito que deixa o cartão no zero */
+  function padrao(lancs, cards, s, m, mix, M) {
+    var ym = mYm(m), testa = function (ids) {
+      var q = {}, x = {}, k, nota = 0; for (k in s) q[k] = s[k]; for (k in mix || {}) x[k] = mix[k]; x[ym] = ids; q.cartao = true; q.misto = true; q.mix = x;
+      var r = prever(lancs, cards, q, Math.max(m, M || m + 1)), f = r.menor ? r.menor.v : 100;
+      r.P.forEach(function (p) { var e = r.enc[mYm(p.m)] || {}, u = r.usa[mYm(p.m)] || {}; nota += (e.fat || 0) + (e.ce || 0) + (u.taxa || 0) + (p.m <= m ? Math.max(0, -p.fim) * 100 : 0); });
+      return { ids: ids, r: r, nota: nota + Math.max(0, 100 - f) + Math.max(0, -f) * 100 };
+    };
+    var a = testa([]), p = a.r.P.filter(function (p) { return p.m === m; })[0], mx = a.r.mix[ym]; if (!mx || !p || p.fim >= -0.004) return [];
+    var troca = mx.itens.filter(function (i) { return !i.direto; }).map(function (i) { return i.id; }), b = testa(mx.itens.filter(function (i) { return i.direto; }).map(function (i) { return i.id; }).concat(["resto"]));
+    var muda = function (ids, L) { return L.reduce(function (t, id) { return t.indexOf(id) < 0 ? t.concat([id]) : t.filter(function (y) { return y !== id; }); }, ids); };
+    for (var volta = 0; volta < 12; volta++) {
+      var de = b, tenta = function (L) { var t = testa(muda(de.ids, L)); if (t.nota < b.nota - 0.01) b = t; };
+      troca.forEach(function (x, i) { tenta([x]); if (!volta) troca.slice(i + 1).forEach(function (y) { tenta([x, y]); }); });
+      if (b === de) break;
+    }
+    return b.ids;
+  }
+  return { create: create, simular: simular, prever: prever, padrao: padrao, semTaxa: semTaxa, custoPix: custoPix, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
