@@ -22,7 +22,19 @@ var FinEngine = (function () {
   /* começo do controle: o que é de antes deste mês não conta como conta a pagar nem como parcela em aberto */
   var INICIO = "2027-01";
 
-  function create(lancs, cards) {
+  /** gasto do dia a dia que dá pra segurar: "comida", "mercado", "transporte" ou "" (olha a categoria e, no que ficou em "Outros", o nome do lugar) */
+  var GRUPOS = [
+    { k: "comida", cat: "Restaurantes e delivery", re: /i ?food|rappi|burger|mc ?donald|bob'?s\b|habib|subway|pizza|sushi|temaki|restaurante|lanchonete|a[cç]a[ií]\b/i },
+    { k: "mercado", cat: "Mercado", re: /supermercado|atacad|assa[ií]\b|hortifr/i },
+    { k: "transporte", cat: "Transporte", re: /\buber\b|\b99 ?(pop|app|taxi)?\b|\bt[aá]xi\b|\bposto/i }
+  ];
+  function grupo(l) {
+    if (l.tipo !== "gasto" || l.fixo || Math.max(1, +l.parcelas || 1) > 1) return "";
+    var solto = !l.cat || l.cat === "Outros", g = GRUPOS.filter(function (g) { return l.cat === g.cat || (solto && g.re.test(l.desc || "")); })[0]; return g ? g.k : "";
+  }
+  /* dia "YYYY-MM-DD": faz a conta como se hoje fosse esse dia (é o que o plano guardado usa). Sem ele, vale a data de agora */
+  function create(lancs, cards, dia) {
+    var hojeE = function () { if (dia) return dia; var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
     var ini = mIdx(INICIO);
     var byId = {}; cards.forEach(function (c) { byId[c.id] = c; });
     var cardOf = function (l) { return String(l.pag || "").indexOf("card:") === 0 ? byId[l.pag.slice(5)] || null : null; };
@@ -120,7 +132,7 @@ var FinEngine = (function () {
     function aberto(c, m) { if (m < ini) return 0; var e = ledger(c).L[m]; return e ? e.open : Math.max(0, r2(fatura(c, m))); }
     /** limite ocupado hoje: o que falta pagar, com todas as parcelas. Assinatura que ainda não foi cobrada não ocupa. */
     function usado(c) {
-      var lg = ledger(c), t = 0, ab = {}, d = new Date(), hoje = d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+      var lg = ledger(c), t = 0, ab = {}, hoje = hojeE();
       Object.keys(lg.L).forEach(function (k) { ab[k] = lg.L[k].open; });
       lancs.forEach(function (l) {
         var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
@@ -310,23 +322,16 @@ var FinEngine = (function () {
 
     /** gastos do dia a dia que dá pra segurar: comida pronta, mercado e transporte. Olha a categoria e, no que ficou em
         "Outros", o nome do lugar. Junta por lugar (Uber, iFood…) e diz de que dia a que dia foram as compras. */
-    var GRUPOS = [
-      { k: "comida", cat: "Restaurantes e delivery", re: /i ?food|rappi|burger|mc ?donald|bob'?s\b|habib|subway|pizza|sushi|temaki|restaurante|lanchonete|a[cç]a[ií]\b/i },
-      { k: "mercado", cat: "Mercado", re: /supermercado|atacad|assa[ií]\b|hortifr/i },
-      { k: "transporte", cat: "Transporte", re: /\buber\b|\b99 ?(pop|app|taxi)?\b|\bt[aá]xi\b|\bposto/i }
-    ];
     var LUGARES = [["iFood", /i ?food/i], ["Uber", /\buber\b/i], ["99", /\b99 ?(pop|app|taxi)?\b/i], ["Rappi", /rappi/i], ["Burger King", /burger ?king/i], ["McDonald's", /mc ?donald/i], ["Assaí", /assa[ií]\b/i]];
     function diaADia(m) {
       var out = { tot: 0, de: "", ate: "", lugares: [] }, lg = {};
       GRUPOS.forEach(function (g) { out[g.k] = { tot: 0, n: 0 }; });
       rows(m).forEach(function (x) {
-        var l = x.l; if (l.tipo !== "gasto" || l.fixo || Math.max(1, +l.parcelas || 1) > 1) return;
-        var solto = !l.cat || l.cat === "Outros", g = GRUPOS.filter(function (g) { return l.cat === g.cat || (solto && g.re.test(l.desc || "")); })[0];
-        if (!g) return;
-        out[g.k].tot = r2(out[g.k].tot + x.valor); out[g.k].n++; out.tot = r2(out.tot + x.valor);
+        var l = x.l, g = grupo(l); if (!g) return;
+        out[g].tot = r2(out[g].tot + x.valor); out[g].n++; out.tot = r2(out.tot + x.valor);
         if (!out.de || l.data < out.de) out.de = l.data; if (l.data > out.ate) out.ate = l.data;
         var p = LUGARES.filter(function (p) { return p[1].test(l.desc || ""); })[0], nome = p ? p[0] : String(l.desc || "").trim(), key = nome.toLowerCase();
-        var o = lg[key] = lg[key] || { nome: nome, tot: 0, n: 0, g: g.k }; o.tot = r2(o.tot + x.valor); o.n++;
+        var o = lg[key] = lg[key] || { nome: nome, tot: 0, n: 0, g: g }; o.tot = r2(o.tot + x.valor); o.n++;
       });
       out.lugares = Object.keys(lg).map(function (k) { return lg[k]; }).sort(function (a, b) { return b.tot - a.tot; });
       return out;
@@ -345,7 +350,7 @@ var FinEngine = (function () {
       });
       return out;
     }
-    var nowIdx = function () { var d = new Date(); return d.getFullYear() * 12 + d.getMonth() + 1; };
+    var nowIdx = function () { return mIdx(hojeE()); };
     return { rows: rows, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, assinaturas: assinaturas, diaADia: diaADia, cardOf: cardOf, base: base, autoFat: autoFat };
   }
   /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
@@ -353,7 +358,7 @@ var FinEngine = (function () {
       banco { "YYYY-MM": { v, em } }, vale o que ainda falta lançar, que diminui sozinho); ops [{ id, n, p (parcela), k (vezes), de }] com op = a escolhida;
       gs { comida, mercado, transporte } por mês, da fatura gde em diante. Do que já foi comprado de verdade, só entra o que falta pro valor.
       Quando o mês da fatura chega, as compras dela acabaram: vale o que foi gasto de verdade, mais ou menos que o planejado (se nada foi
-      lançado, segue o planejado). s.hoje "YYYY-MM" só pra teste. O mercado é uma compra só por mês, no dia s.merc (10 se não vier; 0 espalha pelos dias). */
+      lançado, segue o planejado). s.hoje "YYYY-MM" e s.dia (a data inteira) fazem a conta como naquele dia: é assim que o plano guardado é refeito. O mercado é uma compra só por mês, no dia s.merc (10 se não vier; 0 espalha pelos dias). */
   /** contas de todo mês que aceitam cartão direto, sem taxa. As outras vão por Pix ou boleto no crédito, que cobra taxa */
   function semTaxa(l) { return /internet|celular|telefone|\bluz\b|energia|\b[aá]gua\b/i.test(l.desc || ""); }
   /** quanto custa passar v no crédito por Pix no dia d, na fatura que vence em vc. Com s.pixJ (os juros ao mês que o app do banco mostra), é por dia até o
@@ -364,7 +369,7 @@ var FinEngine = (function () {
   }
   function vencFat(c, m) { return mYm(m) + "-" + pad(Math.min(+c.vence || 10, dim(m))); }
   function simular(lancs, cards, s, M) {
-    var real = create(lancs, cards), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
+    var real = create(lancs, cards, s.dia), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
     var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = o.pag || "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
     var doApp = function (c, ym) { var b = c && c.banco && c.banco[ym]; return b && +b.v > 0 ? +b.v : null; }, cSim = cards.filter(function (c) { return c.id === s.card; })[0];
     /* s.por { "YYYY-MM": [{ id, d }] }: contas de todo mês passadas no cartão simulado naquele mês (quem escolhe é o prever). Saem do mês e entram
@@ -395,7 +400,7 @@ var FinEngine = (function () {
         var v = r2((+s.gs[k[0]] || 0) - g[k[0]].tot); if (v > 0) novo({ desc: k[1], valor: v, cat: k[2], fat: mYm(m), prev: +s.gs[k[0]] });
       });
     }
-    return create(out, cards);
+    return create(out, cards, s.dia);
   }
   /** a simulação inteira, pronta pra tela: { e (motor), P (meses do plano), cr (crédito do cartão simulado em cada dia de pagamento), ini, usa, menor }.
       Com s.cartao, em cada mês em que o dinheiro não dá, passa no cartão só as contas que cobrem o que falta, com a menor taxa (s.fora = as que
@@ -409,7 +414,7 @@ var FinEngine = (function () {
       atraso["id do cartão:mês"] = { venc, tot, dias }, enc["YYYY-MM"] = { fat, ce }: quanto o mês gera */
   var IOF = 0.0038, IOFD = 0.000082;
   function prever(lancs, cards, s, M) {
-    var c = cards.filter(function (c) { return c.id === s.card; })[0], real = create(lancs, cards), n = new Date(), hoje = s.dia || n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
+    var c = cards.filter(function (c) { return c.id === s.card; })[0], real = create(lancs, cards, s.dia), n = new Date(), hoje = s.dia || n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
     var J = s.juros && s.juros.on ? s.juros : null, enc = [], ab = {}, atraso = {}, encM = {}, dias = function (a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); };
     var por = {}, pix = {}, usa = {}, mix = {}, misto = !!(s.misto && s.cartao && c), marca = [], e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(Object.assign({}, s, { marca: marca }), ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
     var cm = s.comeca || {};
@@ -545,6 +550,6 @@ var FinEngine = (function () {
     }
     return b.ids;
   }
-  return { create: create, simular: simular, prever: prever, padrao: padrao, semTaxa: semTaxa, custoPix: custoPix, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, simular: simular, prever: prever, padrao: padrao, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
