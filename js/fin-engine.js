@@ -282,7 +282,7 @@ var FinEngine = (function () {
         (s.marca || []).forEach(function (d) { if (mIdx(d) === m && pg.indexOf(d) < 0) pg.push(d); }); pg.sort();
         pg.forEach(function (d) {
           dia = { d: d, itens: [] };
-          ev.forEach(function (x) { if (x.v > 0 && x.d === d) { conta = r2(conta + x.v); dia.itens.push({ k: "ent", desc: x.desc, v: x.v, m: m, para: x.para }); } });
+          ev.forEach(function (x) { if (x.v > 0 && x.d === d) { conta = r2(conta + x.v); dia.itens.push({ k: "ent", id: x.id, desc: x.desc, v: x.v, m: m, para: x.para }); } });
           /* primeiro as contas da casa, depois os cartões: a fatura mais antiga antes, e no mesmo mês as que têm que ser pagas de uma vez
              (s.inteira: ids de cartão) e o cartão da simulação */
           var so1 = function (x) { return x.card && (s.inteira || []).indexOf(x.id) >= 0; };
@@ -295,7 +295,7 @@ var FinEngine = (function () {
           fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0 && !(so1(x) && q < x.falta - 0.004)) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); if (dia.itens.length || !cedo[d]) mes.dias.push(dia);
         });
-        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta, id: x.id, k: x.k }; });
+        mes.conta = conta; mes.falta = fila.map(function (x) { return { desc: x.desc, m: x.m, v: x.falta, id: x.id, k: x.k, ce: x.ce }; });
         mes.fim = r2(conta - deve()); out.push(mes);
       }
       return out;
