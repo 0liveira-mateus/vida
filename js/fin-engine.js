@@ -138,9 +138,8 @@ var FinEngine = (function () {
       Object.keys(lg.L).forEach(function (k) { ab[k] = lg.L[k].open; });
       lancs.forEach(function (l) {
         var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
-        var b = base(l), off = Math.max(0, b - mIdx(l.data));
-        if (l.semana) { Object.keys(ab).forEach(function (k) { if (!on(l, b, +k)) return; var ds = semanas(l, +k), f = ds.filter(function (d) { return d > hoje; }).length; if (f) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, fixoEm(l, +k)) * f / ds.length); }); return; }
-        Object.keys(ab).forEach(function (k) { if (on(l, b, +k) && dayIn(l.data, k - off) > hoje) ab[k] = Math.max(0, ab[k] - valorEm(l, +k, +l.valor)); });
+        var b = base(l);
+        Object.keys(ab).forEach(function (k) { if (on(l, b, +k)) ab[k] = Math.max(0, ab[k] - cobra(l, +k).reduce(function (t, q) { return t + (q.d > hoje ? q.v : 0); }, 0)); });
       });
       return { ab: ab, extra: lg.extra };
     }
@@ -336,22 +335,25 @@ var FinEngine = (function () {
       });
       return out;
     }
+    /** as cobranças de uma assinatura (ou outro fixo no cartão) na fatura k: [{ de (o dia de sempre), d (o dia de verdade), v, reg }]. Ele registra em cobr["YYYY-MM"] = [{ de, d, v }],
+        e o ajuste do mês já traz a soma com os valores de verdade */
+    function cobra(l, k) {
+      var ds = l.semana ? semanas(l, k) : [dayIn(l.data, k - Math.max(0, base(l) - mIdx(l.data)))], reg = {}, tot = valorEm(l, k, fixoEm(l, k)), n = ds.length;
+      ((l.cobr || {})[mYm(k)] || []).forEach(function (q) { if (ds.indexOf(q.de) >= 0 && !reg[q.de]) { reg[q.de] = q; tot -= +q.v; n--; } });
+      return ds.map(function (d) { var q = reg[d]; return q ? { de: d, d: q.d, v: +q.v, reg: true } : { de: d, d: d, v: tot / n }; });
+    }
     /** cobranças que ainda vão acontecer num cartão, de d1 (sem contar) até a fatura M: assinaturas e outros fixos, na data de cada uma */
     function cobrancas(c, d1, M) {
       var out = [];
       lancs.forEach(function (l) {
         var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
-        var b = base(l), off = Math.max(0, b - mIdx(l.data));
-        for (var k = Math.max(b, mIdx(d1)); k <= M; k++) {
-          if (!on(l, b, k)) continue;
-          var v = valorEm(l, k, fixoEm(l, k)), ds = l.semana ? semanas(l, k) : [dayIn(l.data, k - off)];
-          ds.forEach(function (d) { if (d > d1) out.push({ d: d, v: v / ds.length, desc: l.desc }); });
-        }
+        var b = base(l);
+        for (var k = Math.max(b, mIdx(d1)); k <= M; k++) if (on(l, b, k)) cobra(l, k).forEach(function (q) { if (q.d > d1) out.push({ d: q.d, v: q.v, desc: l.desc, id: l.id, k: k, de: q.de, feito: !!q.reg }); });
       });
       return out;
     }
     var nowIdx = function () { return mIdx(hojeE()); };
-    return { rows: rows, gastoMes: gastoMes, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, assinaturas: assinaturas, cardOf: cardOf, base: base, autoFat: autoFat };
+    return { rows: rows, gastoMes: gastoMes, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, cobra: cobra, assinaturas: assinaturas, cardOf: cardOf, base: base, autoFat: autoFat };
   }
   /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
       extra [{ desc, valor, de, ate }] no cartão (o de um mês só é a diferença pro app do banco: quando ele põe o valor do banco no cartão,
@@ -480,27 +482,31 @@ var FinEngine = (function () {
       x.dias.forEach(function (y) { y.itens.forEach(function (q) { var a = q.k === "fat" && AB[q.id + ":" + q.m]; if (!a) return; var j = Math.min(a.ja || 0, -q.v), w = r2(-q.v - j); a.ja = r2((a.ja || 0) - j); if (w <= 0) return; /* o pedaço já pago vem primeiro */ vence(a, y.d); a.falta = Math.max(0, r2(a.falta - w)); a.fim = y.d; }); });
       Object.keys(AB).forEach(function (k) {
         var a = AB[k]; if (a.falta > 0.004) { vence(a, fim); a.fim = fim; }
-        var v = r2(a.v); a.v = 0; if (a.falta <= 0.004) delete AB[k]; if (v <= 0) return; if (seco) { saiu.push({ card: a.id, d: a.fim, v: v }); return; }
+        var v = r2(a.v); a.v = 0; if (a.falta <= 0.004) delete AB[k]; if (v <= 0 || multaJa(a.id, x.m + 1)) return; if (seco) { saiu.push({ card: a.id, d: a.fim, v: v }); return; }
         enc.push({ desc: "Multa e juros", card: a.id, fat: mYm(x.m + 1), v: v, d: a.fim, m: a.m, venc: a.venc });
         var t = atraso[k] = atraso[k] || { venc: a.venc, tot: 0 }; t.tot = r2(t.tot + v); t.fat = x.m + 1; var g = encM[ym] = encM[ym] || { fat: 0, ce: 0 }; g.fat = r2(g.fat + v);
       });
       return saiu;
     };
-    var fecha = function (j) { if (J && P[j].real == null && P[j].m >= mIdx(hoje)) atrasa(P[j]); };
+    /* virou o mês e a multa continua valendo: ela só cai na fatura seguinte. Deixa de contar quando ele ajusta aquela fatura pelo valor do banco (jurosFat) ou quando ela já foi paga */
+    var multaJa = function (id, m) { var ym = mYm(m); return lancs.some(function (l) { return l.jurosFat === ym && l.pag === "card:" + id; }) || m <= mIdx(hoje) && real.contas(m).some(function (q) { return q.kind === "fat" && q.id === id && q.pago; }); };
+    var fecha = function (j) { if (J && P[j].real == null) atrasa(P[j]); };
     /* o limite do cartão não volta na hora em que a fatura é paga. s.volta = [dias úteis pagando pela conta do próprio banco, pagando por outro banco]; sem ele, volta no dia.
        No dia em que só tem o Pix dele, o dinheiro cai na conta dele em outro banco (s.pixPra) e as contas são pagas de lá */
     var VT = c && +c.lim > 0 && s.volta && s.volta.length ? s.volta : null, op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0], comprou = op && op.k ? { desc: op.n, v: r2(op.p * op.k) } : null, evC, livre0, pend0 = [], reg0 = [];
     if (c && +c.lim > 0) { evC = real.cobrancas(c, hoje, M + (VT ? 3 : 1)); livre0 = r2(+c.lim - real.usado(c) + (+(s.cred || {}).dif || 0)); }
     /* fatura que ele já pagou e o banco ainda pode não ter liberado. O que ele registrou com data pra frente só mexe no limite no dia dela */
     if (VT) Object.keys(c.hist || {}).forEach(function (ym) { (c.hist[ym] || []).forEach(function (h) { if (!h.d || h.aj || !(+h.v > 0)) return; var em = uteis(h.d, VT[h.par ? 1 : 0]); if (h.d > hoje) livre0 = r2(livre0 - h.v); if (em > hoje) pend0.push({ d: h.d, v: +h.v, em: em }); }); });
-    if (VT) lancs.forEach(function (l) { if (l.fixo || !(l.tipo === "gasto" && l.pag === "card:" + c.id) || !(l.data > hoje) || !(+l.valor > 0)) return; livre0 = r2(livre0 + +l.valor); reg0.push({ d: l.data, v: +l.valor, desc: l.desc, reg: true, cp: !l.jaPassou && grupo(l) === "mercado" }); });
+    if (VT) lancs.forEach(function (l) { if (l.fixo || !(l.tipo === "gasto" && l.pag === "card:" + c.id) || !(l.data > hoje) || !(+l.valor > 0)) return; livre0 = r2(livre0 + +l.valor); reg0.push({ d: l.data, v: +l.valor, desc: l.desc, id: l.id, reg: true, cp: !l.jaPassou && grupo(l) === "mercado" }); });
     var pend1 = pend0.filter(function (q) { return q.d <= hoje; });
     /* o que gasta o limite de amanhã em diante: cobranças do cartão, comida e transporte (um pouco por dia no mês anterior ao da fatura), o mercado (uma compra só,
        no dia merc; se já passou, amanhã) e os juros do atraso, que ocupam limite assim que a fatura é quitada */
     var gastos = function (ate, multas) {
       var ev = evC.concat(reg0), merc = s.merc == null ? 10 : +s.merc || 0;
       for (var f = mIdx(s.de); f <= ate + 1; f++) e.rows(f).forEach(function (x) {
-        if (!(x.l.prev && x.c && x.c.id === c.id)) return; var a = f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return; if (n < 1) { d0 = dim(a); n = 1; }
+        if (!(x.l.prev && x.c && x.c.id === c.id)) return; var a = f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return;
+        var gx = GRUPOS.filter(function (g) { return g.cat === x.l.cat; })[0], ja = gx && x.l.cat !== "Mercado" ? lancs.reduce(function (t, l) { return l.data && l.data.slice(0, 7) === mYm(a) && l.pag === "card:" + c.id && grupo(l) === gx.k ? Math.max(t, +l.data.slice(8, 10)) : t; }, 0) : 0;
+        if (ja >= d0) { d0 = ja + 1; n = dim(a) - ja; } if (n < 1) { d0 = dim(a); n = 1; }
         if (x.l.cat === "Mercado" && merc) { ev.push({ d: mYm(a) + "-" + pad(Math.min(dim(a), Math.max(d0, merc))), v: x.valor, desc: x.l.desc, so: true, mes: x.l.prev }); return; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.valor / n, desc: x.l.desc, prev: true, mes: x.l.prev }); });
       enc.concat(multas || []).forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso" }); });
       return ev;
@@ -521,11 +527,14 @@ var FinEngine = (function () {
       var D = {}, pe = function (d, v) { D[d] = (D[d] || 0) + v; }, v0 = livre0 - (comprou ? comprou.v : 0), pf = pagaFat(), K;
       ev.forEach(function (q) { if (!q.so) pe(q.d, -q.v); }); passou().forEach(function (l) { if (l.em >= hoje) pe(l.em, -l.valor); }); pend0.forEach(function (q) { if (q.d <= hoje) v0 -= q.v; pe(q.em, q.v); }); Object.keys(pf).forEach(function (d) { if (d >= hoje) pe(pf[d].em, pf[d].v); });
       var menor = function (d1, d2) { var v = v0, m = null; (K = K || Object.keys(D).sort()).some(function (d) { if (d2 && d >= d2) return true; if (d > d1 && !m) m = { d: d1, v: r2(v) }; v += D[d]; if (d >= d1 && (!m || r2(v) < m.v)) m = { d: d, v: r2(v) }; }); return m || { d: d1, v: r2(v) }; };
-      /* o mercado é uma compra só: se no dia escolhido não cabe no limite, vai pro primeiro dia em que ele volta e cabe (até uma semana depois). Não cabendo, fica onde estava */
+      /* o mercado é uma compra só: se no dia escolhido não cabe no limite, vai pro primeiro dia em que ele volta e cabe (até uma semana depois). Não cabendo em nenhum, vai pro dia em que falta menos */
       ev.filter(function (q) { return q.so; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).forEach(function (q) {
         var lim = uteis(q.d, 5), L = [q.d].concat(Object.keys(pf).map(function (d) { return pf[d].em; }), pend0.map(function (z) { return z.em; })).filter(function (d) { return d >= q.d && d <= lim && mIdx(d) === mIdx(q.d); }).sort(), fim = ateVolta(mIdx(q.d), pf), d = L.filter(function (d) { return menor(d, fim).v >= q.v; })[0];
+        if (!d) { var bv = menor(q.d, fim).v; L.forEach(function (x) { var v = menor(x, fim).v; if (v > bv + 1) { bv = v; d = x; } }); }
         if (d && d !== q.d) { q.era = q.d; q.d = d; } pe(q.d, -q.v); K = null;
       });
+      /* quanto fica livre no fim de cada dia em que alguma coisa mexe no limite */
+      menor.dias = function () { var v = v0; return Object.keys(D).sort().map(function (d) { v += D[d]; return { d: d, v: r2(v) }; }); };
       return menor;
     };
     for (var m = mIdx(s.de), i = 0; (s.cartao && c || J) && m <= M; m++, i++) {
@@ -619,7 +628,7 @@ var FinEngine = (function () {
     });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = (pf[y.d] || { v: 0 }).v; if (VT ? y.d < hoje : y.d <= hoje) return;
-      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && !(q.cp && q.d === y.d) && (q.reg ? q.d <= y.d && q.d > ant : q.d < y.d && q.d >= ant)) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes }; g[k].v += q.v; g[k].ds.push(q.d); tot += q.v; } });
+      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && !(q.cp && q.d === y.d) && (q.reg ? q.d <= y.d && q.d > ant : q.d < y.d && q.d >= ant)) { var k = q.desc + (q.prev ? "|" : q.id && !q.reg ? "#" + q.id + (q.feito ? "!" : "") : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes, cs: [] }; g[k].v += q.v; g[k].ds.push(q.d); g[k].cs.push(q); tot += q.v; } });
       var o = { de: ant || hoje, tinha: livre, gastos: r2(tot), gd: Object.keys(g).map(function (k) { g[k].v = r2(g[k].v); return g[k]; }).sort(function (a, b) { return b.prev - a.prev || b.v - a.v; }), pagou: pg };
       /* as linhas somam o total no centavo */
       if (o.gd.length) o.gd[0].v = r2(o.gd[0].v + o.gastos - soma(o.gd, function (q) { return q.v; })); o.gd.forEach(function (q) { q.ds.sort(); });
@@ -635,7 +644,7 @@ var FinEngine = (function () {
     }); });
     /* com a volta demorando, o aperto pode cair entre um pagamento e outro */
     if (VT) { out.volta = VT; out.hoje = hoje; }
-    if (VT && ant) { var ml = menorL(hoje, uteis(ant, 1)); if (!out.menor || ml.v < out.menor.v) out.menor = ml; }
+    if (VT && ant) { var ml = menorL(hoje, uteis(ant, 1)); if (!out.menor || ml.v < out.menor.v) out.menor = ml; out.livre = menorL.dias(); }
     return out;
   }
   /** o padrão do "Misturando" pro mês m: os ids que passam no cartão pra fechar o mês sem faltar, dentro do limite e com o menor custo (multa, juros e taxas).
