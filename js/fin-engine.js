@@ -568,7 +568,7 @@ var FinEngine = (function () {
           var f0 = folga(0), serve = function (v) { var f = folga(v); return f.antes >= (v === sb ? 30 : 49.99) && (f.tudo >= 30 || f0.tudo < 30 && f.tudo >= f0.tudo - txPix(v, d) - 1); /* mês que já não cabia por outro motivo: este Pix só pode pesar os juros dele */ }, min = Math.min(sb, vez ? 50 : Math.max(100, total / 4)), tx = 1 + txPix(1000, d) / 1000, bom = 0;
           /* primeiro tenta o maior: com ele, o mercado do mês espera o limite voltar. Não servindo, o que cabe junto com o mercado */
           [f0.antes + f0.merc, f0.antes].forEach(function (x) { var v = Math.min(sb, r2((x - 50) / tx)); if (bom || v < min) return; if (serve(v)) { bom = v; return; } for (var a = 0, b = v, k = 0; k < 6 && b >= min; k++) { v = r2((a + b) / 2); if (serve(v)) bom = a = v; else b = v; } });
-          if (bom < min) bom = 0; y.v = r2(era + bom); if (bom) posto.push({ d: d, v: bom }); else if (novo) L.pop();
+          if (bom < min) bom = 0; y.v = r2(era + bom); var ja = posto.filter(function (z) { return z.d === d; })[0]; if (bom && ja) ja.v = r2(ja.v + bom); else if (bom) posto.push({ d: d, v: bom }); else if (novo) L.pop();
         }
         /* no dia que só tem esse Pix, ele paga tudo que sai nesse dia */
         roda(m); posto.forEach(function (z) { var y = L.filter(function (y) { return y.d === z.d; })[0], w = P[i].dias.filter(function (y) { return y.d === z.d; })[0]; if (!w || w.itens.some(function (q) { return q.v > 0 && !q.para; })) return; w.itens.forEach(function (q) { if (q.v < 0 && q.id && q.m === m && (q.k === "fat" || q.k === "conta") && y.para.indexOf(q.id) < 0) y.para.push(q.id); }); });
@@ -646,7 +646,7 @@ var FinEngine = (function () {
       r.P.forEach(function (p) { var e = r.enc[mYm(p.m)] || {}, u = r.usa[mYm(p.m)] || {}; nota += (e.fat || 0) + (e.ce || 0) + (u.taxa || 0) + (p.m <= m ? Math.max(0, -p.fim) * 100 : 0); });
       /* com o limite demorando a voltar: cada Pix a mais é um passo a mais pra ele (R$ 5), e chegar no vencimento sem pagar nem 15% da fatura do cartão pode bloquear o cartão que paga o resto */
       if (r.volta) r.P.forEach(function (p) {
-        var c = cards.filter(function (c) { return c.id === s.card; })[0], v = vencFat(c, p.m), f = r.e.contas(p.m).filter(function (q) { return q.kind === "fat" && q.id === c.id; })[0], pg = 0; if (p.m > m) return; ((r.mix[mYm(p.m)] || {}).itens || []).forEach(function (i) { if (i.on && !i.direto && !i.pix) nota += 5; });
+        var c = cards.filter(function (c) { return c.id === s.card; })[0], v = vencFat(c, p.m), f = r.e.contas(p.m).filter(function (q) { return q.kind === "fat" && q.id === c.id; })[0], pg = 0; if (p.m > m) return; ((r.mix[mYm(p.m)] || {}).itens || []).forEach(function (i) { if (i.on && !i.direto && !i.pix) nota += 12; });
         p.dias.forEach(function (d) { d.itens.forEach(function (i) { if (i.v > 0 && i.para) nota += 5; if (i.k === "fat" && i.id === c.id && i.m === p.m && d.d <= v) pg -= i.v; }); });
         if (f && !f.pago && v >= r.hoje && pg < f.valor * 0.15) nota += 100;
       });
