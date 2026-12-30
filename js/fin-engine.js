@@ -508,7 +508,7 @@ var FinEngine = (function () {
         var gx = GRUPOS.filter(function (g) { return g.cat === x.l.cat; })[0], ja = gx && x.l.cat !== "Mercado" ? lancs.reduce(function (t, l) { return l.data && l.data.slice(0, 7) === mYm(a) && l.pag === "card:" + c.id && grupo(l) === gx.k ? Math.max(t, +l.data.slice(8, 10)) : t; }, 0) : 0;
         if (ja >= d0) { d0 = ja + 1; n = dim(a) - ja; } if (n < 1) { d0 = dim(a); n = 1; }
         if (x.l.cat === "Mercado" && merc) { ev.push({ d: mYm(a) + "-" + pad(Math.min(dim(a), Math.max(d0, merc))), v: x.valor, desc: x.l.desc, so: true, mes: x.l.prev }); return; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.valor / n, desc: x.l.desc, prev: true, mes: x.l.prev }); });
-      enc.concat(multas || []).forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso" }); });
+      enc.concat(multas || []).forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso", k: q.fat ? mIdx(q.fat) : 0 }); });
       return ev;
     };
     var passou = function () { var L = []; P.forEach(function (x) { e.rows(x.m + 1).concat(e.rows(x.m)).forEach(function (q) { if (q.l.noCartao && !q.l.jaPassou && L.indexOf(q.l) < 0) L.push(q.l); /* o que ele já registrou (jaPassou) já está no limite usado */ }); }); return L; };
@@ -628,7 +628,7 @@ var FinEngine = (function () {
     });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = (pf[y.d] || { v: 0 }).v; if (VT ? y.d < hoje : y.d <= hoje) return;
-      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && !(q.cp && q.d === y.d) && (q.reg ? q.d <= y.d && q.d > ant : q.d < y.d && q.d >= ant)) { var k = q.desc + (q.prev ? "|" : q.id && !q.reg ? "#" + q.id + (q.feito ? "!" : "") : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes, cs: [] }; g[k].v += q.v; g[k].ds.push(q.d); g[k].cs.push(q); tot += q.v; } });
+      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && !(q.cp && q.d === y.d) && (VT || q.reg ? q.d <= y.d && q.d > ant : q.d < y.d && q.d >= ant)) { var k = q.desc + (q.prev ? "|" : q.id && !q.reg ? "#" + q.id + (q.feito ? "!" : "") : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes, cs: [] }; g[k].v += q.v; g[k].ds.push(q.d); g[k].cs.push(q); tot += q.v; } });
       var o = { de: ant || hoje, tinha: livre, gastos: r2(tot), gd: Object.keys(g).map(function (k) { g[k].v = r2(g[k].v); return g[k]; }).sort(function (a, b) { return b.prev - a.prev || b.v - a.v; }), pagou: pg };
       /* as linhas somam o total no centavo */
       if (o.gd.length) o.gd[0].v = r2(o.gd[0].v + o.gastos - soma(o.gd, function (q) { return q.v; })); o.gd.forEach(function (q) { q.ds.sort(); });
@@ -642,6 +642,12 @@ var FinEngine = (function () {
       o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.pix ? 0 : l.v; }) - soma(o.compras, function (q) { return q.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
       out.cr[y.d] = o; ant = y.d;
     }); });
+    /* tudo que mexe no limite, cada coisa no dia dela: somando a partir do livre de hoje, sai quanto fica livre em qualquer dia. É o que o resumo do cartão mostra */
+    var mov = out.mov = [], de0 = function (d) { return VT ? d >= hoje : d > hoje; };
+    ev.forEach(function (q) { mov.push({ d: q.d < hoje ? hoje : q.d, v: -q.v, tp: q.so ? "compra" : q.prev ? "prev" : q.id && q.k ? "cobra" : "outro", desc: q.desc, id: q.id, k: q.k, de: q.de, reg: !!(q.reg || q.feito), mes: q.mes, era: q.era }); });
+    passa.forEach(function (l) { if (de0(l.em)) mov.push({ d: l.em, v: -l.valor, tp: "passa", desc: l.desc, pix: !!l.ePix, taxa: r2(l.valor - l.semTx) }); });
+    pend0.forEach(function (q) { mov.push({ d: q.em, v: q.v, tp: "volta", de: q.d }); });
+    Object.keys(pf).forEach(function (d) { if (de0(d) && pf[d].v > 0.004) mov.push({ d: pf[d].em, v: pf[d].v, tp: "volta", de: d }); });
     /* com a volta demorando, o aperto pode cair entre um pagamento e outro */
     if (VT) { out.volta = VT; out.hoje = hoje; }
     if (VT && ant) { var ml = menorL(hoje, uteis(ant, 1)); if (!out.menor || ml.v < out.menor.v) out.menor = ml; out.livre = menorL.dias(); }
