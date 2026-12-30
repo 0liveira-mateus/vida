@@ -550,7 +550,9 @@
   const fConta = (k, l, x = {}) => optsConta().length > 1 ? [{ k, l, t: "select", opts: optsConta(), ...x }] : [];
   const doPar = par => guarda("dp" + par, () => { const l = Store.list("lanc").find(l => l.par === par && l.tipo === "entrada"); return l && passe(l); });
   /** a conta de um registro da linha do tempo. O Pix pra ele mesmo cai na conta que ele escolheu, e o que ele paga sai de lá */
-  const bancoDe = q => { const p = q.k === "cc" ? passe(q.l) : q.par ? doPar(q.par) : null, l = q.l || q.c && Store.get(q.c.id) || {}; return p ? p.eu && p.banco || contaPad() : q.ce || l.saque || l.pag === "ce" || q.k === "ini" ? contaPad() : q.b || l.banco || contaPad(); };
+  /** a conta escrita num registro. No cartão, o campo banco é outra coisa (o valor que o app do banco mostrou), então só vale quando é um nome */
+  const bancoL = o => o && typeof o.banco === "string" ? o.banco : "";
+  const bancoDe = q => { const p = q.k === "cc" ? passe(q.l) : q.par ? doPar(q.par) : null, l = q.l || q.c && Store.get(q.c.id) || {}; return p ? p.eu && p.banco || contaPad() : q.ce || l.saque || l.pag === "ce" || q.k === "ini" ? contaPad() : q.b || bancoL(l) || contaPad(); };
   const trocas = M => Store.list("transf").filter(l => l.data && Math.max(M0(), mIdx(l.data)) === M).sort((a, b) => a.data < b.data ? -1 : 1);
   /** com quanto cada conta começa o mês M: o que o anterior deixou. Quando ele disse o valor de verdade, a diferença fica na conta de sempre */
   const contasIni = M => { const a = tudo(M), S = a.deixou != null || M > M0() && a.ini != null ? { ...contasDe(M - 1) } : {}, p = contaPad(); if (a.ini != null) S[p] = c2((S[p] || 0) + a.ini - Object.values(S).reduce((t, v) => t + v, 0)); return S; };
@@ -1712,7 +1714,7 @@
   };
   const pagarParte = (x, M, v = x.falta, dia0 = today()) => V.form({
     title: `${x.desc}, ${mMin(M)}`, values: { valor: v, d: dia0 }, saveLabel: "Salvar",
-    fields: [{ k: "valor", l: x.sav ? "Quanto você guardou" : "Quanto você pagou", t: "money", req: true, hint: `Falta ${brl(x.falta)}${x.parcial ? ` de ${brl(x.valor)}` : ""}.` }, { k: "d", l: "Dia", t: "date", req: true }, ...fConta("b", "De qual conta saiu", { show: o => !o.ce, def: (Store.get(x.id) || {}).banco || contaPad() }), { k: "ce", l: "Paguei com o cheque especial", t: "check", full: true }],
+    fields: [{ k: "valor", l: x.sav ? "Quanto você guardou" : "Quanto você pagou", t: "money", req: true, hint: `Falta ${brl(x.falta)}${x.parcial ? ` de ${brl(x.valor)}` : ""}.` }, { k: "d", l: "Dia", t: "date", req: true }, ...fConta("b", "De qual conta saiu", { show: o => !o.ce, def: bancoL(Store.get(x.id)) || contaPad() }), { k: "ce", l: "Paguei com o cheque especial", t: "check", full: true }],
     onSave: o => somaPago(x, M, +o.valor, o.d, o.ce, null, o.b)
   });
 
