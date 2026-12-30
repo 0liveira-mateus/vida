@@ -192,7 +192,7 @@ var FinEngine = (function () {
     function fluxo(m) {
       if (m < ini) return null;
       var ev = [], ja = {}, d1 = mYm(m) + "-01", fim = mYm(m) + "-" + pad(dim(m)), R = rows(m);
-      R.forEach(function (x) { if (x.l.tipo === "entrada") ev.push({ d: x.data, v: x.valor, cr: 0, k: "ent", desc: x.l.desc, id: x.l.id, para: x.l.para }); });
+      R.forEach(function (x) { if (x.l.tipo === "entrada") ev.push({ d: x.data, v: x.valor, cr: 0, k: "ent", desc: x.l.desc, id: x.l.id, para: x.l.para, quanto: x.l.quanto }); });
       contas(m).forEach(function (c) { ja[c.kind + c.id] = 1; ev.push({ d: c.due, v: -c.valor, cr: 0, k: c.kind === "fat" ? "fat" : c.sav ? "sav" : "conta", desc: c.desc, id: c.id, pago: c.pago }); });
       cards.forEach(function (c) { var v = r2(fatura(c, m)); if (v < 0) ev.push({ d: d1, v: -v, cr: 0, k: "cred", desc: "Crédito na fatura " + c.nome, id: c.id }); });
       R.forEach(function (x) { if (x.c || x.l.tipo === "entrada" || ja["lanc" + x.l.id]) return; var g = { d: x.data, v: -x.valor, cr: 0, k: "gasto", desc: x.l.desc, id: x.l.id, pago: true }; if (x.l.pag === "ce") g.ce = 1; ev.push(g); });
@@ -289,9 +289,10 @@ var FinEngine = (function () {
           fila = fila.concat(novas.filter(function (x) { return x.em === d; })).sort(function (a, b) {
             return a.card - b.card || (a.card ? a.m - b.m || so1(b) - so1(a) || (b.id === s.card) - (a.id === s.card) : 0) || (a.d < b.d ? -1 : a.d > b.d ? 1 : b.falta - a.falta);
           });
-          /* o Pix que ele faz pra ele mesmo tem destino: abate a fatura do cartão da simulação (ou as contas que ele escolheu), antes de qualquer outra */
+          /* o Pix que ele faz pra ele mesmo tem destino: abate a fatura do cartão da simulação (ou as contas que ele escolheu), antes de qualquer outra. quanto {id: v} é o que ele
+             registrou pra cada uma; sem isso, paga na ordem até acabar */
           ev.forEach(function (x) { if (!(x.v > 0) || x.d !== d || !x.para) return; var tem = x.v; [].concat(x.para).forEach(function (id) {
-            var f = fila.filter(function (y) { return (y.card || y.k === "conta") && y.id === id && y.m === m; })[0], q = f ? r2(Math.min(conta, tem, f.falta)) : 0; if (q > 0) { conta = r2(conta - q); tem = r2(tem - q); paga(f, q, dia); } }); });
+            var f = fila.filter(function (y) { return (y.card || y.k === "conta") && y.id === id && y.m === m; })[0], q = f ? r2(Math.min(conta, tem, f.falta, x.quanto && x.quanto[id] != null ? +x.quanto[id] : tem)) : 0; if (q > 0) { conta = r2(conta - q); tem = r2(tem - q); paga(f, q, dia); } }); });
           fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0 && !(so1(x) && q < x.falta - 0.004)) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); if (s.volta) dia.deve = r2(fila.reduce(function (t, x) { return t + (!x.k || x.ce ? x.falta : 0); }, 0)); if (dia.itens.length || !cedo[d]) mes.dias.push(dia);
         });
@@ -492,7 +493,7 @@ var FinEngine = (function () {
     if (c && +c.lim > 0) { evC = real.cobrancas(c, hoje, M + (VT ? 3 : 1)); livre0 = r2(+c.lim - real.usado(c) + (+(s.cred || {}).dif || 0)); }
     /* fatura que ele já pagou e o banco ainda pode não ter liberado. O que ele registrou com data pra frente só mexe no limite no dia dela */
     if (VT) Object.keys(c.hist || {}).forEach(function (ym) { (c.hist[ym] || []).forEach(function (h) { if (!h.d || h.aj || !(+h.v > 0)) return; var em = uteis(h.d, VT[h.par ? 1 : 0]); if (h.d > hoje) livre0 = r2(livre0 - h.v); if (em > hoje) pend0.push({ d: h.d, v: +h.v, em: em }); }); });
-    if (VT) lancs.forEach(function (l) { if (l.fixo || !(l.tipo === "gasto" && l.pag === "card:" + c.id) || !(l.data > hoje) || !(+l.valor > 0)) return; livre0 = r2(livre0 + +l.valor); reg0.push({ d: l.data, v: +l.valor, desc: l.desc, reg: true }); });
+    if (VT) lancs.forEach(function (l) { if (l.fixo || !(l.tipo === "gasto" && l.pag === "card:" + c.id) || !(l.data > hoje) || !(+l.valor > 0)) return; livre0 = r2(livre0 + +l.valor); reg0.push({ d: l.data, v: +l.valor, desc: l.desc, reg: true, cp: !l.jaPassou && grupo(l) === "mercado" }); });
     var pend1 = pend0.filter(function (q) { return q.d <= hoje; });
     /* o que gasta o limite de amanhã em diante: cobranças do cartão, comida e transporte (um pouco por dia no mês anterior ao da fatura), o mercado (uma compra só,
        no dia merc; se já passou, amanhã) e os juros do atraso, que ocupam limite assim que a fatura é quitada */
@@ -610,13 +611,15 @@ var FinEngine = (function () {
     var livre = livre0, ev = gastos(M), ant = "", passa = passou(), pf = pagaFat(), vindo = pend0.slice(), menorL = VT && menorLim(ev);
     out.ini = { d: hoje, livre: livre, compra: comprou }; if (comprou) livre = r2(livre - comprou.v); if (pend1.length) { out.ini.vem = pend1; livre = r2(livre - soma(pend1, function (q) { return q.v; })); }
     /* o dia dessa compra aparece no plano, mesmo sem cair dinheiro nem vencer conta */
-    ev.forEach(function (q) {
+    /* o mercado que ele já registrou continua no dia dele, como estava na previsão */
+    var feitas = VT ? lancs.filter(function (l) { return l.tipo === "gasto" && !l.fixo && !l.jaPassou && l.data && l.pag === "card:" + c.id && +l.valor > 0 && grupo(l) === "mercado"; }).map(function (l) { return { d: l.data, so: true }; }) : [];
+    ev.concat(feitas).forEach(function (q) {
       var x = q.so && P.filter(function (x) { return x.m === mIdx(q.d); })[0]; if (!x || x.dias.some(function (y) { return y.d === q.d; })) return;
       var a = x.dias.filter(function (y) { return y.d < q.d; }).pop(); x.dias.splice(a ? x.dias.indexOf(a) + 1 : 0, 0, { d: q.d, itens: [], conta: a ? a.conta : Math.max(0, x.ini), resta: a ? a.resta : (x.dias[0] || {}).resta || 0 });
     });
     P.forEach(function (x) { x.dias.forEach(function (y) {
       var pg = (pf[y.d] || { v: 0 }).v; if (VT ? y.d < hoje : y.d <= hoje) return;
-      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && (q.reg ? q.d <= y.d && q.d > ant : q.d < y.d && q.d >= ant)) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes }; g[k].v += q.v; g[k].ds.push(q.d); tot += q.v; } });
+      var g = {}, tot = 0; ev.forEach(function (q) { if (!q.so && !(q.cp && q.d === y.d) && (q.reg ? q.d <= y.d && q.d > ant : q.d < y.d && q.d >= ant)) { var k = q.desc + (q.prev ? "|" : ""); g[k] = g[k] || { desc: q.desc, v: 0, ds: [], prev: !!q.prev, mes: q.mes }; g[k].v += q.v; g[k].ds.push(q.d); tot += q.v; } });
       var o = { de: ant || hoje, tinha: livre, gastos: r2(tot), gd: Object.keys(g).map(function (k) { g[k].v = r2(g[k].v); return g[k]; }).sort(function (a, b) { return b.prev - a.prev || b.v - a.v; }), pagou: pg };
       /* as linhas somam o total no centavo */
       if (o.gd.length) o.gd[0].v = r2(o.gd[0].v + o.gastos - soma(o.gd, function (q) { return q.v; })); o.gd.forEach(function (q) { q.ds.sort(); });
@@ -626,7 +629,7 @@ var FinEngine = (function () {
       livre = r2(livre - o.gastos - px); if (!out.menor || livre < out.menor.v) out.menor = { d: y.d, v: livre };
       o.usar = livre = r2(livre + (VT ? 0 : pg)); o.itens = doDia.map(function (l) { return { desc: l.desc, v: l.valor, base: l.semTx, taxa: r2(l.valor - l.semTx), pix: !!l.ePix, para: l.para, custo: l.custo }; });
       /* a compra do mês vem por último no dia, com o limite da fatura paga já de volta */
-      o.compras = ev.filter(function (q) { return q.so && q.d === y.d; }).map(function (q) { return { desc: q.desc, v: q.v, mes: q.mes, era: q.era }; });
+      o.compras = ev.filter(function (q) { return (q.so || q.cp) && q.d === y.d; }).map(function (q) { return { desc: q.desc, v: q.v, mes: q.mes, era: q.era, reg: !!q.cp }; });
       o.fica = livre = r2(livre - soma(o.itens, function (l) { return l.pix ? 0 : l.v; }) - soma(o.compras, function (q) { return q.v; })); if (livre < out.menor.v) out.menor = { d: y.d, v: livre };
       out.cr[y.d] = o; ant = y.d;
     }); });
@@ -662,6 +665,6 @@ var FinEngine = (function () {
     }
     return b.ids;
   }
-  return { create: create, simular: simular, planejado: planejado, prever: prever, padrao: padrao, usosCe: usosCe, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, simular: simular, planejado: planejado, prever: prever, padrao: padrao, usosCe: usosCe, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;

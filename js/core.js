@@ -108,6 +108,7 @@ window.V = (() => {
     const fieldHtml = f => {
       const id = "f_" + f.k, v = val(f), cls = f.full ? "full" : "";
       let ctl;
+      if (f.t === "titulo") return `<p class="full f-tt" data-k="${f.k}">${esc(f.l)}</p>`;
       if (f.t === "textarea") ctl = `<textarea id="${id}" name="${f.k}" placeholder="${esc(f.ph || "")}">${esc(v)}</textarea>`;
       else if (f.t === "select") ctl = `<select id="${id}" name="${f.k}">${f.opts.map(([a, b]) => `<option value="${esc(a)}" ${String(a) === String(v) ? "selected" : ""}>${esc(b)}</option>`).join("")}</select>`;
       else if (f.t === "check") return `<label class="${cls}" data-k="${f.k}" style="grid-template-columns:auto 1fr;align-items:center;gap:10px"><input type="checkbox" id="${id}" name="${f.k}" ${v ? "checked" : ""}><span>${esc(f.l)}</span>${f.hint ? `<small style="grid-column:2;font-weight:400">${esc(f.hint)}</small>` : ""}</label>`;
