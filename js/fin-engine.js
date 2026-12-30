@@ -428,11 +428,11 @@ var FinEngine = (function () {
     var por = {}, pix = {}, usa = {}, mix = {}, misto = !!(s.misto && s.cartao && c), marca = [], e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(Object.assign({}, s, { marca: marca }), ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
     var cm = s.comeca || {};
     /* cada uso do cheque especial, com o que falta cobrir (v), a parte que pegou e ainda tem com ele (g, que também paga juros) e os juros até aqui (j).
-       Os de antes do primeiro mês são o saldo negativo com que ele começa; sem nenhum registrado, vale o previsto (s.comeca) */
+       Os de antes do primeiro mês são o saldo negativo com que ele começa; sem nenhum registrado, vale o previsto (s.comeca: v é o que falta cobrir, g o que guardou) */
     var CE = [], ini1 = s.de + "-01", usos = J ? usosCe(lancs, cards) : [], antes = usos.filter(function (u) { return u.saque && u.d < ini1; }), poeCe = function (k, d, v, g) { CE.push({ k: k, d: d, ult: d, v: v, g: g, usou: r2(v + g), j: r2(v + g) * IOF }); };
     if (J) {
       var rl = (s.real || {})[mYm(mIdx(s.de) - 1)];
-      if (antes.length) antes.forEach(function (u) { poeCe(u.v > 0.004 ? "ini" : "$", u.d, u.v, u.g); }); else if (+cm.v < 0 && cm.desde) poeCe("ini", cm.desde, rl != null ? Math.max(0, -rl) : -cm.v, 0);
+      if (antes.length) antes.forEach(function (u) { poeCe(u.v > 0.004 ? "ini" : "$", u.d, u.v, u.g); }); else if (+cm.v < 0 && cm.desde) poeCe("ini", cm.desde, rl != null ? Math.max(0, -rl) : -cm.v, rl != null ? 0 : +cm.g || 0);
       usos.forEach(function (u) { if (antes.indexOf(u) < 0 && u.d) poeCe(u.k === "solto" && u.v > 0.004 ? u.id : "$", u.d, u.v, u.g); });
     }
     /* os juros do cheque no mês x: por dia, até o dinheiro cobrir. Saem no dia em que cobriu, uma conta por dia. Diz se gerou alguma */
