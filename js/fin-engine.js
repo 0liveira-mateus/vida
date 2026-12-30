@@ -361,6 +361,22 @@ var FinEngine = (function () {
       gs { comida, mercado, transporte } por mês, da fatura gde em diante, e gm { "YYYY-MM": { mercado… } } pro mês que tem valor próprio. Do que já foi comprado de verdade, só entra o que falta pro valor.
       Quando o mês da fatura chega, as compras dela acabaram: vale o que foi gasto de verdade, mais ou menos que o planejado (se nada foi
       lançado, segue o planejado). s.hoje "YYYY-MM" e s.dia (a data inteira) fazem a conta como naquele dia: é assim que o plano guardado é refeito. O mercado é uma compra só por mês, no dia s.merc (10 se não vier; 0 espalha pelos dias). */
+  /** o Pix no crédito que caiu na conta dele em outro banco e, depois, o que ele pagou por essa mesma conta: são dois registros, mas o caminho é o do Pix que já sai pagando.
+      O dinheiro ganha destino (para, quanto), senão a conta acharia que ele cobriu o cheque especial do outro banco no meio do caminho. Não grava nada */
+  function ligaPix(lancs, cards) {
+    var usou = {}, novo = {}, liga = false;
+    lancs.filter(function (g) { return g.jaPassou && g.proprio && g.banco && g.noCartao && g.tipo === "gasto"; }).sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; }).forEach(function (g) {
+      var ent = lancs.filter(function (l) { return l.par === g.par && l.tipo === "entrada"; })[0]; if (!ent) return;
+      var tem = r2(+ent.valor - (g.pagou || []).reduce(function (t, p) { return t + (+p.v || 0); }, 0)), para = [].concat(ent.para || []), quanto = Object.assign({}, ent.quanto), era = tem;
+      cards.concat(lancs).forEach(function (o) { ((o.hist || {})[g.noCartao] || []).forEach(function (h, i) {
+        if (tem <= 0.004 || h.par || h.ce || h.b !== g.banco || !(+h.v > 0) || !(h.d >= g.data)) return;
+        var k = o.id + ":" + i, q = r2(Math.min(tem, +h.v - (usou[k] || 0))); if (q <= 0.004) return;
+        usou[k] = r2((usou[k] || 0) + q); tem = r2(tem - q); quanto[o.id] = r2((+quanto[o.id] || 0) + q); if (para.indexOf(o.id) < 0) para.push(o.id);
+      }); });
+      if (tem !== era) { novo[ent.id] = Object.assign({}, ent, { para: para, quanto: quanto }); liga = true; }
+    });
+    return liga ? lancs.map(function (l) { return novo[l.id] || l; }) : lancs;
+  }
   /** contas de todo mês que aceitam cartão direto, sem taxa. As outras vão por Pix ou boleto no crédito, que cobra taxa */
   function semTaxa(l) { return /internet|celular|telefone|\bluz\b|energia|\b[aá]gua\b/i.test(l.desc || ""); }
   /** quanto custa passar v no crédito por Pix no dia d, na fatura que vence em vc. Com s.pixJ (os juros ao mês que o app do banco mostra), é por dia até o
@@ -373,6 +389,7 @@ var FinEngine = (function () {
   /** quanto ele planejou gastar no mês M com mercado, comida ou transporte: o valor daquele mês (s.gm["YYYY-MM"]) ou, sem ele, o de todo mês (s.gs), da fatura gde em diante */
   function planejado(s, k, M) { var q = (s.gm || {})[mYm(M)]; return q && q[k] != null ? +q[k] || 0 : s.gs && (s.gde || s.de) && M + 1 >= mIdx(s.gde || s.de) ? +s.gs[k] || 0 : 0; }
   function simular(lancs, cards, s, M) {
+    lancs = ligaPix(lancs, cards);
     var real = create(lancs, cards, s.dia), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
     var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = o.pag || "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
     var doApp = function (c, ym) { var b = c && c.banco && c.banco[ym]; return b && +b.v > 0 ? +b.v : null; }, cSim = cards.filter(function (c) { return c.id === s.card; })[0];
@@ -496,7 +513,7 @@ var FinEngine = (function () {
     var VT = c && +c.lim > 0 && s.volta && s.volta.length ? s.volta : null, op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0], comprou = op && op.k ? { desc: op.n, v: r2(op.p * op.k) } : null, evC, livre0, pend0 = [], reg0 = [];
     if (c && +c.lim > 0) { evC = real.cobrancas(c, hoje, M + (VT ? 3 : 1)); livre0 = r2(+c.lim - real.usado(c) + (+(s.cred || {}).dif || 0)); }
     /* fatura que ele já pagou e o banco ainda pode não ter liberado. O que ele registrou com data pra frente só mexe no limite no dia dela */
-    if (VT) Object.keys(c.hist || {}).forEach(function (ym) { (c.hist[ym] || []).forEach(function (h) { if (!h.d || h.aj || !(+h.v > 0)) return; var em = uteis(h.d, VT[h.par ? 1 : 0]); if (h.d > hoje) livre0 = r2(livre0 - h.v); if (em > hoje) pend0.push({ d: h.d, v: +h.v, em: em }); }); });
+    if (VT) Object.keys(c.hist || {}).forEach(function (ym) { (c.hist[ym] || []).forEach(function (h) { if (!h.d || h.aj || !(+h.v > 0)) return; var em = uteis(h.d, VT[h.par || h.b && String(c.nome).indexOf(h.b) !== 0 ? 1 : 0]); if (h.d > hoje) livre0 = r2(livre0 - h.v); if (em > hoje) pend0.push({ d: h.d, v: +h.v, em: em }); }); });
     if (VT) lancs.forEach(function (l) { if (l.fixo || !(l.tipo === "gasto" && l.pag === "card:" + c.id) || !(l.data > hoje) || !(+l.valor > 0)) return; livre0 = r2(livre0 + +l.valor); reg0.push({ d: l.data, v: +l.valor, desc: l.desc, id: l.id, reg: true, cp: !l.jaPassou && grupo(l) === "mercado" }); });
     var pend1 = pend0.filter(function (q) { return q.d <= hoje; });
     /* o que gasta o limite de amanhã em diante: cobranças do cartão, comida e transporte (um pouco por dia no mês anterior ao da fatura), o mercado (uma compra só,
