@@ -404,7 +404,7 @@
     pedeAviso(); V.pc.poe(K_ENV(id), { fase: "juntando" });
     try { const blob = montaPdf(await carregaPdf(), cv), nome = nomePdf(cv); if (!c.pdf || c.pdf.marca !== marcaCv(cv)) guardaPdf(cv, blob, true).catch(() => {});
       await Store.put("candidatura", { ...mudaSit(c, "Candidatando"), filaEnvio: "", aviso: null, envio: { est: "enviando", em: new Date().toISOString() } }, id);
-      const t = await V.pc.pedir("vagas-enviar", { ok: true, ver: !!ver, fila: c.filaEnvio || "", vaga: { vaga: c.vaga, empresa: c.empresa, link: linkEnvio(c), site: c.site || "", descricao: String(c.descricao || "").slice(0, 9000) }, pessoa: contato(cv), cv: comTexto(semContato(cv)), apresentacao: c.apresentacao || "", respostas: [...(c.respostas || []), ...(pv().respostas || [])], pdf: { nome, b64: await b64(blob) } }, { marca: id, denovo: true, nome: K_ENV(id) });
+      const t = await V.pc.pedir("vagas-enviar", { ok: true, ver: !!ver, fila: c.filaEnvio || "", vaga: { vaga: c.vaga, empresa: c.empresa, link: linkEnvio(c), conferida: (c.direto || {}).certeza === "certeza", site: c.site || "", descricao: String(c.descricao || "").slice(0, 9000) }, pessoa: contato(cv), cv: comTexto(semContato(cv)), apresentacao: c.apresentacao || "", respostas: [...(c.respostas || []), ...(pv().respostas || [])], pdf: { nome, b64: await b64(blob) } }, { marca: id, denovo: true, nome: K_ENV(id) });
       if (!t) await Store.put("candidatura", { envio: c.envio || null, filaEnvio: c.filaEnvio || "" }, id); /* nem começou: não fica como se tivesse parado no meio */
       else if (t.estado !== "rodando") guardaEnvio(id, V.pc.estado(K_ENV(id))); } catch (e) { V.pc.poe(K_ENV(id), null); V.fail(e); } };
   /** o que voltou do site. "Candidatei" só quando a página confirmou */
