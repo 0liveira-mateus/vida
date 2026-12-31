@@ -268,7 +268,10 @@ var FinEngine = (function () {
         else fila.forEach(function (x) { var q = Math.min(-dif, x.falta); x.falta = r2(x.falta - q); dif = r2(dif + q); });
         fila = fila.filter(lista);
       };
-      var paga = function (x, q, dia) { x.falta = r2(x.falta - q); x.n++; resta = r2(resta - q); dia.itens.push({ k: x.k, id: x.id, desc: x.desc, v: -q, m: x.m, pago: x.pago, ce: x.ce, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
+      var paga = function (x, q, dia) { x.falta = r2(x.falta - q); x.n++; resta = r2(resta - q);
+        /* o Pix e o salário pagando a mesma fatura no mesmo dia: é um pagamento só */
+        var ja = x.id && dia.itens.filter(function (y) { return y.v < 0 && y.id === x.id && y.k === x.k && y.m === x.m; })[0]; if (ja) { ja.v = r2(ja.v - q); return; }
+        dia.itens.push({ k: x.k, id: x.id, desc: x.desc, v: -q, m: x.m, pago: x.pago, ce: x.ce, parte: x.n > 1 || x.falta > 0.004 ? x.n : 0 }); };
       if (s.comeca) fica(+s.comeca.v || 0, s.comeca.desc, de);
       for (var m = de; m <= M; m++) {
         var tem = real[mYm(m - 1)], era = r2(conta - deve());
@@ -277,8 +280,8 @@ var FinEngine = (function () {
         (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k !== "uso") ev.push(x); }); });
         ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
         if (!pg.length) pg.push(mYm(m) + "-01");
-        /* contando juros, o que sobrou do mês anterior paga as faturas no vencimento, sem esperar o próximo dinheiro (menos de R$ 100 espera) */
-        var cedo = {}, p0 = pg.slice().sort()[0]; if (s.juros && s.juros.on && conta >= 100) ev.forEach(function (x) { if (x.k === "fat" && !x.pago && x.d < p0 && !cedo[x.d]) { cedo[x.d] = 1; pg.push(x.d); } }); pg.sort();
+        /* contando juros, o que sobrou do mês anterior paga as faturas e as contas no dia delas, sem esperar o próximo dinheiro (menos de R$ 100 espera) */
+        var cedo = {}, p0 = pg.slice().sort()[0]; if (s.juros && s.juros.on && conta >= 100) ev.forEach(function (x) { if ((x.k === "fat" || (x.k === "conta" || x.k === "sav") && !(s.quando || {})[x.id]) && !x.pago && x.d < p0 && !cedo[x.d]) { cedo[x.d] = 1; pg.push(x.d); } }); pg.sort();
         /* o que ele usou do cheque especial fica devendo até o próximo dinheiro cair. Sem dinheiro depois, passa pro mês seguinte */
         ev.forEach(function (x) { if (x.ce && !pg.some(function (d) { return d >= x.d; })) { cedo[x.d] = 1; pg.push(x.d); } }); pg.sort();
         var resta = r2(deve() + mes.sai);
@@ -438,9 +441,10 @@ var FinEngine = (function () {
     cards.forEach(function (c) { Object.keys(c.banco || {}).forEach(function (ym) { var b = doApp(c, ym), v = b == null ? 0 : r2(b - real.fatura(c, mIdx(ym))); if (v > 0) novo({ desc: "Ainda não lançado, pelo app do banco", valor: v, cat: "Outros", fat: ym, pag: "card:" + c.id }); }); });
     (s.extra || []).forEach(function (x) { if ((!x.ate || x.ate === x.de) && doApp(cSim, x.de) != null) return; novo({ desc: x.desc, valor: +x.valor, cat: "Outros", fixo: true, fat: x.de, fim: x.ate || x.de }); });
     if (op && op.k) novo({ desc: op.n, valor: r2(op.p * op.k), parcelas: op.k, cat: "Outros", fat: op.de });
-    var d = new Date(), agora = s.hoje ? mIdx(s.hoje) : d.getFullYear() * 12 + d.getMonth() + 1;
-    if (s.gs || s.gm) for (var m = mIdx(s.gde || s.de); m <= M; m++) {
-      var g = real.gastoMes(m - 1); if (m <= agora && g.tot > 0) continue;
+    var d = new Date(), agora = s.hoje ? mIdx(s.hoje) : d.getFullYear() * 12 + d.getMonth() + 1, dia = s.dia || d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate());
+    /* até a fatura de M + 1: é nela que caem o mercado e o Uber do mês M */
+    if (s.gs || s.gm) for (var m = mIdx(s.gde || s.de); m <= M + 1; m++) {
+      var g = real.gastoMes(m - 1); if ((m <= agora || cSim && real.autoFat(cSim, dia) > m) && g.tot > 0) continue; /* a fatura já fechou: o que ele comprar agora cai na outra */
       [["comida", "Comida pronta", "Restaurantes e delivery"], ["mercado", "Mercado", "Mercado"], ["transporte", "Uber e transporte", "Transporte"]].forEach(function (k) {
         var q = planejado(s, k[0], m - 1), v = r2(q - g[k[0]].tot); if (v > 0) novo({ desc: k[1], valor: v, cat: k[2], fat: mYm(m), prev: q });
       });
@@ -541,14 +545,15 @@ var FinEngine = (function () {
     if (VT) lancs.forEach(function (l) { if (l.fixo || !(l.tipo === "gasto" && l.pag === "card:" + c.id) || !(l.data > hoje) || !(+l.valor > 0)) return; livre0 = r2(livre0 + +l.valor); reg0.push({ d: l.data, v: +l.valor, desc: l.desc, id: l.id, reg: true, cp: !l.jaPassou && grupo(l) === "mercado" }); });
     var pend1 = pend0.filter(function (q) { return q.d <= hoje; });
     /* o que gasta o limite de amanhã em diante: cobranças do cartão, comida e transporte (um pouco por dia no mês anterior ao da fatura), o mercado (uma compra só,
-       no dia merc; se já passou, amanhã) e os juros do atraso, que ocupam limite assim que a fatura é quitada */
+       no dia merc; se já passou, hoje) e os juros do atraso, que ocupam limite assim que a fatura é quitada */
     var gastos = function (ate, multas) {
       var ev = evC.concat(reg0), merc = s.merc == null ? 10 : +s.merc || 0;
       for (var f = mIdx(s.de); f <= ate + 1; f++) e.rows(f).forEach(function (x) {
         if (!(x.l.prev && x.c && x.c.id === c.id)) return; var a = f - 1, d0 = mIdx(hoje) === a ? +hoje.slice(8, 10) + 1 : 1, n = dim(a) - d0 + 1; if (a < mIdx(hoje)) return;
         var gx = GRUPOS.filter(function (g) { return g.cat === x.l.cat; })[0], ja = gx && x.l.cat !== "Mercado" ? lancs.reduce(function (t, l) { return l.data && l.data.slice(0, 7) === mYm(a) && l.pag === "card:" + c.id && grupo(l) === gx.k ? Math.max(t, +l.data.slice(8, 10)) : t; }, 0) : 0;
         if (ja >= d0) { d0 = ja + 1; n = dim(a) - ja; } if (n < 1) { d0 = dim(a); n = 1; }
-        if (x.l.cat === "Mercado" && merc) { ev.push({ d: mYm(a) + "-" + pad(Math.min(dim(a), Math.max(d0, merc))), v: x.valor, desc: x.l.desc, so: true, mes: x.l.prev }); return; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.valor / n, desc: x.l.desc, prev: true, mes: x.l.prev }); });
+        /* o dia do mercado chegou (ou passou) e ele ainda não comprou: é hoje, não amanhã */
+        if (x.l.cat === "Mercado" && merc) { ev.push({ d: mYm(a) + "-" + pad(Math.min(dim(a), Math.max(VT && mIdx(hoje) === a ? +hoje.slice(8, 10) : d0, merc))), v: x.valor, desc: x.l.desc, so: true, mes: x.l.prev, dia: mYm(a) + "-" + pad(Math.min(dim(a), merc)) }); return; } for (var d = d0; d < d0 + n; d++) ev.push({ d: mYm(a) + "-" + pad(d), v: x.valor / n, desc: x.l.desc, prev: true, mes: x.l.prev }); });
       enc.concat(multas || []).forEach(function (q) { if (q.card === c.id) ev.push({ d: q.d, v: q.v, desc: q.desc + " do atraso", k: q.fat ? mIdx(q.fat) : 0 }); });
       return ev;
     };
@@ -570,7 +575,7 @@ var FinEngine = (function () {
       var menor = function (d1, d2) { var v = v0, m = null; (K = K || Object.keys(D).sort()).some(function (d) { if (d2 && d >= d2) return true; if (d > d1 && !m) m = { d: d1, v: r2(v) }; v += D[d]; if (d >= d1 && (!m || r2(v) < m.v)) m = { d: d, v: r2(v) }; }); return m || { d: d1, v: r2(v) }; };
       /* o mercado é uma compra só: se no dia escolhido não cabe no limite, vai pro primeiro dia em que ele volta e cabe (até uma semana depois). Não cabendo em nenhum, vai pro dia em que falta menos */
       ev.filter(function (q) { return q.so; }).sort(function (a, b) { return a.d < b.d ? -1 : 1; }).forEach(function (q) {
-        var lim = uteis(q.d, 5), L = [q.d].concat(Object.keys(pf).map(function (d) { return pf[d].em; }), pend0.map(function (z) { return z.em; })).filter(function (d) { return d >= q.d && d <= lim && mIdx(d) === mIdx(q.d); }).sort(), fim = ateVolta(mIdx(q.d), pf), d = L.filter(function (d) { return menor(d, fim).v >= q.v; })[0];
+        var lim = uteis(q.dia || q.d, 5) /* a semana conta do dia escolhido, não de hoje: senão o mercado andaria um dia a cada dia */, L = [q.d].concat(Object.keys(pf).map(function (d) { return pf[d].em; }), pend0.map(function (z) { return z.em; })).filter(function (d) { return d >= q.d && d <= lim && mIdx(d) === mIdx(q.d); }).sort(), fim = ateVolta(mIdx(q.d), pf), d = L.filter(function (d) { return menor(d, fim).v >= q.v; })[0];
         if (!d) { var bv = menor(q.d, fim).v; L.forEach(function (x) { var v = menor(x, fim).v; if (v > bv + 1) { bv = v; d = x; } }); }
         if (d && d !== q.d) { q.era = q.d; q.d = d; } pe(q.d, -q.v); K = null;
       });
