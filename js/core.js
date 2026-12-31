@@ -78,7 +78,7 @@ window.V = (() => {
 
   /* apagar com desfazer */
   V.remove = async (id, label) => {
-    try { const old = await Store.del(id); if (old) V.toast(`${label || "Registro"} excluído.`, () => Store.put(old.tipo, old.dados, old.id).catch(V.fail)); } catch (e) { V.fail(e); }
+    try { const old = await Store.del(id); if (old) V.toast(`${label || "Registro"} ${/a$/.test(label || "") ? "excluída" : "excluído"}.`, () => Store.put(old.tipo, old.dados, old.id).catch(V.fail)); } catch (e) { V.fail(e); }
   };
 
   /** Folha de opções: lista de ações num modal (no celular sobe de baixo). itens: [{l, sub, ic, fn, perigo}] */

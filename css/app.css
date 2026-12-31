@@ -1227,6 +1227,7 @@ dialog.finj{width:min(560px,calc(100% - 24px))}.finj .dh strong{font-family:var(
 .as-r{display:flex;align-items:center;gap:10px;border-top:1px solid var(--line);min-height:52px}.as-r>.num{font-size:14px;white-space:nowrap}
 .as-n{all:unset;box-sizing:border-box;flex:1;min-width:0;cursor:pointer;padding:7px 0;min-height:44px}.as-n b{display:block;font-weight:500;overflow-wrap:anywhere}.as-n small{color:var(--mute);font-size:13px}
 .as-n:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:8px}
+.as-b{min-height:44px;padding:0 14px;border-radius:99px;font-size:14px;white-space:nowrap}.as-x{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:10px 16px;border-top:1px solid var(--line);padding-top:14px}.as-x p{flex:1 1 200px;margin:0;font-size:14px;line-height:1.45;color:var(--mute)}.as-x button{min-height:44px}
 .bar.pass i{background:var(--neg)}
 /* planejado do mês */
 .pln .gl{padding:12px 0 6px}.pln .gl-v{font-size:18px}.finj .pln .gl-a button{min-height:44px;padding:0 16px;border-radius:99px;font-size:14px}.pln+.vem-t{margin-bottom:0}

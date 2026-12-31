@@ -9,7 +9,7 @@
      fat (YYYY-MM): mês da 1ª fatura/parcela; vazio = calculado pelo fechamento do cartão
      ref (YYYY-MM): "conta no mês de" (ex.: salário que cai dia 30 e conta no mês seguinte)
      abre: true = entrada fixa do dia 28 em diante que cai no fim do mês anterior e abre o mês. Sem isso, cai no próprio mês
-     fixo, semana (repete toda semana a partir de data, em vez de todo mês), fim (YYYY-MM), skip [YYYY-MM] (meses pulados), venc (data), pagos [YYYY-MM]
+     fixo, semana (repete toda semana a partir de data, em vez de todo mês), fim (YYYY-MM), skip [YYYY-MM] (meses pulados), paradas [{ de, ate }] (cancelada depois de "de" e até "ate"), fora [YYYY-MM-DD] (dias tirados), venc (data), pagos [YYYY-MM]
    Cartão: nome, vence (dia), fecha (dia), lim, pg { "YYYY-MM": valor pago naquela fatura } */
 var FinEngine = (function () {
   var pad = function (n) { return String(n).padStart(2, "0"); };
@@ -49,7 +49,20 @@ var FinEngine = (function () {
       if (c) return autoFat(c, l.data);
       return mIdx(l.ref || l.data);
     };
-    var on = function (l, b, m) { return m >= b && (!l.fim || m <= mIdx(l.fim)) && (l.skip || []).indexOf(mYm(m)) < 0; };
+    var on = function (l, b, m) { return m >= b && (!l.fim || m <= mIdx(l.fim)) && (l.skip || []).indexOf(mYm(m)) < 0 && (!!l.semana || !mexeu(l) || vale(l, diaDe(l, b, m), m)); };
+    /* assinatura cancelada (30/12: "a partir disso ela não conte mais, mas não suma das contas dos meses anteriores… e também poder reativar"):
+       paradas = [{ de, ate }], o que cai depois de "de" não conta, até o dia "ate" em que ela volta (sem ate, continua cancelada); fora = [dias] tirados um por um.
+       O que ele já registrou como cobrado ou pago aconteceu, então conta sempre */
+    var mexeu = function (l) { return !!(l.paradas && l.paradas.length || l.fora && l.fora.length); };
+    /** o dia em que um gasto de todo mês cai no mês (ou fatura) m */
+    function diaDe(l, b, m) { return cardOf(l) ? dayIn(l.data, m - Math.max(0, b - mIdx(l.data))) : l.tipo === "entrada" ? caiEm(l, m) : dayIn(l.venc || l.data, m); }
+    function vale(l, d, m) {
+      if (!mexeu(l)) return true;
+      if (m != null && !cardOf(l) ? (l.pagos || []).indexOf(mYm(m)) >= 0 || !l.semana && +(l.partes || {})[mYm(m)] > 0 : Object.keys(l.cobr || {}).some(function (k) { return (l.cobr[k] || []).some(function (q) { return q.de === d; }); })) return true;
+      return (l.fora || []).indexOf(d) < 0 && !(l.paradas || []).some(function (p) { return d > p.de && (!p.ate || d < p.ate); });
+    }
+    /** todos os dias em que um gasto que repete conta no mês (ou fatura) m */
+    function datas(l, m) { var b = base(l); return !on(l, b, m) ? [] : l.semana ? semanas(l, m) : [diaDe(l, b, m)]; }
 
     /** os dias em que um gasto de toda semana (fixo + semana) é cobrado no mês m: no cartão, os que caem naquela fatura; fora dele, os do mês */
     var guarda = {}, uma = function (k, f) { return k in guarda ? guarda[k] : (guarda[k] = f()); };
@@ -58,7 +71,7 @@ var FinEngine = (function () {
       var c = cardOf(l), p = String(l.data).split("-").map(Number), t = Date.UTC(p[0], p[1] - 1, p[2]), sem = 6048e5, a = Date.UTC(Math.floor((m - 3) / 12), (m - 3) % 12, 1), out = [];
       if (isNaN(t)) return out;
       if (a > t) t += Math.floor((a - t) / sem) * sem;
-      for (; ; t += sem) { var d = new Date(t).toISOString().slice(0, 10), k = c ? autoFat(c, d) : mIdx(d); if (k > m) return out; if (k === m) out.push(d); }
+      for (; ; t += sem) { var d = new Date(t).toISOString().slice(0, 10), k = c ? autoFat(c, d) : mIdx(d); if (k > m) return out; if (k === m && vale(l, d, m)) out.push(d); }
     }
     /** quanto um gasto fixo soma no mês m, antes do ajuste do mês */
     var fixoEm = function (l, m) { return l.semana ? r2(+l.valor * semanas(l, m).length) : +l.valor; };
@@ -310,7 +323,8 @@ var FinEngine = (function () {
         if (l.tipo !== "gasto" || (l.cat !== "Assinaturas" && !/assinatura/i.test(l.desc || ""))) return;
         var b = base(l), n = Math.max(1, +l.parcelas || 1), o = { l: l, c: cardOf(l), dia: +String(l.data).slice(8, 10), ano: 0, chave: chave(l.desc) }, i;
         if (l.fixo) {
-          if (l.fim && m > mIdx(l.fim)) return;
+          if (l.fim && m > mIdx(l.fim) || l.virou) return;
+          var pr = (l.paradas || []).filter(function (p) { return !p.ate; })[0]; if (pr) o.parou = pr.de; /* cancelada: não entra no total por mês */
           o.tipo = "mes"; o.valor = l.semana ? r2(l.valor * 52 / 12) : +l.valor; /* toda semana: a média por mês */
           for (i = 0; i < 12; i++) if (on(l, b, m + i)) o.ano += valorEm(l, m + i, fixoEm(l, m + i));
         } else if (n > 1) {
@@ -322,8 +336,8 @@ var FinEngine = (function () {
       });
       var q = {}, kk = function (o) { return o.chave + "|" + (o.c ? o.c.id : "") + "|" + r2(o.valor); };
       /* só o que se repete pode estar cadastrado duas vezes. As lançadas uma vez são cobranças de verdade (a Apple dele cobra toda semana) */
-      out.forEach(function (o) { if (o.tipo !== "uma") q[kk(o)] = (q[kk(o)] || 0) + 1; });
-      out.forEach(function (o) { o.rep = o.tipo === "uma" ? 1 : q[kk(o)]; });
+      out.forEach(function (o) { if (o.tipo !== "uma" && !o.parou) q[kk(o)] = (q[kk(o)] || 0) + 1; });
+      out.forEach(function (o) { o.rep = o.tipo === "uma" || o.parou ? 1 : q[kk(o)]; });
       return out.sort(function (a, b) { return b.valor - a.valor; });
     }
 
@@ -338,7 +352,7 @@ var FinEngine = (function () {
     /** as cobranças de uma assinatura (ou outro fixo no cartão) na fatura k: [{ de (o dia de sempre), d (o dia de verdade), v, reg }]. Ele registra em cobr["YYYY-MM"] = [{ de, d, v }],
         e o ajuste do mês já traz a soma com os valores de verdade */
     function cobra(l, k) {
-      var ds = l.semana ? semanas(l, k) : [dayIn(l.data, k - Math.max(0, base(l) - mIdx(l.data)))], reg = {}, tot = valorEm(l, k, fixoEm(l, k)), n = ds.length;
+      var ds = l.semana ? semanas(l, k) : [dayIn(l.data, k - Math.max(0, base(l) - mIdx(l.data)))].filter(function (d) { return vale(l, d, k); }), reg = {}, tot = valorEm(l, k, fixoEm(l, k)), n = ds.length;
       ((l.cobr || {})[mYm(k)] || []).forEach(function (q) { if (ds.indexOf(q.de) >= 0 && !reg[q.de]) { reg[q.de] = q; tot -= +q.v; n--; } });
       return ds.map(function (d) { var q = reg[d]; return q ? { de: d, d: q.d, v: +q.v, reg: true } : { de: d, d: d, v: tot / n }; });
     }
@@ -353,7 +367,7 @@ var FinEngine = (function () {
       return out;
     }
     var nowIdx = function () { return mIdx(hojeE()); };
-    return { rows: rows, gastoMes: gastoMes, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, cobra: cobra, assinaturas: assinaturas, cardOf: cardOf, base: base, autoFat: autoFat };
+    return { rows: rows, gastoMes: gastoMes, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, cobra: cobra, datas: datas, vale: vale, assinaturas: assinaturas, cardOf: cardOf, base: base, autoFat: autoFat };
   }
   /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
       extra [{ desc, valor, de, ate }] no cartão (o de um mês só é a diferença pro app do banco: quando ele põe o valor do banco no cartão,
