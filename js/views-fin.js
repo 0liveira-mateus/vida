@@ -56,7 +56,7 @@
   const feito = l => { if (!jaVeio(l)) return l; const ym = l.ref || (contaJa(l) ? FinEngine.INICIO : l.data.slice(0, 7)); return { ...l, pagos: [ym], hist: { [ym]: [{ v: +l.valor, d: l.data }] } }; };
   /* 30/12: "se eu coloquei que é recorrente, vai ser sempre naquela data, naquele dia do mês". O que ele adiciona com "Repete todo mês" vale no lugar do que o plano já contava
      com o mesmo nome e o mesmo jeito de pagar (uma assinatura mensal dele entrava junto com a semanal do plano). A do plano para no mês em que a dele começa. É só na conta: o
-     registro não muda, e se ele tirar a dele a do plano volta. "São duas diferentes" (outra: true) deixa as duas. Devolve id do plano → a dele */
+     registro não muda. Se ele tirar ou cancelar a dele, a do plano para junto (31/12: ele cancelou e a semanal do plano voltou a contar sozinha). "São duas diferentes" (outra: true) deixa as duas. Devolve id do plano → a dele */
   const nomeRep = t => palavras(t).filter(p => !/^(assinatura|mensalidade)$/.test(p));
   const viaRep = l => String(l.pag || "").startsWith("card:") ? l.pag : "";
   const trocasRep = () => guarda("tr", () => { const T = new Map(); if (!doPlano()) return T; const L = Store.list("lanc").filter(l => l.fixo && l.tipo === "gasto" && l.data), tem = (A, B) => A.every(p => B.includes(p));
@@ -156,6 +156,7 @@
       /* parcelado é um registro só: excluir apaga todas as parcelas, de todas as faturas e das Parcelas */
       onDelete: l.id ? () => { const n = +l.parcelas || 1;
         if (n > 1 && !confirm(`“${l.desc}” é uma compra só, com ${n} parcelas. Excluir apaga a compra inteira: some de todas as faturas e das Parcelas.\n\nSe quer só ajustar quantas já foram pagas, cancele e mude "Parcelas já pagas".\n\nExcluir mesmo assim?`)) return;
+        if (l.fixo && l.tipo === "gasto") return tiraTudo(Store.get(l.id), "Registro excluído.").catch(V.fail);
         V.remove(l.id, n > 1 ? "Compra parcelada" : "Registro"); } : null,
       extra: l.id && l.fixo && l.tipo === "gasto" ? repBox(l) : ""
     });
@@ -718,7 +719,7 @@
       vai aparecer em 5 de janeiro"). Um só por cartão no mês, sempre no fim, depois do último lançamento do mês (de qualquer tipo), igual na simulação e na tela de verdade. Tudo que ele soma já apareceu em cima, no dia dele.
       r = { nome, ate, ini: [o que é, quanto, explicação], L: [{ d, q (no lugar do dia), n, v, s }], fica, volta: [{ v, em }] } */
   const resumoCr = r => noB("Cartão", "", `<section class="et-g cr rsm"><h4>Resumo do cartão ${esc(r.nome)}, até ${esc(diaT(r.ate))}</h4><dl class="et-c"><div class="ini"><dt>${esc(r.ini[0])}${r.ini[2] ? ` <small>${esc(r.ini[2])}</small>` : ""}</dt><dd class="num">${esc(saldoT(r.ini[1]))}</dd></div>${r.L.map(q => `<div><dt><small class="num">${esc(q.q || (q.d ? diaT(q.d) : ""))}</small><span>${esc(q.n)}${q.s ? ` <small>${esc(q.s)}</small>` : ""}</span></dt><dd class="num">${esc(sinal(q.v))}</dd></div>`).join("")}<div class="tt"><dt>Fica livre em ${esc(diaT(r.ate))}</dt><dd class="num ${r.fica < -.004 ? "neg" : ""}">${esc(saldoT(r.fica))}</dd></div></dl>${r.volta.map(q => `<p class="et-v">Ainda ${q.v < 2 ? "volta" : "voltam"} ${esc(brl(q.v))} até ${esc(diaT(q.em))}, do que você pagou da fatura.</p>`).join("")}</section>`, "tx rs");
-  const livreP = (nome, v, s = "") => `<p>Livre no cartão ${esc(nome)} <b class="num${v < -.004 ? " neg" : ""}">${esc(saldoT(v))}</b>${s ? ` <small>${esc(s)}</small>` : ""}</p>`;
+  const livreP = (nome, v, s = "") => `<p>Limite livre no cartão ${esc(nome)} <b class="num${v < -.004 ? " neg" : ""}">${esc(saldoT(v))}</b>${s ? ` <small>${esc(s)}</small>` : ""}</p>`;
   /** cada pagamento registrado da fatura do cartão e o dia em que o limite dele volta: 3 dias úteis pagando pela conta do banco, 5 por outro (S.volta). Sem isso, volta na hora */
   const voltaT = c => { const S = simula(); return S && S.card === c.id && S.volta && S.volta.length ? S.volta : null; }, pagosDe = c => { const V3 = voltaT(c); return Object.values(c.hist || {}).flat().filter(h => h.d && +h.v > 0).map(h => ({ d: h.d, v: +h.v, em: V3 ? FinEngine.uteis(h.d, V3[h.par || outroB(c, h.b) ? 1 : 0]) : h.d })); };
   const quandoD = ds => { const a = ds[0], b = ds[ds.length - 1], mesmo = a.slice(0, 7) === b.slice(0, 7); return a === b ? diaT(a) : ds.length === 2 && mesmo ? `${+a.slice(8)} e ${diaT(b)}` : `${mesmo ? +a.slice(8) : diaT(a)} a ${diaT(b)}`; };
@@ -993,12 +994,16 @@
   /** a conta que repete, naquele mês com outro valor ou outro dia: fica como paga com o que ele disser */
   const corrigeRep = (l, x, M, q) => { const ym = mYm(M), velho = { hist: l.hist || {}, pagos: l.pagos || [], ajuste: l.ajuste || {}, partes: l.partes || {} }; V.form({ title: `${l.desc}, ${mMin(M)}`, values: { v: -q.v, d: q.d }, topo: `<p class="mute full" style="margin:0">Muda só ${esc(mMin(M))}. Nos outros meses continua ${esc(brl(+l.valor))}.</p>`, fields: [{ k: "v", l: "Quanto foi", t: "money", req: true }, { k: "d", l: "Dia", t: "date", req: true }, ...fConta("b", "De qual conta saiu", { def: bancoL(l) || contaPad() })],
     onSave: o => { const v = c2(+o.v), partes = { ...velho.partes }; delete partes[ym]; return Store.put("lanc", { hist: poeHist(l, ym, v, o.d, null, null, o.b), pagos: [...new Set([...velho.pagos, ym])], partes, ajuste: { ...velho.ajuste, [ym]: c2(v + x.valor - x.falta) } }, l.id).then(() => V.toast(`${l.desc} em ${mMin(M)}: ${brl(v)}.${comoFicou(l.id, M, o.d)}`, () => Store.put("lanc", velho, l.id).catch(V.fail), 9000)); } }); };
+  /** tirou de vez o que repete: a do plano que a dele tinha substituído para junto, senão ela voltaria a contar sozinha. Desfazer traz as duas como estavam */
+  const tiraTudo = async (l, msg) => { const o = saiuPor(l), para = o && !pausaDe(o), antes = o && (o.paradas || null), old = await Store.del(l.id); if (!old) return;
+    if (para) await Store.put("lanc", { paradas: [...(antes || []), { de: menos1(l.data.slice(0, 7) + "-01") }] }, o.id);
+    V.toast(`${msg}${para ? ` A do plano, ${brl(+o.valor)} ${quandoRep(o)}, também não conta mais.` : ""}`, () => Store.put(old.tipo, old.dados, old.id).then(() => para && Store.put("lanc", { paradas: antes }, o.id)).catch(V.fail), 9000); };
   /** o Desfazer do que repete: só esta vez, daqui pra frente ou tudo */
   const tiraRep = (q, M, conta) => { const l = Store.get((q.l || q.c).id), d = diaRep(q, M), n = l.semana ? "todas as semanas" : "todos os meses";
     V.acoes({ titulo: `Tirar “${q.n}”?`, sub: titRep(q, M), itens: [{ l: "Tirar só esta", sub: "As outras continuam", ic: "left", fn: () => soEsta(l, d, M) },
       q.rep ? { l: ehAss(l) ? "Cancelar a assinatura" : "Parar de repetir", sub: "Desta em diante não conta mais. As de antes ficam", ic: "x", fn: () => cancelaAss(l, menos1(d)) } : { l: ehAss(l) ? "Cancelar a assinatura" : "Parar de repetir", sub: "Esta fica. As próximas não contam mais", ic: "x", fn: () => cancelaAss(l, d) },
       ...(conta ? [{ l: "Ainda não paguei", sub: "Volta pra Contas", ic: "cal", fn: () => Store.put("lanc", semAdd(l), l.id).then(() => V.toast("Voltou pra Contas.", () => Store.put("lanc", { add: l.add, hist: l.hist, pagos: l.pagos, partes: l.partes || {} }, l.id).catch(V.fail))).catch(V.fail) }] : []),
-      { l: `Tirar de ${n}`, sub: "Some de tudo, até dos meses de antes", ic: "x", perigo: 1, fn: () => Store.del(l.id).then(old => old && V.toast(`${l.desc}: saiu de ${n}.`, () => Store.put(old.tipo, old.dados, old.id).catch(V.fail))).catch(V.fail) }] }); };
+      { l: `Tirar de ${n}`, sub: "Some de tudo, até dos meses de antes", ic: "x", perigo: 1, fn: () => tiraTudo(l, `${l.desc}: saiu de ${n}.`).catch(V.fail) }] }); };
   /** conta que repete, parcelada ou dinheiro guardado, posta agora e sem vencimento: já aconteceu, então a primeira vez fica como paga no dia que ele disse
       (add = o mês dela). Com vencimento, espera em Contas */
   const jaFez = async id => {
@@ -1302,7 +1307,12 @@
       return gr(`Compra no cartão ${esc(cc.nome)}`, [...E.map(q => { const l = q.z.q.l, a = q.z.q.ass, n = +l.parcelas || 1; return li(maiu(q.z.q.n), q.v, esc([a ? "assinatura" : n > 1 ? `${n}x de ${brl(-q.v / n)}` : "", `${n > 1 ? "a 1ª " : ""}${vai(a ? mIdx(a.k) : pl.e.base(l))}`].filter(Boolean).join(", ")) + ". Já registrado"); }),
           ...N.filter(q => q.tp === "cobra").map(q => li(q.desc, q.v, `assinatura, ${esc(vai(q.k))}`)), ...((R.cr[d] || {}).compras || []).filter(q => !q.reg).map(q => li(`${q.desc} do mês`, q.v, `${esc(doMes(q))}, ${esc(vai(x.m + 1))}${q.era ? `. Em ${esc(diaT(q.era))} ainda não cabe no limite` : ""}`))], "cr")
         + gr(`O banco cobra no cartão ${esc(cc.nome)}`, N.filter(q => q.tp === "outro").map(q => li(q.desc, q.v, q.k ? esc(vai(q.k)) : "")), "cr"); };
-    const mexeu = d => !!C && (C.E.some(q => q.d === d) || C.novo.some(q => q.d === d && q.tp !== "prev" && q.tp !== "volta")), livreD = d => { if (!mexeu(d)) return ""; const p = C.prev(d); return livreP(cc.nome, C.em(d), p > .004 ? `já com ${brl(p)} de ${C.gm.map(g => curtoG(g.g) || g.n).join(" e ")} até aqui` : ""); };
+    const mexeu = d => !!C && (C.E.some(q => q.d === d) || C.novo.some(q => q.d === d && q.tp !== "prev" && q.tp !== "volta")), livreD = d => { if (!mexeu(d)) return "";
+      /* a conta do limite no próprio dia (31/12: "no dia 10 tenho 73 livres e no dia 12 faço uma compra de 650?"): o que voltou desde o último dia mostrado, e o que ele pagou hoje e ainda vai voltar */
+      const p = C.prev(d), v = C.em(d), V0 = C.novo.filter(q => q.tp === "volta"), ant = [...new Set([...C.E, ...C.novo].map(q => q.d))].filter(k => k < d && mexeu(k)).sort().pop() || "", vem = V0.filter(q => q.de === d && q.d > d);
+      const s = [p > .004 ? `já com ${brl(p)} de ${C.gm.map(g => curtoG(g.g) || g.n).join(" e ")} até aqui` : "", ...vem.map(q => `os ${brl(q.v)} pagos na fatura só voltam pro limite até ${diaT(q.d)}`)].filter(Boolean).join("; ");
+      return V0.filter(q => q.d <= d && q.d > ant).map(q => `<p>Voltou pro limite, da fatura paga em ${esc(diaT(q.de))} <b class="num">+ ${esc(brl(q.v))}</b></p>`).join("")
+        + (v < -.004 ? `<p class="neg">Não cabe no cartão ${esc(cc.nome)}: ${-v < 2 ? "falta" : "faltam"} <b class="num">${esc(brl(-v))}</b> de limite <small>${esc(["o banco recusaria", s].filter(Boolean).join("; "))}</small></p>` : livreP(cc.nome, v, s)); };
     const doMes = q => q.v < q.mes - .004 ? `o que falta dos ${brl(q.mes)}` : "tudo de uma vez", btReg = d => S && fizL(pl, x.m, d).length ? `<button type="button" data-fiz="${d}" aria-haspopup="dialog" aria-label="Registrar ${+d.slice(8)} de ${mes}">Registrar</button>` : "";
     /* o dia em que só passou alguma coisa no cartão: sem dinheiro na conta, a etapa é só isso */
     const soCartao = d => { const b = btReg(d); return no(+d.slice(8), esc(mTiny(x.m)), `${noDia(d)}<div class="et-p"><div class="et-s">${livreD(d)}</div>${b ? `<div class="et-bt">${b}</div>` : ""}</div>`); };
