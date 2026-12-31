@@ -16,11 +16,14 @@
     celular: /iPhone|iPad|Android|Mobile/i.test(navigator.userAgent),
     /** null ou { fase: juntando | ligando | rodando | pronta | erro | parada | fora, t (a tarefa), erro } */
     estado: tipo => T[tipo] || null, ativo: tipo => ATIVA.includes((T[tipo] || {}).fase), poe, ouvir: f => ouve.add(f),
-    pedir: async (tipo, dados, { marca = "", denovo = false } = {}) => {
-      poe(tipo, { fase: "ligando" });
+    /* nome: pra ter mais de um pedido do mesmo tipo ao mesmo tempo (um currículo por vaga) */
+    pedir: async (tipo, dados, { marca = "", denovo = false, nome = tipo } = {}) => {
+      poe(nome, { fase: "ligando" });
       /* na primeira vez o navegador pergunta se pode falar com este computador: espera ele responder */
-      try { const { t } = await pede("/tarefa", { tipo, dados, marca, denovo }, 90000); poe(tipo, de(t)); if (t.estado === "rodando") { anota(tipo, t.id); segue(tipo, t.id); } return t; }
-      catch (x) { poe(tipo, x.fora ? { fase: "fora" } : { fase: "erro", erro: x.message }); return null; } },
+      try { const { t } = await pede("/tarefa", { tipo, dados, marca, denovo }, 90000); poe(nome, de(t)); if (t.estado === "rodando") { anota(nome, t.id); segue(nome, t.id); } return t; }
+      catch (x) { poe(nome, x.fora ? { fase: "fora" } : { fase: "erro", erro: x.message }); return null; } },
+    /** o programa está ligado? (sem mexer na tela) */
+    vivo: () => pede("/vivo", null, 3000).then(() => true, () => false),
     parar: tipo => { const t = (T[tipo] || {}).t; if (t) pede("/parar", { id: t.id }, 8000).catch(() => {}); else poe(tipo, null); }
   };
   /* recarregou a página com um pedido no meio: volta a acompanhar */
