@@ -2,7 +2,8 @@
    Tipos na tabela registros:
    - curriculo: papel "base" (o completo) ou "versao" (cópia adaptada a uma vaga). A versão guarda em "base" uma foto do
      currículo base do dia em que nasceu: assim dá pra mostrar o que mudou, e mexer no base depois não altera o que foi enviado.
-   - candidatura: a vaga, a situação e "cv" (id da versão usada). As que vêm da busca trazem encaixe, motivo, niveis, prazo;
+   - candidatura: a vaga, a situação e "cv" (id da versão usada). As que vêm da busca trazem encaixe, motivo, niveis, prazo
+     e requisitos (o que a vaga pede, pra conta da aderência em js/aderencia.js);
      depois de preparada, também apresentacao (texto pro formulário) e empresaInfo (o que faz e o que dizem dela).
    - pref.vagas: filtros, quando foi a última busca e os links que ele não quer (não voltam).
    Quem procura e escreve é o Claude do computador (V.pc). Nada é enviado sozinho.
@@ -15,7 +16,7 @@
   const SITES = ["LinkedIn", "Gupy", "Himalayas", "Indeed", "Vagas.com", "InfoJobs", "Catho", "Site da empresa"];
   const SECOES = { exp: "Experiência", proj: "Projetos", hab: "Habilidades", form: "Formação", cursos: "Cursos", idiomas: "Idiomas" };
   /* os títulos da folha, no idioma do currículo */
-  const ROT = { pt: { ...SECOES, resumo: "Resumo", arq: "Currículo", lang: "pt-BR" }, en: { exp: "Experience", proj: "Projects", hab: "Skills", form: "Education", cursos: "Courses", idiomas: "Languages", resumo: "Summary", arq: "Resume", lang: "en-US" } }, rot = c => ROT[c.idioma] || ROT.pt;
+  const ROT = { pt: { ...SECOES, exp: "Experiência profissional", resumo: "Resumo", arq: "Currículo", lang: "pt-BR" }, en: { exp: "Work experience", proj: "Projects", hab: "Skills", form: "Education", cursos: "Courses", idiomas: "Languages", resumo: "Summary", arq: "Resume", lang: "en-US" } }, rot = c => ROT[c.idioma] || ROT.pt;
   const LISTAS = ["exp", "proj", "form", "cursos"]; // seções feitas de itens com id; hab e idiomas são listas de texto
   const CAMPOS = ["pessoa", "titulo", "resumo", ...Object.keys(SECOES), "ordem", "idioma"];
   const PESSOA = { nome: "Nome", cidade: "Cidade", telefone: "Telefone", email: "E-mail", links: "Links" };
@@ -34,6 +35,7 @@
   const ordemDe = c => { const o = (c.ordem || []).filter(k => SECOES[k]); return [...o, ...Object.keys(SECOES).filter(k => !o.includes(k))]; };
   const tituloItem = (k, i) => k === "exp" ? [i.cargo, i.empresa].filter(Boolean).join(", ") : k === "form" ? [i.curso, i.escola].filter(Boolean).join(", ") : k === "cursos" ? [i.nome, i.escola].filter(Boolean).join(", ") : i.nome || "";
   const periodo = i => i.ano || [i.ini, i.fim].filter(Boolean).join(" – ");
+  const lado = i => [i.local, periodo(i)].filter(Boolean).join(" | "); // cidade e datas, à direita do cargo
   const curriculos = p => Store.list("curriculo").filter(c => c.papel === p).sort((a, b) => (b._criado || "").localeCompare(a._criado || ""));
   const vagaDe = cv => Store.list("candidatura").find(c => c.cv === cv.id);
   /* recusada sem data de envio = vaga que ele descartou, nada saiu */
@@ -65,7 +67,7 @@
       }
     }
     for (const k of ["hab", "idiomas"]) {
-      const B = b[k] || [], W = v[k] || [], cB = B.map(chave), cW = W.map(chave), S = SECOES[k];
+      const B = window.Aderencia.solta(b[k]), W = window.Aderencia.solta(v[k]), cB = B.map(chave), cW = W.map(chave), S = SECOES[k];
       const novas = W.filter(x => !cB.includes(chave(x))), sai = B.filter(x => !cW.includes(chave(x)));
       if (novas.length) add(S, "alerta", "Não está no base: " + novas.join(", "));
       if (sai.length) add(S, "fora", "Ficou de fora: " + sai.join(", "));
@@ -84,13 +86,16 @@
 
   /* ---------- a folha ---------- */
   const linksDe = c => V.parseLinks((c.pessoa || {}).links).map(l => ({ ...l, txt: l.url.replace(/^https?:\/\/(www\.)?/, "").replace(/\/$/, "") }));
+  const AD = window.Aderencia, emGrupo = L => (L || []).some(x => AD.grupo(x).rot);
   const visiveis = (c, k) => LISTAS.includes(k) ? (c[k] || []).filter(i => !i.fora) : c[k] || [];
+  /* "Automação: Playwright, Cypress" vira uma linha com o nome do grupo em negrito */
+  const listaHTML = L => emGrupo(L) ? L.map(x => { const g = AD.grupo(x); return `<p class="cv-g">${g.rot ? `<b>${esc(g.rot)}:</b> ` : ""}${g.it.map(esc).join(", ")}</p>`; }).join("") : `<p>${L.map(esc).join(", ")}</p>`;
   const folha = c => {
     const p = c.pessoa || {}, lk = linksDe(c);
-    const item = (k, i) => `<div class="cv-i"><div class="cv-h"><h3>${esc(tituloItem(k, i))}</h3>${periodo(i) ? `<span>${esc(periodo(i))}</span>` : ""}</div>
-      ${i.local ? `<p class="cv-l">${esc(i.local)}</p>` : ""}${i.link && safeUrl(i.link) ? `<p class="cv-l"><a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.link.replace(/^https?:\/\/(www\.)?/, ""))}</a></p>` : ""}
+    const item = (k, i) => `<div class="cv-i"><div class="cv-h"><h3>${esc(tituloItem(k, i))}</h3>${lado(i) ? `<span>${esc(lado(i))}</span>` : ""}</div>
+      ${i.link && safeUrl(i.link) ? `<p class="cv-l"><a href="${esc(safeUrl(i.link))}" target="_blank" rel="noopener">${esc(i.link.replace(/^https?:\/\/(www\.)?/, ""))}</a></p>` : ""}
       ${(i.pontos || []).length ? `<ul>${i.pontos.map(t => `<li>${esc(t)}</li>`).join("")}</ul>` : ""}</div>`;
-    const sec = k => { const its = visiveis(c, k); return its.length ? `<section><h2>${rot(c)[k]}</h2>${LISTAS.includes(k) ? its.map(i => item(k, i)).join("") : `<p>${its.map(esc).join(", ")}</p>`}</section>` : ""; };
+    const sec = k => { const its = visiveis(c, k); return its.length ? `<section><h2>${rot(c)[k]}</h2>${LISTAS.includes(k) ? its.map(i => item(k, i)).join("") : listaHTML(its)}</section>` : ""; };
     return `<article class="cv" lang="${rot(c).lang}"><header><h1>${esc(p.nome || "Seu nome")}</h1>${c.titulo ? `<p class="cv-t">${esc(c.titulo)}</p>` : ""}
       <p class="cv-c">${[p.cidade, p.telefone, p.email].filter(Boolean).map(x => `<span>${esc(x)}</span>`).join(" | ")}</p>
       ${lk.length ? `<p class="cv-c">${lk.map(l => `<span>${esc(l.label)}: <a href="${esc(l.url)}" target="_blank" rel="noopener">${esc(l.txt)}</a></span>`).join(" | ")}</p>` : ""}</header>
@@ -102,8 +107,8 @@
     for (const k of ordemDe(c)) {
       const its = visiveis(c, k); if (!its.length) continue;
       L.push("", rot(c)[k].toUpperCase());
-      if (!LISTAS.includes(k)) { L.push(its.join(", ")); continue; }
-      for (const i of its) L.push([tituloItem(k, i), periodo(i)].filter(Boolean).join(" | "), ...[i.local, i.link].filter(Boolean), ...(i.pontos || []).map(t => "- " + t));
+      if (!LISTAS.includes(k)) { L.push(...(emGrupo(its) ? its : [its.join(", ")])); continue; }
+      for (const i of its) L.push([tituloItem(k, i), lado(i)].filter(Boolean).join(" | "), ...[i.link].filter(Boolean), ...(i.pontos || []).map(t => "- " + t));
     }
     return L.join("\n");
   };
@@ -120,38 +125,42 @@
   }));
   /* a fonte padrão do PDF só tem letras latinas: troca o que dá e tira emoji */
   const latino = t => String(t ?? "").normalize("NFC").replace(/[\u00a0\u2000-\u200a\u202f]/g, " ").replace(/[\u2010\u2011\u2212]/g, "-").replace(/\u2192/g, "->").replace(/[^\n\x20-\x7e\xa1-\xff\u20ac\u2018-\u201e\u2020-\u2022\u2026\u2013\u2014\u2122\u0152\u0153\u0160\u0161\u0178\u017d\u017e]/g, "").replace(/ {2,}/g, " ").trim();
-  const montaPdf = (JsPDF, c) => {
-    const d = new JsPDF({ unit: "pt", format: "a4", compress: true }), M = 46, W = 595.28 - M * 2, FIM = 841.89 - 46, p = c.pessoa || {};
-    let y = M;
+  /* uma página é o alvo: se passar, aperta um pouco a letra (nunca abaixo de 9,5). Se nem assim couber, sai em duas, no tamanho normal */
+  const montaPdf = (JsPDF, c) => { for (const e of [1, .98, .95, .92]) { const d = desenhaPdf(JsPDF, c, e); if (d.getNumberOfPages() === 1) return d.output("blob"); } return desenhaPdf(JsPDF, c, 1).output("blob"); };
+  const desenhaPdf = (JsPDF, c, E) => {
+    const d = new JsPDF({ unit: "pt", format: "a4", compress: true }), M = 46, W = 595.28 - M * 2, FIM = 841.89 - (E < 1 ? 34 : 46), p = c.pessoa || {}, B = 10.5 * E, LH = E < 1 ? 1.29 : 1.38;
+    let y = E < 1 ? 34 : M;
     const salta = h => { if (y + h > FIM) { d.addPage(); y = M; } };
-    const poe = (t, { tam = 10.5, forte, cor = 20, x = 0, w = W - x, antes = 0, junto = 0 } = {}) => {
+    const poe = (t, { tam = B, forte, cor = 20, x = 0, w = W - x, antes = 0, junto = 0 } = {}) => {
       t = latino(t); if (!t) return;
-      const h = tam * 1.38; d.setFont("helvetica", forte ? "bold" : "normal"); d.setFontSize(tam);
+      const h = tam * LH; d.setFont("helvetica", forte ? "bold" : "normal"); d.setFontSize(tam);
       const L = t.split("\n").flatMap(l => d.splitTextToSize(l, w));
-      if (y > M) y += antes; salta(Math.min(L.length, 2) * h + junto);
+      if (y > M) y += antes * E; salta(Math.min(L.length, 2) * h + junto);
       for (const l of L) { salta(h); d.setFont("helvetica", forte ? "bold" : "normal"); d.setFontSize(tam); d.setTextColor(cor); d.text(l, M + x, y + tam); y += h; }
     };
-    const secao = t => { poe(t, { tam: 12, forte: 1, antes: 13, junto: 44 }); d.setDrawColor(185); d.setLineWidth(.6); d.line(M, y + 1, M + W, y + 1); y += 6; };
-    poe(p.nome || "Seu nome", { tam: 20, forte: 1 }); poe(c.titulo, { tam: 12 });
-    poe([p.cidade, p.telefone, p.email].filter(Boolean).join(" | "), { tam: 10, cor: 50, antes: 3 });
-    for (const l of linksDe(c)) { const y0 = y; poe(`${l.label}: ${l.txt}`, { tam: 10, cor: 50 }); if (y > y0) d.link(M, y0, W, y - y0, { url: l.url }); }
+    const secao = t => { poe(t.toUpperCase(), { tam: 11 * E, forte: 1, antes: E < 1 ? 9 : 13, junto: 44 }); d.setDrawColor(185); d.setLineWidth(.6); d.line(M, y + 1, M + W, y + 1); y += 6 * E; };
+    /* nome do grupo em negrito e o resto na mesma linha; a segunda linha começa na margem */
+    const poeGrupo = l => { const g = AD.grupo(l), r = latino(g.rot && g.rot + ":"), h = B * LH; if (!r) return poe(l); d.setFont("helvetica", "bold"); d.setFontSize(B); const wr = d.getTextWidth(r + " "); d.setFont("helvetica", "normal"); let L = [""], w = W - wr; for (const x of latino(g.it.join(", ")).split(" ")) { const a = L[L.length - 1], n = a ? a + " " + x : x; if (d.getTextWidth(n) > w && a) { L.push(x); w = W; } else L[L.length - 1] = n; }
+      salta(L.length * h); d.setTextColor(20); d.setFont("helvetica", "bold"); d.text(r, M, y + B); d.setFont("helvetica", "normal"); L.forEach((x, n) => { d.text(x, M + (n ? 0 : wr), y + B); y += h; }); y += 1; };
+    poe(p.nome || "Seu nome", { tam: 20 * E, forte: 1 }); poe(c.titulo, { tam: 12 * E });
+    poe([p.cidade, p.telefone, p.email].filter(Boolean).join(" | "), { tam: 10 * E, cor: 50, antes: 3 });
+    for (const l of linksDe(c)) { const y0 = y; poe(`${l.label}: ${l.txt}`, { tam: 10 * E, cor: 50 }); if (y > y0) d.link(M, y0, W, y - y0, { url: l.url }); }
     if (c.resumo) { secao(rot(c).resumo); poe(c.resumo); }
     for (const k of ordemDe(c)) {
       const its = visiveis(c, k); if (!its.length) continue;
       secao(rot(c)[k]);
-      if (!LISTAS.includes(k)) { poe(its.join(", ")); continue; }
+      if (!LISTAS.includes(k)) { if (emGrupo(its)) its.forEach(poeGrupo); else poe(its.join(", ")); continue; }
       its.forEach((i, n) => {
-        const per = latino(periodo(i)); d.setFont("helvetica", "normal"); d.setFontSize(10.5); const wp = per ? d.getTextWidth(per) : 0;
-        if (n) y += 7; salta(44);
+        const per = latino(lado(i)); d.setFont("helvetica", "normal"); d.setFontSize(B); const wp = per ? d.getTextWidth(per) : 0;
+        if (n) y += E < 1 ? 4.5 : 7; salta(44);
         const y0 = y, pg = d.getNumberOfPages(); poe(tituloItem(k, i), { forte: 1, w: W - (wp ? wp + 16 : 0) });
-        if (per && d.getNumberOfPages() === pg) { d.setFont("helvetica", "normal"); d.setFontSize(10.5); d.setTextColor(50); d.text(per, M + W - wp, y0 + 10.5); }
-        poe(i.local, { cor: 50 });
+        if (per && d.getNumberOfPages() === pg) { d.setFont("helvetica", "normal"); d.setFontSize(B); d.setTextColor(50); d.text(per, M + W - wp, y0 + B); }
         if (i.link && safeUrl(i.link)) { const a = y; poe(i.link.replace(/^https?:\/\/(www\.)?/, ""), { cor: 50 }); if (y > a) d.link(M, a, W, y - a, { url: safeUrl(i.link) }); }
-        for (const t of i.pontos || []) { const h = 10.5 * 1.38; y += 1.5; salta(h * Math.min(2, d.splitTextToSize(latino(t), W - 12).length)); d.setFont("helvetica", "normal"); d.setFontSize(10.5); d.setTextColor(20); d.text("•", M + 1, y + 10.5); poe(t, { x: 12 }); }
+        for (const t of i.pontos || []) { const h = B * LH; y += E < 1 ? .8 : 1.5; salta(h * Math.min(2, d.splitTextToSize(latino(t), W - 12).length)); d.setFont("helvetica", "normal"); d.setFontSize(B); d.setTextColor(20); d.text("•", M + 1, y + B); poe(t, { x: 12 }); }
       });
     }
     d.setProperties({ title: latino([rot(c).arq, p.nome].filter(Boolean).join(" - ")), author: latino(p.nome) }); d.setLanguage(rot(c).lang);
-    return d.output("blob");
+    return d;
   };
   const nomePdf = cv => { const c = vagaDe(cv); return latino([rot(cv).arq, (cv.pessoa || {}).nome, c && c.empresa].filter(Boolean).join(" - ")).replace(/[\\/:*?"<>|]+/g, " ") + ".pdf"; };
   const marcaCv = cv => { const s = firme(conteudo(cv)); let h = 5381; for (let i = 0; i < s.length; i++) h = (h * 33 ^ s.charCodeAt(i)) >>> 0; return h.toString(36); };
@@ -180,13 +189,12 @@
     Store.pdfUrl(caminho).then(url => { urls[caminho] = { url, ate: Date.now() + 50 * 60e3 }; a.href = url; }).catch(() => { a.onclick = () => V.toast("Não consegui abrir o PDF guardado."); });
   };
 
-  /* ---------- palavras da vaga: onde cada uma está ---------- */
-  const semAcento = s => " " + chave(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9+#.]+/g, " ").replace(/\.(?= |$)/g, "").trim() + " ";
-  const palavras = (c, cv) => {
-    const T = linhas(c.palavras), no = cv ? semAcento(texto(cv)) : "", base = cv ? semAcento(texto(cv.base || {})) : "", r = { sim: [], base: [], nao: [] };
-    for (const t of T) { const k = semAcento(t); (no.includes(k) ? r.sim : base.includes(k) ? r.base : r.nao).push(t); }
-    return r;
-  };
+  /* ---------- aderência: a conta mora em js/aderencia.js ---------- */
+  const lembra = new Map();
+  const deCv = (c, cv, base) => { if (!(c.requisitos || []).length || !cv) return null; const k = [c.id, c._atualizado, cv.id || "", cv._atualizado || "", base ? 1 : 0].join("|"); if (!lembra.has(k)) { if (lembra.size > 900) lembra.clear(); lembra.set(k, AD.conta(c.requisitos, cv, base)); } return lembra.get(k); };
+  /** a da vaga agora: a da versão, se já tem uma; senão, a do base */
+  const adere = c => { const cv = c.cv && Store.get(c.cv); return cv ? deCv(c, cv, cv.base) : deCv(c, basePt()); };
+  const nota = c => { const a = adere(c); return a ? a.pct : -1; };
 
   /* ---------- janela que se redesenha quando o dado muda (o V.refresh só cuida da tela de trás) ---------- */
   const vivas = new Set();
@@ -278,7 +286,7 @@
       <section class="ed"><div class="sect"><h3>Resumo</h3>${bt("resumo", "Editar")}</div><p class="${cv.resumo ? "pre" : "mute"}">${esc(cv.resumo || "Duas ou três frases sobre você.")}</p></section>
       ${ordemDe(cv).map(k => { const L = cv[k] || [], ls = LISTAS.includes(k); return `<section class="ed"><div class="sect"><h3>${SECOES[k]}</h3><div class="ed-b"><button type="button" class="sm ghost" data-ed="${k}">${icon(ls ? "plus" : "edit")}${ls ? "Adicionar" : "Editar"}</button><button type="button" class="ico sm ghost" data-sec="${k}" aria-label="Mudar a posição de ${SECOES[k]}">${icon("dots")}</button></div></div>
         ${ls ? L.map(i => `<button type="button" class="ed-i ${i.fora ? "fora" : ""}" data-it="${k}:${i.id}"><span><b>${esc(tituloItem(k, i))}</b><small>${esc([i.fora ? "Fora desta versão" : "", periodo(i), (i.pontos || []).length ? `${i.pontos.length} ${i.pontos.length === 1 ? "linha" : "linhas"}` : ""].filter(Boolean).join(" · "))}</small></span>${icon("right")}</button>`).join("") : ""}
-        ${L.length ? ls ? "" : `<p>${esc(L.join(", "))}</p>` : `<p class="mute">Nada ainda.</p>`}</section>`; }).join("")}`;
+        ${L.length ? ls ? "" : listaHTML(L) : `<p class="mute">Nada ainda.</p>`}</section>`; }).join("")}`;
   };
   const abrirCv = (id, modo = "ver") => janela("dlgCv", "cvm", (d, fechar, pinta) => {
     const cv = Store.get(id); if (!cv) return false;
@@ -346,9 +354,11 @@
     if (V.pc.celular) return Store.put("candidatura", { fila: new Date().toISOString() }, id).then(() => V.toast("Pedido anotado. O computador prepara quando o Vida estiver aberto nele.")).catch(V.fail);
     const en = baseEn(), serve = en && (en.deMarca === marcaCv(b) || en.marcaTrad !== marcaCv(en));
     if (c.fila) Store.put("candidatura", { fila: "" }, id).catch(() => {});
-    const t = await V.pc.pedir("vagas-curriculo", { vaga: { vaga: c.vaga, empresa: c.empresa, link: c.link || "", descricao: c.descricao, palavras: c.palavras || "" }, base: comTexto(semContato(b)), baseEn: serve ? comTexto(semContato(en)) : null, hoje: today() }, { marca: id, denovo: !!denovo, nome: K_CV(id) });
+    const t = await V.pc.pedir("vagas-curriculo", { vaga: { vaga: c.vaga, empresa: c.empresa, link: c.link || "", descricao: c.descricao, requisitos: c.requisitos || [] }, base: comTexto(semContato(b)), baseEn: serve ? comTexto(semContato(en)) : null, hoje: today() }, { marca: id, denovo: !!denovo, nome: K_CV(id) });
     if (t && t.estado === "pronta") guardaCv(id, t);
   };
+  /* vaga colada à mão: a leitura completa só o que está vazio */
+  const lidaAgora = (c, l) => l ? Object.fromEntries(["motivo", "encaixe", "atencao", "contrato", "salario", "niveis"].filter(k => l[k] && l[k].length && !(c[k] && c[k].length)).map(k => [k, l[k]])) : {};
   const guardando = new Set();
   const guardaCv = async (id, t) => {
     const r = t && t.resultado, c = Store.get(id); if (!r || !c || guardando.has(t.id) || c.feita === t.id || saiu({ ...c, situacao: c.situacao || "Achada" })) return; guardando.add(t.id);
@@ -357,8 +367,8 @@
       if (r.baseEn) { /* a tradução do base vira um currículo próprio, que ele pode corrigir */
         const o = { ...conteudo({ ...r.baseEn, pessoa: pt.pessoa }), papel: "base", nome: "Currículo base em inglês", deMarca: marcaCv(pt) }, k = b ? b.id : r.ids.baseEn; await Store.put("curriculo", { ...o, marcaTrad: marcaCv(o) }, k); b = Store.get(k); }
       if (!b) return; const s = conteudo(b), velho = c.cv && c.cv !== r.ids.cv ? c.cv : "";
-      await Store.put("curriculo", { ...s, titulo: r.titulo, resumo: r.resumo, hab: r.hab, ordem: r.ordem, exp: s.exp.map(i => ({ ...i, pontos: (r.exp.find(x => x.id === i.id) || i).pontos })), papel: "versao", nome: c.empresa, baseId: b.id, base: copia(s) }, r.ids.cv);
-      await Store.put("candidatura", { ...mudaSit(c, "Pra revisar"), cv: r.ids.cv, feita: t.id, fila: "", apresentacao: r.apresentacao || "", ...(r.empresa && !r.empresa.erro ? { empresaInfo: r.empresa } : {}) }, id);
+      await Store.put("curriculo", { ...s, titulo: r.titulo, resumo: r.resumo, hab: r.hab, ordem: r.ordem, exp: s.exp.map(i => ({ ...i, pontos: (r.exp.find(x => x.id === i.id) || i).pontos })), proj: s.proj.map(i => { const x = r.proj.find(q => q.id === i.id); return x ? { ...i, pontos: x.pontos } : { ...i, fora: true }; }), papel: "versao", nome: c.empresa, baseId: b.id, base: copia(s) }, r.ids.cv);
+      await Store.put("candidatura", { ...mudaSit(c, "Pra revisar"), cv: r.ids.cv, feita: t.id, fila: "", apresentacao: r.apresentacao || "", requisitos: r.requisitos || [], ...lidaAgora(c, r.leitura), ...(r.empresa && !r.empresa.erro ? { empresaInfo: r.empresa } : {}) }, id);
       if (velho && !Store.list("candidatura").some(x => x.cv === velho)) Store.del(velho).catch(() => {});
       const d = document.getElementById("dlgVaga"); if (d && d.dataset.id === id) d.scrollTop = 0; else V.toast(`Pronta pra você revisar: ${c.vaga}.`);
     } catch (e) { V.fail(e); } finally { guardando.delete(t.id); }
@@ -400,13 +410,11 @@
       { k: "enviada", l: "Enviada em", t: "date", show: o => ENVIADAS.includes(o.situacao) },
       { k: "proxima", l: "Próxima ação", full: true, ph: "Ex.: responder o teste" }, { k: "proximaData", l: "Até quando", t: "date" },
       { k: "descricao", l: "Descrição da vaga", t: "textarea", full: true, ph: "Cole o texto do anúncio" },
-      { k: "palavras", l: "Palavras-chave da vaga", t: "textarea", full: true, hint: "Uma por linha. O app mostra quais já estão no currículo." },
-      { k: "faltas", l: "A vaga pede e você não tem", t: "textarea", full: true, hint: "Uma por linha." },
       { k: "obs", l: "Observações", t: "textarea", full: true }
     ],
     onSave: async o => {
       if (o.link && Store.list("candidatura").some(x => x.id !== c.id && mesmoLink(x.link, o.link))) throw new Error("essa vaga já está na lista.");
-      const id = await Store.put("candidatura", { ...o, ...mudaSit({ ...c, enviada: o.enviada }, o.situacao) }, c.id);
+      const id = await Store.put("candidatura", { ...o, ...mudaSit({ ...c, enviada: o.enviada }, o.situacao), ...(c.id && plano(o.descricao) !== plano(c.descricao) ? { requisitos: [] } : {}) }, c.id);
       garantePdf(id);
       if (!c.id) setTimeout(() => V.abrirVaga(id), 0);
     },
@@ -441,8 +449,32 @@
     return `<ol>${E.map((n, j) => `<li class="${j < i ? "ok" : j === i ? "on" : ""}"${j === i ? ` aria-current="step"` : ""}>${j < i ? icon("check") : j === i ? `<i class="roda" aria-hidden="true"></i>` : `<i class="pt" aria-hidden="true"></i>`}<span>${esc(j === i && e.t.nota ? `${n} (${e.t.nota.charAt(0).toLowerCase() + e.t.nota.slice(1)})` : n)}</span></li>`).join("")}</ol>`; };
   const LIGAR = "Se o navegador perguntar se o Vida pode acessar este computador, clique em Permitir.";
   const foraDoAr = b => `<section class="cz"><h3>Não consegui falar com o Claude deste computador</h3><p>Se o navegador perguntou se o Vida pode acessar este computador, precisa clicar em Permitir. Se não perguntou, o programa está desligado: ele liga junto com o Windows.</p><div class="et-bt">${b}</div></section>`;
-  const selo = c => c.encaixe === "alto" ? `<span class="chip acc">Encaixa bem</span>` : c.encaixe === "medio" ? `<span class="chip">Encaixa em parte</span>` : "";
+  const selo = c => { const n = nota(c); return n < 0 ? "" : `<span class="chip vg-ad${n >= 70 ? " acc" : ""}">Aderência <b class="num">${n}%</b></span>`; };
   const nivelDe = c => (c.niveis || []).length === 3 ? "Todos os níveis" : (c.niveis || []).join(" e ");
+
+  /** quanto o currículo responde ao que a vaga pede, e o que falta */
+  const aderHTML = (c, cv, mexe) => { const a = adere(c); if (!a) return ""; const an = cv ? deCv(c, cv.base) : null, g = (...e) => a.itens.filter(i => e.includes(i.est)).sort((x, y) => (y.ob ? 1 : 0) - (x.ob ? 1 : 0));
+    const lin = (T, L) => L.length ? `<dt>${T}</dt><dd>${L.map(i => esc(i.t)).join(", ")}</dd>` : "", bt = L => L.map(i => `<button type="button" class="sm" data-sei="${esc(i.t)}">${icon("plus")}${esc(i.t)}${i.ob ? "" : ` <small>diferencial</small>`}</button>`).join(""), P = g("parte"), N = g("nao").filter(i => i.tipo !== "condicao"), K = g("nao").filter(i => i.tipo === "condicao");
+    return `<section class="vg-ade"><h3>Aderência</h3><p class="vg-pct">${an && an.pct !== a.pct ? `<span class="num mute">${an.pct}%</span>${icon("right")}<span class="sr">depois de adaptar</span>` : ""}<b class="num">${a.pct}%</b></p>
+      <p class="mute">${an && an.pct !== a.pct ? "Antes e depois de adaptar. " : ""}É quanto do que a vaga pede aparece no currículo${cv ? "" : " base"}. O obrigatório vale o dobro.</p>
+      <dl class="dl vg-pl">${lin("Tem", g("sim"))}${lin("Tem, com outras palavras", g("outro"))}${lin("Ficou fora desta versão", g("fora"))}${lin("Tem em parte", P)}${lin("Falta", K)}${mexe ? "" : lin("Falta também", N)}</dl>
+      ${mexe && N.length ? `<div class="vg-sei"><h4>Falta no currículo</h4><p class="mute">Toque no que você sabe de verdade. Entra no base e a porcentagem sobe em todas as vagas.</p><div class="et-bt">${bt(N)}</div></div>` : ""}</section>`; };
+
+  /* ---------- "Eu sei isso": o jeito de aumentar a aderência sem inventar ---------- */
+  const ONDE_VAI = [[/selenium|appium|webdriver|testcafe|puppeteer|detox|maestro|katalon|capybara|testng|junit|pytest|jest|vitest|cucumber|specflow/, /autom/], [/rest assured|karate|soap|swagger|openapi|insomnia|graphql|rest\b|k6|gatling|blazemeter|api/, /api|desempenho/], [/^(java|c#|\.net|ruby|go|php|kotlin|swift|sql|javascript|typescript|python|groovy|shell|bash)\b/, /lingua/],
+    [/azure pipelines|gitlab|circleci|bitbucket|docker|kubernetes|aws|gcp|cloud|terraform|ci\/cd|devops/, /ci\/cd|vers/], [/zephyr|xray|testrail|qase|azure devops|azure test|confluence|trello|asana|scrum|kanban|agil|agile/, /gest/], [/llm|\bia\b|\bai\b|copilot|chatgpt|openai|prompt|agente|agent/, /ia em|ia\b/], [/test|regress|usab|acessib|segur|mobile/, /tecnic|tipos/]];
+  const poeHab = (L, x) => { const k = chave(x).normalize("NFD").replace(/[\u0300-\u036f]/g, ""), r = (ONDE_VAI.find(([q]) => q.test(k)) || [])[1], G = L.map(l => AD.grupo(l).rot.toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""));
+    if (!emGrupo(L)) return [...L, x]; let n = r ? G.findIndex(g => g && r.test(g)) : -1; if (n < 0) n = G.indexOf("outros"); return n < 0 ? [...L, "Outros: " + x] : L.map((l, i) => i === n ? l + ", " + x : l); };
+  const euSei = termo => { const b = basePt(); if (!b) return V.novoCurriculo(); const E = (b.exp || []).filter(i => !i.fora);
+    V.form({ title: `Você sabe ${termo}?`, saveLabel: "Pôr no currículo", values: { nome: termo, nivel: "bem", onde: "" }, fields: [
+      { k: "nome", l: "Como escrever no currículo", req: true, full: true, hint: "Deixe com o nome que a vaga usa." },
+      { k: "nivel", l: "Quanto você sabe", t: "select", opts: [["bem", "Uso ou já usei bem"], ["basico", "Sei o básico"]] },
+      { k: "onde", l: "Onde você usou", t: "select", opts: [["", "Só estudei ou usei por conta"], ...E.map(i => [i.id, tituloItem("exp", i)])] },
+      { k: "fez", l: "O que você fez com isso", t: "textarea", full: true, req: true, show: o => !!o.onde, ph: "Ex.: conferi no banco, com SQL, os valores que apareciam na tela.", hint: "Uma frase, do jeito que você contaria numa entrevista." }],
+      onSave: async o => { const at = Store.get(b.id), x = plano(o.nome).replace(/[,:]/g, " ") + (o.nivel === "basico" ? " (básico)" : ""), up = {};
+        if (!AD.solta(at.hab).some(h => AD.norm(h) === AD.norm(x))) up.hab = poeHab(at.hab || [], x);
+        if (o.onde) up.exp = at.exp.map(i => i.id === o.onde ? { ...i, pontos: [...(i.pontos || []), plano(o.fez)] } : i);
+        if (Object.keys(up).length) await Store.put("curriculo", up, b.id); V.toast(`${plano(o.nome)} entrou no currículo base.`); V.refresh(); } }); };
 
   const empresaHTML = c => { const e = c.empresaInfo; if (!e) return c.busca && !saiu(c) && !c.cv ? `<section><h3>Sobre a empresa</h3><p class="mute">Aparece aqui quando você preparar a candidatura.</p></section>` : "";
     const l = (t, L) => L && L.length ? `<div><h4>${t}</h4><ul class="vg-ul">${L.map(x => `<li>${esc(x)}</li>`).join("")}</ul></div>` : "", p = (t, x) => x ? `<div><h4>${t}</h4><p>${esc(x)}</p></div>` : "";
@@ -450,18 +482,21 @@
       ${e.nota ? `<p><b>${esc(e.nota.valor)}</b> <a href="${esc(safeUrl(e.nota.url))}" target="_blank" rel="noopener">${esc(e.nota.onde)}</a></p>` : ""}${l("O que elogiam", e.bom)}${l("Do que reclamam", e.ruim)}${p("Seleção e retorno", e.processo)}${p("Cuidado", e.cuidado)}
       ${e.fontes.length ? `<p class="mute vg-ft">Fontes: ${e.fontes.map(f => `<a href="${esc(safeUrl(f.url))}" target="_blank" rel="noopener">${esc(f.nome)}</a>`).join(", ")}</p>` : ""}`}</section>`; };
 
+  /* a Gupy aceita 30 habilidades: primeiro as que esta vaga pede */
+  const habGupy = (c, cv) => { if (!cv) return ""; const pede = (c.requisitos || []).map(r => AD.norm(r.t).trim()), H = AD.solta(cv.hab), quer = h => { const k = AD.norm(h).trim(); return pede.some(p => p.includes(k) || k.includes(p)) ? 0 : 1; }; return [...H].sort((a, b) => quer(a) - quer(b)).slice(0, 30).join(", "); };
   /** o passo a passo de quem clicou em Candidatar: tudo pronto pra colar no site da vaga */
   const kitHTML = (c, cv, u) => { const p = cv.pessoa || {}, lk = linksDe(cv)[0], cop = [["nome", "Nome", p.nome], ["email", "E-mail", p.email], ["telefone", "Telefone", p.telefone], ["link", lk && lk.label, lk && lk.url], ["apres", "Apresentação", c.apresentacao]].filter(([, , v]) => v);
     return `<section class="cz vg-kit"><h3>Falta enviar no site da vaga</h3><ol class="vg-ps">
       <li><b>Baixe o currículo</b><div class="et-bt"><button type="button" data-kpdf="1">${icon("down")}Baixar PDF</button></div></li>
       <li><b>Abra a página da vaga</b>${NOTA_SITE[c.site] ? `<p class="mute">${NOTA_SITE[c.site]}</p>` : ""}${u ? `<div class="et-bt"><a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${icon("out")}Abrir a vaga</a></div>` : `<p class="mute">Esta vaga está sem link.</p>`}</li>
       <li><b>Copie o que o formulário pedir</b><div class="et-bt">${cop.map(([k, l]) => `<button type="button" data-cop="${k}">${icon("copy")}${esc(l)}</button>`).join("")}</div></li>
+      ${c.site === "Gupy" ? `<li><b>Preencha o seu perfil da Gupy com estes textos</b><p class="mute">Lá, a ordem dos candidatos sai do perfil, não do PDF.</p><div class="et-bt"><button type="button" data-cop="hab">${icon("copy")}Habilidades</button>${visiveis(cv, "exp").map(i => `<button type="button" data-cop="exp:${esc(i.id)}">${icon("copy")}${esc(i.empresa || i.cargo)}</button>`).join("")}</div></li>` : ""}
       <li><b>Enviou? Toque em Já enviei</b><p class="mute">Se o formulário fizer uma pergunta que não está aqui, mostre pro Claude na conversa.</p></li></ol></section>`; };
 
   V.abrirVaga = id => janela("dlgVaga", "", d => {
     d.dataset.id = id;
     const c0 = Store.get(id); if (!c0) return false; const c = { ...c0, situacao: SIT.includes(c0.situacao) ? c0.situacao : "Achada" };
-    const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao, M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, fal = linhas(c.faltas), P = palavras(c, cv), e = V.pc.estado(K_CV(id)), anda = andando(id), antes = sit === "Achada" || sit === "Pra revisar";
+    const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao, M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, e = V.pc.estado(K_CV(id)), anda = andando(id), antes = sit === "Achada" || sit === "Pra revisar";
     const passo = anda ? `<section class="cz"><h3 role="status">Preparando a sua candidatura…</h3>${etapas(e, ["Lendo o anúncio", "Adaptando o seu currículo", "Conferindo que nada foi inventado", "Procurando sobre a empresa", "Montando a versão"])}<p class="mute">${e.fase === "ligando" ? LIGAR : "Leva menos de um minuto. Pode fechar esta janela e ver outra vaga."}</p>${e.t ? `<div class="et-bt"><button type="button" data-para="1">Parar</button></div>` : ""}</section>`
       : e && e.fase === "fora" ? foraDoAr(`<button type="button" class="pri" data-prep="1">Tentar de novo</button>`) : e && e.fase === "erro" ? `<section class="cz"><h3>A preparação parou no meio</h3><p>${esc(e.erro || e.t && e.t.erro || "O Claude não respondeu.")}</p><div class="et-bt"><button type="button" class="pri" data-prep="1">Tentar de novo</button></div></section>`
       : c.fila && antes ? `<p class="vg-nota">Pedido anotado. O computador prepara quando o Vida estiver aberto nele.</p>`
@@ -470,8 +505,8 @@
     const cta = anda ? "" : sit === "Achada" && !cv ? c.fila ? "" : `<button type="button" class="pri" data-prep="1">Preparar candidatura</button>` : antes ? `<button type="button" class="pri" data-cand="1">Candidatar</button>` : sit === "Candidatando" ? `<button type="button" class="pri" data-foi="1">${icon("check")}Já enviei</button>` : "";
     d.innerHTML = `${topo("dlgVaga", c.vaga, [c.empresa, nivelDe(c), c.local].filter(Boolean).join(" · "))}
       <div class="vgm-c">${passo}
-        ${c.motivo ? `<section><h3>${c.encaixe === "alto" ? "Encaixa bem com você" : "Encaixa em parte"}</h3><p>${esc(c.motivo)}</p>${c.atencao ? `<p class="vg-nota vg-at"><b>Antes de se candidatar:</b> ${esc(c.atencao)}</p>` : ""}</section>` : ""}
-        ${fal.length ? `<section><h3>A vaga pede e não está no seu currículo</h3><ul class="vg-ul">${fal.map(f => `<li>${esc(f)}</li>`).join("")}</ul></section>` : ""}
+        ${c.motivo ? `<section><h3>Por que esta vaga</h3><p>${esc(c.motivo)}</p>${c.atencao ? `<p class="vg-nota vg-at"><b>Antes de se candidatar:</b> ${esc(c.atencao)}</p>` : ""}</section>` : ""}
+        ${aderHTML(c, cv, antes && !anda)}
         ${empresaHTML(c)}
         <dl class="dl">${[["Salário", c.salario || (c.busca ? "O anúncio não diz" : "")], ["Contrato", c.contrato], ["Site", c.site], ["Publicada em", c.publicada && fdate(c.publicada)], ["Prazo", c.prazo && (vencida(c) ? "Acabou em " : "Até ") + fdate(c.prazo)], ["Achada em", c.data && fdate(c.data)], ["Enviada em", c.enviada && fdate(c.enviada)]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <div class="vg-sit"><label for="vgSit"><span>Situação</span><select id="vgSit" data-sit="1">${SIT.map(s => `<option ${s === sit ? "selected" : ""}>${s}</option>`).join("")}</select></label>${u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${icon("out")}Abrir anúncio</a>` : ""}</div>
@@ -480,7 +515,6 @@
           : `<p class="mute">${ENVIADAS.includes(sit) ? "Nenhuma versão ligada a esta vaga." : "Ainda sem currículo pra esta vaga."}</p>${anda ? "" : `<button type="button" data-adapta="1">${icon("copy")}${basePt() ? "Adaptar eu mesmo" : "Criar currículo base"}</button>`}`}</section>
         ${c.apresentacao && cv ? `<section><h3>Texto de apresentação</h3><p class="pre">${esc(c.apresentacao)}</p><button type="button" class="sm ghost" data-cop="apres">${icon("copy")}Copiar</button></section>` : ""}
         ${c.pdf ? `<section><h3>PDF guardado</h3><a class="ed-i" data-pdfg="1" target="_blank" rel="noopener"><span><b>${esc(c.pdf.nome)}</b><small>Gerado em ${esc(fdate(diaDe(c.pdf.em)))}</small></span>${icon("right")}</a>${cv && c.pdf.marca !== marcaCv(cv) ? `<p class="vg-av">${saiu(c) ? "Este PDF é de antes da última mudança no currículo. Confira qual dos dois foi enviado." : "O currículo mudou depois deste PDF. Salve de novo antes de enviar."}</p>` : ""}</section>` : ""}
-        ${linhas(c.palavras).length && cv ? `<section><h3>Palavras-chave da vaga</h3><dl class="dl vg-pl">${[["No currículo", P.sim], ["Só no base", P.base], ["Não aparecem", P.nao]].filter(([, l]) => l.length).map(([t, l]) => `<dt>${t}</dt><dd>${esc(l.join(", "))}</dd>`).join("")}</dl></section>` : ""}
         ${c.obs ? `<section><h3>Observações</h3><p class="pre">${esc(c.obs)}</p></section>` : ""}
         ${c.descricao ? `<details class="vg-d" ${V.state.vgDesc === id ? "open" : ""}><summary>Texto do anúncio${icon("chev")}</summary><p class="pre">${esc(c.descricao)}</p></details>` : ""}
         ${(c.hist || []).length > 1 ? `<section><h3>Andamento</h3><dl class="dl">${[...c.hist].reverse().map(h => `<dt class="num">${esc(fdate(h.d))}</dt><dd>${esc(h.t)}</dd>`).join("")}</dl></section>` : ""}
@@ -491,9 +525,9 @@
     liga("[data-edv]", () => V.editVaga(Store.get(id))); liga("[data-nao]", () => apagarVaga(id));
     liga("[data-prep]", b => preparar(id, b.dataset.prep === "2" || !!e)); liga("[data-para]", () => V.pc.parar(K_CV(id)));
     liga("[data-cv]", () => abrirCv(c.cv, M.length ? "mudou" : "ver")); liga("[data-vercv]", b => abrirCv(c.cv, b.dataset.vercv)); liga("[data-adapta]", () => escolherCv(c));
-    liga("[data-cand]", () => candidatar(id)); liga("[data-foi]", () => jaEnviei(id));
+    liga("[data-sei]", b => euSei(b.dataset.sei)); liga("[data-cand]", () => candidatar(id)); liga("[data-foi]", () => jaEnviei(id));
     liga("[data-kpdf]", () => salvaPdf(cv)); if (q("[data-kpdf]")) carregaPdf().catch(() => {});
-    liga("[data-cop]", b => { const p = (cv || {}).pessoa || {}, lk = cv && linksDe(cv)[0], t = { nome: p.nome, email: p.email, telefone: p.telefone, link: lk && lk.url, apres: c.apresentacao }[b.dataset.cop]; navigator.clipboard.writeText(t).then(() => V.toast("Copiado."), () => V.toast("Não consegui copiar neste navegador.")); });
+    liga("[data-cop]", b => { const p = (cv || {}).pessoa || {}, lk = cv && linksDe(cv)[0], t = { nome: p.nome, email: p.email, telefone: p.telefone, link: lk && lk.url, apres: c.apresentacao, hab: habGupy(c, cv) }[b.dataset.cop] || ((visiveis(cv || {}, "exp").find(i => "exp:" + i.id === b.dataset.cop) || {}).pontos || []).join("\n"); navigator.clipboard.writeText(t).then(() => V.toast("Copiado."), () => V.toast("Não consegui copiar neste navegador.")); });
     if (q("[data-pdfg]")) ligaPdf(q("[data-pdfg]"), c.pdf.caminho);
     if (dt) dt.ontoggle = () => { V.state.vgDesc = dt.open ? id : ""; };
   });
@@ -523,9 +557,9 @@
   };
   /** as de hoje: o que já está no meio do caminho e as melhores da fila, um pouco de cada nível */
   const deHoje = all => {
-    const meio = all.filter(c => c.situacao === "Candidatando" || c.situacao === "Pra revisar"), F = all.filter(c => c.situacao === "Achada" && !vencida(c)).sort((a, b) => (a.encaixe === "alto" ? 0 : 1) - (b.encaixe === "alto" ? 0 : 1) || linhas(a.faltas).length - linhas(b.faltas).length || (b.publicada || b.data || "").localeCompare(a.publicada || a.data || "") || a.id.localeCompare(b.id));
+    const meio = all.filter(c => c.situacao === "Candidatando" || c.situacao === "Pra revisar"), F = all.filter(c => c.situacao === "Achada" && !vencida(c)).sort((a, b) => nota(b) - nota(a) || (b.publicada || b.data || "").localeCompare(a.publicada || a.data || "") || a.id.localeCompare(b.id));
     const n = Math.max(0, metaDia() + 2 - meio.length), out = []; for (let k = 0; out.length < n && F.length; k++) { const i = F.findIndex(c => (c.niveis || []).includes(["Pleno", "Sênior", "Júnior"][k % 3])); if (i >= 0 || k > 2) out.push(...F.splice(Math.max(0, i), 1)); }
-    return [...meio.sort((a, b) => ORDEM_LISTA.indexOf(a.situacao) - ORDEM_LISTA.indexOf(b.situacao)), ...out]; };
+    return [...meio.sort((a, b) => ORDEM_LISTA.indexOf(a.situacao) - ORDEM_LISTA.indexOf(b.situacao)), ...out.sort((a, b) => nota(b) - nota(a))]; };
 
   V.views.vagas = root => {
     const st = V.state, all = Store.list("candidatura").map(c => ({ ...c, situacao: SIT.includes(c.situacao) ? c.situacao : "Achada" })), bs = curriculos("base"), vs = curriculos("versao");
@@ -541,16 +575,16 @@
       <div id="vgBody" role="tabpanel" aria-labelledby="vgt-${tab}"></div></div>`;
     const body = root.querySelector("#vgBody"), abre = () => body.querySelectorAll("[data-vg]").forEach(b => b.onclick = () => V.abrirVaga(b.dataset.vg));
     if (tab === "hoje") {
-      const L = deHoje(all), m = metaDia(), n = enviadasEm(x => x === today()), mes = today().slice(0, 7), pm = enviadasEm(x => x.startsWith(mes)), pa = enviadasEm(x => x.startsWith(mes.slice(0, 4))), ped = pv().pedem || [], resto = all.filter(c => c.situacao === "Achada" && !vencida(c)).length - L.filter(c => c.situacao === "Achada").length;
+      const L = deHoje(all), m = metaDia(), n = enviadasEm(x => x === today()), mes = today().slice(0, 7), pm = enviadasEm(x => x.startsWith(mes)), pa = enviadasEm(x => x.startsWith(mes.slice(0, 4))), ped = (pv().pedem || []).filter(x => !AD.leitor(basePt() || {})(x.t)), resto = all.filter(c => c.situacao === "Achada" && !vencida(c)).length - L.filter(c => c.situacao === "Achada").length;
       body.innerHTML = `<div id="vgFaixa"></div>${all.length ? `<section class="card vg-l vg-hj"><div class="vg-hh"><h2>${n >= m ? "Meta de hoje feita" : `Envie pelo menos ${m} hoje`}</h2><p class="num" role="status"><b>${n}</b> de ${m}</p></div><i class="vg-bar" aria-hidden="true"><i style="transform:scaleX(${Math.min(1, n / m)})"></i></i>
           ${L.map(linha).join("") || `<p class="mute">Acabaram as vagas da fila. ${V.pc.celular ? "Abra o Vida no computador pra buscar mais." : "Toque em Buscar vagas."}</p>`}
           <p class="mute vg-pe">${[resto > 0 ? `Mais ${resto} na fila` : "", pm ? `${pm} ${pm === 1 ? "enviada" : "enviadas"} neste mês` : "", pa > pm ? `${pa} no ano` : ""].filter(Boolean).join(" · ")}</p></section>` : ""}
-        ${ped.length ? `<section class="vg-ped"><h2>O que mais pedem e não está no seu currículo</h2><p>${ped.map(x => `${esc(x.t)} <span class="num mute">${x.n}</span>`).join(", ")}</p><p class="mute">Se você sabe alguma dessas coisas, coloque no currículo base: a próxima busca já conta com ela.</p></section>` : ""}`;
-      pintaFaixa(body.querySelector("#vgFaixa")); abre();
+        ${ped.length ? `<section class="vg-ped"><h2>O que mais pedem e não está no seu currículo</h2><p class="mute">Toque no que você sabe de verdade. O número é em quantas vagas aparece.</p><div class="et-bt">${ped.map(x => `<button type="button" class="sm" data-sei="${esc(x.t)}">${icon("plus")}${esc(x.t)} <small class="num">${x.n}</small></button>`).join("")}</div></section>` : ""}`;
+      pintaFaixa(body.querySelector("#vgFaixa")); abre(); body.querySelectorAll("[data-sei]").forEach(b => b.onclick = () => euSei(b.dataset.sei));
     } else if (tab === "todas") {
       body.innerHTML = all.length ? `<label class="search"><span class="sr">Procurar na lista</span><input id="q-vaga" type="search" placeholder="Procurar na lista…" value="${esc(st.qVaga || "")}"></label><div class="chips" role="group" aria-label="Filtro"><button type="button" data-vs="" aria-pressed="${!st.vgSit && !st.vgNiv}">Todas</button>${NIVEIS.filter(contaN).map(x => `<button type="button" data-vn="${x}" aria-pressed="${st.vgNiv === x}">${x} <span class="mono">${contaN(x)}</span></button>`).join("")}${SIT.filter(conta).map(s => `<button type="button" data-vs="${s}" aria-pressed="${st.vgSit === s}">${s} <span class="mono">${conta(s)}</span></button>`).join("")}</div><div id="vgLista"></div>` : `<div class="card empty"><b>Nenhuma vaga ainda.</b>Cada vaga guarda o anúncio, a situação e o currículo usado.</div>`;
-      const lista = () => { const q = (st.qVaga || "").toLowerCase(), its = all.filter(c => (!st.vgSit || c.situacao === st.vgSit) && (!st.vgNiv || (c.niveis || []).includes(st.vgNiv)) && (!q || [c.vaga, c.empresa, c.site, c.local, c.palavras].join(" ").toLowerCase().includes(q)))
-        .sort((a, b) => ORDEM_LISTA.indexOf(a.situacao) - ORDEM_LISTA.indexOf(b.situacao) || vencida(a) - vencida(b) || (a.encaixe === "alto" ? 0 : 1) - (b.encaixe === "alto" ? 0 : 1) || quando(b).localeCompare(quando(a)));
+      const lista = () => { const q = (st.qVaga || "").toLowerCase(), its = all.filter(c => (!st.vgSit || c.situacao === st.vgSit) && (!st.vgNiv || (c.niveis || []).includes(st.vgNiv)) && (!q || [c.vaga, c.empresa, c.site, c.local, ...(c.requisitos || []).map(r => r.t)].join(" ").toLowerCase().includes(q)))
+        .sort((a, b) => ORDEM_LISTA.indexOf(a.situacao) - ORDEM_LISTA.indexOf(b.situacao) || vencida(a) - vencida(b) || (a.situacao === "Achada" ? nota(b) - nota(a) : 0) || quando(b).localeCompare(quando(a)));
         body.querySelector("#vgLista").innerHTML = its.length ? `<div class="card vg-l">${its.map(linha).join("")}</div>` : `<p class="empty">Nada encontrado.</p>`; abre(); };
       if (all.length) { lista(); body.querySelector("#q-vaga").oninput = e => { st.qVaga = e.target.value; lista(); }; }
     } else {
