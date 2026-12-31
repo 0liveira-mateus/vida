@@ -24,6 +24,7 @@ window.V = (() => {
     chev: '<path d="M6 9l6 6 6-6"/>',
     dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
     cima: '<path d="M12 19V5M6 11l6-6 6 6"/>', baixo: '<path d="M12 5v14M6 13l6 6 6-6"/>',
+    lista: '<path d="M4 6.5L5.5 8l3-3.2M4 13l1.5 1.5 3-3.2M12 6.8h8.5M12 13.2h8.5M4.5 19.4h16"/>',
     mala: '<rect x="3.5" y="7.5" width="17" height="12" rx="3"/><path d="M9 7.5V6a2 2 0 012-2h2a2 2 0 012 2v1.5M3.5 12.5h17"/>',
     copy: '<rect x="8" y="8" width="12.5" height="12.5" rx="2.5"/><path d="M15.5 8V5.5a2 2 0 00-2-2H5.5a2 2 0 00-2 2v8a2 2 0 002 2H8"/>',
     home: '<path d="M3 11l9-8 9 8"/><path d="M5 10v10h14V10"/><path d="M10 20v-6h4v6"/>',
@@ -274,7 +275,7 @@ window.V = (() => {
   };
 
   /* rotas */
-  const NAV = [["hoje", "Hoje", "home"], ["entregas", "Cronograma", "cal"], ["clientes", "Clientes", "users"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
+  const NAV = [["hoje", "Hoje", "home"], ["entregas", "Cronograma", "cal"], ["clientes", "Clientes", "users"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["testes", "Casos de teste", "lista"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
 
   /* espaços: cada registro pertence a um (campo "conta"). Hoje e Cronograma mostram tudo junto;

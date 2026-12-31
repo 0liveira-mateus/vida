@@ -1371,3 +1371,21 @@ input[type=range]{min-height:44px;height:44px;padding:0;border:0;background:none
 @media(max-width:700px){.vg-q .kan{grid-auto-columns:minmax(78%,1fr)}}
 .aviso.vaga{background:#1b1d26;box-shadow:inset 0 0 0 1px #ffffff24,0 18px 40px -14px #000c}.aviso.vaga .av-ic{background:var(--acc)}.aviso.vaga .av-ic .i{width:18px;height:18px}
 .ponto{position:relative}.ponto::after{content:"";position:absolute;top:8px;right:8px;width:8px;height:8px;border-radius:50%;background:var(--acc);box-shadow:0 0 0 2px var(--bg)}.top .nav .ponto::after{top:6px;right:4px}
+
+/* ===== Casos de teste (31/12) ===== */
+.ts{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}.ts .head{margin-bottom:0}.ts .back{justify-self:start;margin:0}.ts-1{font-size:clamp(26px,3.4vw,40px)!important;line-height:1.12;text-wrap:balance;overflow-wrap:anywhere}.ts-2{margin:8px 0 0;font-size:18px;font-weight:500}
+.ts a.vg-r{text-decoration:none}.ts .chips{margin:0}
+.ts-b{display:flex;gap:2px;height:6px;border-radius:9999px;overflow:hidden;background:var(--bg)}.ts-b i{min-width:3px;background:#ffffff24}.ts-b .p{background:var(--ink)}.ts-b .f{background:var(--late)}.ts-b .b{background:#ffffff70}.vg-x .ts-b{margin-top:6px;max-width:320px}
+.ts-r{display:grid;gap:12px}.ts-r p{margin:0}
+.ts-q ol{list-style:none;counter-reset:q;margin:4px 0 20px;padding:0;display:grid;gap:16px}.ts-q li{counter-increment:q;position:relative;padding-left:28px;font-size:16px;line-height:1.4;text-wrap:pretty}.ts-q li::before{content:counter(q);position:absolute;left:0;color:var(--mute);font-variant-numeric:tabular-nums}.ts-q small{display:block;margin-top:4px;font-size:14px;line-height:1.45}.ts-q .et-bt{margin:0;flex-wrap:wrap}
+body:has(.ts) .fab{display:none}/* o Novo ticket fica no topo; o + cobria o resultado dos casos */
+.ts-l{display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}
+.ts-c{border-radius:16px;background:#0e0f13;border:1px solid #ffffff14}.ts-c.ab{border-color:#ffffff33}
+.ts-h{all:unset;box-sizing:border-box;width:100%;cursor:pointer;display:grid;grid-template-columns:64px minmax(0,1fr) auto;gap:4px 12px;align-items:center;min-height:64px;padding:12px 16px;-webkit-tap-highlight-color:transparent}.ts-h:focus-visible{outline:2px solid var(--acc2);outline-offset:2px;border-radius:16px}
+.ts-h>.num{font-size:13px;color:var(--mute)}.ts-t{display:grid;gap:3px;min-width:0}.ts-t b{font-weight:500;font-size:16px;line-height:1.35;text-wrap:pretty;overflow-wrap:anywhere}.ts-t small{font-size:13px;color:var(--mute)}
+.ts-s{font-size:13px;color:var(--mute)}.ts-s.passou{color:var(--ink)}.ts-s.falhou{color:var(--late)}.ts-s.bloqueado{color:var(--ink)}
+.ts-d{padding:4px 16px 16px;display:grid;gap:8px;grid-template-columns:minmax(0,1fr)}.ts-d h4{margin:8px 0 0;font-size:14px;font-weight:500;color:var(--mute)}.ts-d p,.ts-d li{font-size:16px;line-height:1.5;overflow-wrap:anywhere}.ts-d p{margin:0}.ts-d .mute{font-size:14px}.ts-d ul,.ts-d ol{margin:0;padding-left:22px;display:grid;gap:4px}.ts-d li::marker{color:var(--mute);font-variant-numeric:tabular-nums}
+.ts-m{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:12px;max-width:480px}.ts-m button{padding-inline:8px;min-height:48px}.ts-m button[aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}.ts-d .et-bt{margin:4px 0 0;flex-wrap:wrap;justify-content:flex-start}.ts-d .et-bt button{min-height:44px}
+.ts-n label{display:grid;gap:8px}.ts-n label>span{font-size:14px;color:var(--mute)}.ts-n textarea{width:100%;resize:vertical;font-weight:400}.ts-n p{margin:8px 0 0;font-size:14px}.ts-pr{display:flex;flex-wrap:wrap;gap:12px;margin-top:12px}.ts-pr:empty{display:none}.ts-pr figure{position:relative;margin:0}.ts-pr img{display:block;width:120px;height:90px;object-fit:cover;border-radius:10px;border:1px solid #ffffff24}.ts-pr button{position:absolute;top:-8px;right:-8px;width:44px;height:44px;min-height:44px;padding:0;background:#1b1d26}
+.ts-tx{white-space:pre-wrap}
+@media(max-width:600px){.ts-h{grid-template-columns:minmax(0,1fr) auto;padding:14px}.ts-t{grid-column:1/-1;grid-row:2}.ts-d{padding-inline:14px}.ts .head .tools{display:grid;grid-template-columns:auto minmax(0,1fr)}.ts .head .tools>:only-child{grid-column:1/-1}}

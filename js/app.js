@@ -1,7 +1,7 @@
 /* Monta a casca (menu, abas do celular, botão +) e liga tudo. */
 (() => {
   const { esc, icon } = V;
-  const SHORT = { hoje: "Hoje", entregas: "Cronograma", clientes: "Clientes", videos: "Vídeos", metas: "Metas", financas: "Grana", vagas: "Vagas", notas: "Notas", metricas: "Métricas" };
+  const SHORT = { hoje: "Hoje", entregas: "Cronograma", clientes: "Clientes", videos: "Vídeos", metas: "Metas", financas: "Grana", vagas: "Vagas", testes: "Testes", notas: "Notas", metricas: "Métricas" };
   const QUICK = { hoje: () => V.editMeta({ periodo: "mes", ref: V.today().slice(0, 7) }), clientes: () => V.editCliente(), cliente: () => V.editCliente(), entregas: () => V.calNovo(), videos: () => V.editVideo(), metas: () => V.editMeta(), financas: () => V.editLanc(), vagas: () => V.state.vgTab === "cv" ? V.novoCurriculo() : V.editVaga(), notas: () => V.editNota(), metricas: () => V.editSite() };
 
   /* Celular: 4 abas fixas + "Mais" (folha de baixo com o resto). Com 9 abas a barra passava da tela e o iPhone afastava o zoom. */
