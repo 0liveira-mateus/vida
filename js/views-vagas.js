@@ -490,6 +490,7 @@
     ],
     onSave: async o => {
       if (o.link && Store.list("candidatura").some(x => x.id !== c.id && mesmoLink(x.link, o.link))) throw new Error("essa vaga já está na lista.");
+      if (["Enviada", "Entrevista", "Proposta"].includes(o.situacao) && !o.enviada && !saiu(c)) throw new Error("ponha o dia em que a candidatura foi enviada.");
       const id = await Store.put("candidatura", { ...o, ...mudaSit({ ...c, enviada: o.enviada }, o.situacao), ...(c.id && plano(o.descricao) !== plano(c.descricao) ? { requisitos: [] } : {}) }, c.id);
       garantePdf(id);
       if (!c.id) setTimeout(() => V.abrirVaga(id), 0);
@@ -607,10 +608,12 @@
   /** n = etapas prontas, t = a frase, vez = de quem se espera o próximo passo */
   /** o envio foi começado agora em outra aba ou pelo celular: esta tela só acompanha */
   const longe = c => (c.envio || {}).est === "enviando" && !V.pc.estado(K_ENV(c.id)) && Date.now() - Date.parse(c.envio.em) < 6e5;
+  const PAROU = { link: "Falta confirmar a página da vaga", pergunta: "Falta você responder o que o site perguntou", entrar: "Falta você entrar na conta do site", dele: "Falta um campo que é seu", humano: "O site quer provar que é uma pessoa", teste: "O site pede um teste", site: "Falta enviar pelo site", travou: "O formulário travou", erro: "Deu erro no meio", parada: "Você parou o envio", fechada: "A vaga fechou", duvida: "Pode ter ido, o site não confirmou", ja: "O site diz que você já se candidatou" };
+  const parouTxt = v => PAROU[v.tipo] ? PAROU[v.tipo] + (["duvida", "ja"].includes(v.tipo) ? "" : ". Nada foi enviado") : v.nota || "O formulário parou no meio";
   const emQuePe = c => { const s = c.situacao, v = c.envio || {}, cv = c.cv && Store.get(c.cv), R = (n, t, vez) => ({ n, t, vez: vez || "Sua vez" });
     if (andando(c.id)) return R(0, "Preparando a candidatura", "Claude"); if (enviando(c.id)) return R(1, "Preenchendo e enviando no site", "Claude");
     if (s === "Pra revisar") return cv ? R(0, "Pronta, falta você revisar e tocar em Candidatar") : c.fila ? R(0, "Na fila do computador", "Claude") : R(0, "Falta preparar o currículo");
-    if (s === "Candidatando") return c.filaEnvio ? R(1, "Na fila do computador pra enviar", "Claude") : entrando(c.id) ? R(1, "Esperando você entrar na conta do site") : v.est === "parou" ? R(1, v.nota || "O formulário parou no meio") : longe(c) ? R(1, "Preenchendo e enviando no site", "Claude") : v.est === "enviando" ? R(1, "O envio não terminou, falta tentar de novo") : v.est !== "pronta" ? R(1, "Falta tocar em Candidatar")
+    if (s === "Candidatando") return c.filaEnvio ? R(1, "Na fila do computador pra enviar", "Claude") : entrando(c.id) ? R(1, "Esperando você entrar na conta do site") : v.est === "parou" ? R(1, parouTxt(v)) : longe(c) ? R(1, "Preenchendo e enviando no site", "Claude") : v.est === "enviando" ? R(1, "O envio não terminou, falta tentar de novo") : v.est !== "pronta" ? R(1, "Falta tocar em Candidatar")
       : cv && (cv._atualizado || "") > (v.em || "") ? R(1, "O currículo mudou depois do formulário, falta trocar o arquivo", "Claude") : R(2, "Formulário preenchido, falta o seu ok pra enviar");
     if (s === "Enviada") { const n = V.diff(c.enviada || today(), today()); return R(3, `Enviada ${n <= 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dias`}, ainda sem resposta`, "Com a empresa"); }
     return R(4, c.proxima || c.fase || s, c.proxima ? "" : "Com a empresa"); };
@@ -674,7 +677,7 @@
       </div>
       <div class="vgm-f"><button type="button" class="ghost ico" data-edv="1" aria-label="Editar a vaga">${icon("edit")}</button>${antes && !anda ? `<button type="button" class="ghost" data-nao="1">Não quero</button>` : ""}${cta}</div>`;
     const q = s => d.querySelector(s), liga = (s, f) => d.querySelectorAll(s).forEach(b => b.onclick = () => f(b)), dt = q("details.vg-d");
-    q("#vgSit").onchange = ev => Store.put("candidatura", mudaSit(c, ev.target.value), id).then(() => { V.toast(`Situação: ${ev.target.value}.`); return garantePdf(id); }).catch(V.fail);
+    q("#vgSit").onchange = ev => { const s = ev.target.value; ev.target.value = sit; seFoi(c, s, () => Store.put("candidatura", mudaSit(c, s), id).then(() => { V.toast(`Situação: ${s}.`); return garantePdf(id); }).catch(V.fail)); };
     liga("[data-edv]", () => V.editVaga(Store.get(id))); liga("[data-nao]", () => apagarVaga(id));
     liga("[data-prep]", b => preparar(id, b.dataset.prep === "2" || !!e)); liga("[data-para]", () => V.pc.parar(K_CV(id)));
     liga("[data-cv]", () => abrirCv(c.cv, M.length ? "mudou" : "ver")); liga("[data-vercv]", b => abrirCv(c.cv, b.dataset.vercv)); liga("[data-adapta]", () => escolherCv(c));
@@ -692,6 +695,12 @@
     if (n) { V.toast(n === 1 ? "Um ponto do currículo não bate com o base. Confira primeiro." : `${n} pontos do currículo não batem com o base. Confira primeiro.`); return abrirCv(cv.id, "mudou"); }
     if (falta.length) { V.toast("Falta no currículo: " + falta.join(", ") + "."); return editPessoa(cv); }
     const d = document.getElementById("dlgVaga"); if (d) d.scrollTop = 0; return mandar(id); };
+  /** Candidatei é só pra candidatura feita de verdade. Mexeu na mão numa vaga que não foi enviada: pergunta antes */
+  const seFoi = (c, s, siga) => { if (!ENVIADAS.includes(s) || s === "Recusada" || saiu(c) || c.enviada) return siga(); const cv = c.cv && Store.get(c.cv);
+    if (enviando(c.id) || longe(c)) return V.toast("O Claude está enviando agora. O cartão anda sozinho quando o site confirmar.");
+    V.acoes({ titulo: "Esta vaga ainda não foi enviada", sub: "Candidatei é só pra candidatura que foi feita de verdade.", itens: [
+      ...(minha(c) ? [] : [{ l: cv ? "Revisar e candidatar" : "Preparar candidatura", sub: cv ? "Abre a vaga. O Claude envia, e o cartão anda quando o site confirmar." : "O Claude deixa o currículo no jeito desta vaga primeiro.", ic: "mala", fn: () => V.abrirVaga(c.id) }]),
+      { l: "Eu já enviei por fora", sub: "Você mesmo se candidatou no site da empresa.", ic: "check", fn: siga }] }); };
   const enviadasEm = f => Store.list("candidatura").filter(c => c.enviada && f(c.enviada)).length;
   const jaEnviei = id => { const c = Store.get(id), antes = copia({ situacao: c.situacao, enviada: c.enviada || "", hist: c.hist || [] });
     return Store.put("candidatura", { ...mudaSit(c, "Enviada"), aviso: null, filaEnvio: "" }, id).then(() => { const n = enviadasEm(x => x === today()), m = metaDia(); V.toast(n >= m ? `Enviada. ${n} hoje, meta do dia feita.` : `Enviada. ${n} de ${m} hoje.`, () => Store.put("candidatura", antes, id).catch(V.fail)); return garantePdf(id); }).catch(V.fail); };
@@ -747,7 +756,7 @@
           <span class="vg-kf">${esc(c.situacao === "Pra revisar" || c.situacao === "Candidatando" ? emQuePe(c).t : c.proxima || c.fase || (c.situacao === "Enviada" ? "Esperando resposta" : c.situacao === "Recusada" ? "Encerrada" : "Sem fase anotada"))}</span>
           ${c.proximaData && c.situacao !== "Recusada" ? V.dueChip(c.proximaData) : `<small class="num">${c.enviada ? `enviada ${faz(c)}` : faz(c)}</small>`}`; },
         onMove: (it, f) => { const c = Store.get(it.id), antes = { situacao: c.situacao || "Achada", enviada: c.enviada || "", hist: c.hist || [] }, s = f === "Planejando" ? (c.cv ? "Candidatando" : "Pra revisar") : SIT.find(x => FASE_DE[x] === f);
-          Store.put("candidatura", mudaSit(c, s), c.id).then(() => { V.toast(`${c.empresa || c.vaga}: ${f}.`, () => Store.put("candidatura", antes, c.id).catch(V.fail)); return garantePdf(c.id); }).catch(V.fail); } });
+          seFoi(c, s, () => Store.put("candidatura", mudaSit(c, s), c.id).then(() => { V.toast(`${c.empresa || c.vaga}: ${f}.`, () => Store.put("candidatura", antes, c.id).catch(V.fail)); return garantePdf(c.id); }).catch(V.fail)); } });
       body.innerHTML = all.some(c => FASE_DE[c.situacao]) ? `<div class="vg-q">${k.html}</div>` : `<div class="card empty"><b>O quadro começa quando você escolher uma vaga.</b>Toque em Preparar candidatura numa vaga da aba Hoje e ela entra em Planejando. Depois anda sozinha: quando você envia e quando a empresa responde por e-mail.</div>`;
       k.bind(body); body.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { st.vgTab = "todas"; st.vgNiv = ""; st.vgSit = SIT.find(x => FASE_DE[x] === b.dataset.mais); V.refresh(); });
     } else if (tab === "todas") {
