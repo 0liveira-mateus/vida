@@ -1761,6 +1761,11 @@
     onSave: o => { const rep = !!o.fixo, sem = rep && !!o.semana, n = rep ? 1 : Math.max(1, Math.round(+o.parcelas || 1)), p = n > 1 ? Math.min(n - 1, Math.max(0, Math.round(+o.pg0 || 0))) : 0;
       return Store.put("lanc", { tipo: "gasto", desc: o.desc, valor: c2(+o.valor), cat: o.cat, data: o.data, pag: "card:" + c.id, fat: sem ? "" : mYm(M - p) /* a fatura da 1ª parcela */, parcelas: n, pg0: p, fixo: rep, semana: sem, ...(rep && o.fim ? { fim: o.fim } : {}), conta: "" })
         .then(id => V.toast(`${o.desc} está na fatura de ${mMin(sem ? eng("tudo").base(Store.get(id)) : M)}${rep ? ` e entra ${sem ? "toda semana" : "todo mês"}, ${o.fim ? `até ${mMin(mIdx(o.fim))}` : "até você cancelar"}` : ""}.`, () => Store.del(id).catch(V.fail))); } });
+  /* desconto que veio na fatura (redução da mensalidade, compra devolvida). Não é pagamento: diminui o total dela e não sai da conta */
+  const descontaNaFatura = (c, M) => V.form({ title: `Desconto na fatura ${c.nome}, ${mMin(M)}`, saveLabel: "Lançar desconto", values: { data: today() },
+    fields: [{ k: "desc", l: "O que foi", req: true, full: true, ph: "Redução da mensalidade, compra devolvida…" }, { k: "valor", l: "Valor do desconto", t: "money", req: true, hint: "Só o valor, sem o sinal de menos." }, { k: "data", l: "Data que aparece na fatura", t: "date", req: true }],
+    onSave: o => Store.put("lanc", { tipo: "credito", desc: o.desc, valor: c2(Math.abs(+o.valor)), cat: "Crédito", data: o.data, pag: "card:" + c.id, fat: mYm(M), parcelas: 1, pg0: 0, fixo: false, conta: "" })
+      .then(id => V.toast(`Desconto de ${brl(+o.valor)} na fatura de ${mMin(M)}.`, () => Store.del(id).catch(V.fail))) });
   /** a fatura: quanto ainda falta pagar, os pagamentos, os gastos dela e lançar mais um (29/12: "o certo seria só eu saber qual gasto, poder adicionar naquela fatura, lançar").
       31/12: "se a fatura já foi paga ela tem que ficar zerada, mas preservar o valor no histórico, porque eu posso pagar pela metade ou pagar tudo e continuar usando" */
   const pFatura = ({ st, M, e, s, ct }, c) => {
@@ -1772,12 +1777,13 @@
     const pgs = P.length || veio > .004 ? `<div class="gr-ct"><h3>Pagamentos <b class="num">${esc(brl(c2(pago + Math.max(0, veio))))}</b></h3></div><div class="gls" id="fatPg">${P.map(({ q, i, fut }) => lin({ n: q.d ? `Pagou em ${diaT(q.d)}` : "Pagou", abre: abreZ({ q, i, fut }), cls: "ct", v: brl(-q.v), s: esc(maiu(q.k === "pa" ? ANTES_CE : q.par ? noCc(q.par) : comCe(q) || `pela conta do ${bancoDe(q)}`)), a: btDz(q, i) })).join("")}${veio > .004 ? lin({ n: "Pago a mais na fatura de antes", cls: "ct", v: brl(veio), s: "" }) : ""}</div>${passou > .004 ? `<p class="mute gr-t">${esc(brl(passou))} a mais ficam pra próxima fatura.</p>` : ""}` : "";
     return { t: c.nome, plano: 1, volta: () => { st.finCard = null; }, rot: "Todos os cartões", partes: [
       `<div class="gr-f"><div><small class="mute">Fatura de ${esc(mMin(M))} · vence dia ${esc(c.vence)}</small><b class="num">${esc(brl(f0))}</b>${fc ? (fc.pago && f0 <= .004 ? `<span class="chip ok">Paga</span>` : fc.pago || fc.parcial ? `<small class="mute">falta pagar, de ${esc(brl(F.tot))}</small>` : fc.due < today() ? V.dueChip(fc.due) : "") : ""}${F.sim ? `<small class="gr-fs">com a simulação</small>` : ""}</div><div class="gr-fa">${fc && !fc.pago ? `<button type="button" id="ccPay">Pagar fatura</button>` : ""}${pontos("cartão " + c.nome, `id="ccMais"`)}</div></div>
-        <button type="button" class="pri gr-w" id="ccLanc">${icon("plus")}Lançar gasto</button>`,
+        <div class="gr-2"><button type="button" class="pri" id="ccLanc">${icon("plus")}Lançar gasto</button><button type="button" id="ccDesc">Desconto</button></div>`,
       F.sim ? fatConta(F, todas, M) : "", pgs,
       `<div class="gr-ct"><h3>${F.sim ? `Já lançados <b class="num">${esc(brl(F.lanc))}</b>` : pgs ? `Gastos <b class="num">${esc(brl(F.tot))}</b>` : "Gastos"}</h3></div><div class="gls" id="fatList">${todas.map((x, i) => lin({ k: "lanc:" + x.l.id, g: alca(i, x.l.desc), n: x.l.desc, abre: `data-l="${x.l.id}"`, v: (x.l.tipo === "credito" ? "+ " : "") + brl(Math.abs(x.valor)), vc: x.l.tipo === "credito" ? "pos" : "",
-        s: esc([x.l.tipo === "credito" ? "Crédito" : x.l.cat, x.sub].filter(Boolean).join(" · ")) + (x.l.jurosFat ? "" : ajuste(x.juros, x.orig)), a: pontos(x.l.desc, `data-xm="${x.l.id}"`) })).join("") || `<p class="empty">Nenhum gasto nesta fatura.</p>`}</div>`], liga: d => {
+        s: esc((x.l.tipo === "credito" ? ["Desconto", x.l.data ? diaT(x.l.data) : ""] : [x.l.cat, x.sub]).filter(Boolean).join(" · ")) + (x.l.jurosFat ? "" : ajuste(x.juros, x.orig)), a: pontos(x.l.desc, `data-xm="${x.l.id}"`) })).join("") || `<p class="empty">Nenhum gasto nesta fatura.</p>`}</div>`], liga: d => {
         ordenar(d.querySelector("#fatList"), todas.map(x => ({ kind: "lanc", id: x.l.id })), salvarOrdFat);
         clica(d, "#ccLanc", () => lancaNaFatura(c, M));
+        clica(d, "#ccDesc", () => descontaNaFatura(c, M));
         clica(d, "#ccPay", () => V.pagarFatura(c, M, fc.falta));
         clica(d, "#ccMais", () => V.acoes({ titulo: c.nome, itens: [{ l: "Editar o cartão", sub: "Nome, limite, vencimento e cor", ic: "edit", fn: () => V.editCartao(c) }, { l: "Ajustar valor da fatura", sub: "Juros, multa ou desconto. Só este mês.", ic: "wallet", fn: () => V.ajFatura(c, M) }] }));
       } };
