@@ -5,14 +5,17 @@
    - candidatura: a vaga, a situação e "cv" (id da versão usada). As que vêm da busca trazem encaixe, motivo, niveis, prazo
      e requisitos (o que a vaga pede, pra conta da aderência em js/aderencia.js);
      depois de preparada, também apresentacao (texto pro formulário) e empresaInfo (o que faz e o que dizem dela).
+   - na candidatura, "resposta" é o último e-mail da empresa (fica como nova até ele abrir) e "emails", os que já foram contados.
    - pref.vagas: filtros, quando foi a última busca e os links que ele não quer (não voltam).
    Quem procura e escreve é o Claude do computador (V.pc). Nada é enviado sozinho.
    Tudo aqui é digitado ou importado pelo app logado: nenhum dado pessoal fica neste arquivo (o repositório é público). */
 (() => {
   const { esc, icon, today, fdate, safeUrl } = V;
-  const SIT = ["Achada", "Pra revisar", "Candidatando", "Enviada", "Entrevista", "Proposta", "Recusada"];
-  const ENVIADAS = ["Enviada", "Entrevista", "Proposta", "Recusada"];
-  const ORDEM_LISTA = ["Candidatando", "Pra revisar", "Proposta", "Entrevista", "Achada", "Enviada", "Recusada"], NIVEIS = ["Júnior", "Pleno", "Sênior"];
+  const SIT = ["Achada", "Pra revisar", "Candidatando", "Enviada", "Contato", "Entrevista", "Proposta", "Recusada"];
+  const ENVIADAS = ["Enviada", "Contato", "Entrevista", "Proposta", "Recusada"];
+  const ORDEM_LISTA = ["Candidatando", "Pra revisar", "Proposta", "Entrevista", "Contato", "Achada", "Enviada", "Recusada"], NIVEIS = ["Júnior", "Pleno", "Sênior"];
+  /* o quadro: as fases em que ele está. "Achada" ainda não foi escolhida, então fica só em Hoje e em Todas */
+  const QUADRO = ["Planejando", "Candidatei", "Recebi contato", "Entrevista", "Proposta", "Recusada"], FASE_DE = { "Pra revisar": "Planejando", Candidatando: "Planejando", Enviada: "Candidatei", Contato: "Recebi contato", Entrevista: "Entrevista", Proposta: "Proposta", Recusada: "Recusada" };
   const SITES = ["LinkedIn", "Gupy", "Himalayas", "Indeed", "Vagas.com", "InfoJobs", "Catho", "Site da empresa"];
   const SECOES = { exp: "Experiência", proj: "Projetos", hab: "Habilidades", form: "Formação", cursos: "Cursos", idiomas: "Idiomas" };
   /* os títulos da folha, no idioma do currículo */
@@ -216,7 +219,7 @@
     document.body.append(d); pinta();
     if (!d.isConnected) return; vivas.add(pinta);
     /* o n8n grava canais e vídeos a toda hora: só redesenha se mudou alguma vaga ou currículo */
-    const marca = () => firme([Store.list("candidatura"), Store.list("curriculo")]); let vista = marca();
+    const marca = () => firme([Store.list("candidatura"), Store.list("curriculo"), Store.list("email"), (Store.list("pref")[0] || {}).emails || 0]); let vista = marca();
     sair = Store.subscribe(() => { const m = marca(); if (m !== vista) { vista = m; pinta(); } }); d.showModal();
   };
   const topo = (id, t, sub) => `<div class="dh"><div class="vgm-t"><strong id="${id}T">${esc(t)}</strong>${sub ? `<small>${esc(sub)}</small>` : ""}</div><button type="button" class="ico sm ghost" aria-label="Fechar" data-x="1">${icon("x")}</button></div>`;
@@ -376,7 +379,7 @@
   /** o resultado pode chegar antes de o app carregar os dados (recarregou a página no meio) */
   const pronto = () => new Promise(ok => { const v = () => basePt() ? ok() : setTimeout(v, 400); v(); });
   V.pc.ouvir((nome, e) => {
-    if (!/^vagas-/.test(nome)) return; const id = nome.split(":")[1];
+    if (/^emails/.test(nome)) return vivas.forEach(f => f()); if (!/^vagas-/.test(nome)) return; const id = nome.split(":")[1];
     if (e && e.fase === "pronta") pronto().then(() => id ? guardaCv(id, e.t) : guardaBusca(e.t));
     if (V.route() === "vagas") { const f = document.getElementById("vgFaixa"), b = document.getElementById("vgBusca"); if (b) b.disabled = V.pc.ativo("vagas-buscar"); if (f && !id) pintaFaixa(f); else if (id) V.refresh(); } vivas.forEach(f => f());
   });
@@ -408,6 +411,7 @@
       { k: "local", l: "Cidade ou remoto" }, { k: "salario", l: "Salário no anúncio" },
       { k: "situacao", l: "Situação", t: "select", opts: SIT.map(s => [s, s]), def: "Achada" }, { k: "data", l: "Achada em", t: "date", def: today() },
       { k: "enviada", l: "Enviada em", t: "date", show: o => ENVIADAS.includes(o.situacao) },
+      { k: "fase", l: "Em que fase está", full: true, ph: "Ex.: conversa com o RH, teste técnico", show: o => ["Contato", "Entrevista", "Proposta"].includes(o.situacao) },
       { k: "proxima", l: "Próxima ação", full: true, ph: "Ex.: responder o teste" }, { k: "proximaData", l: "Até quando", t: "date" },
       { k: "descricao", l: "Descrição da vaga", t: "textarea", full: true, ph: "Cole o texto do anúncio" },
       { k: "obs", l: "Observações", t: "textarea", full: true }
@@ -493,7 +497,41 @@
       ${c.site === "Gupy" ? `<li><b>Preencha o seu perfil da Gupy com estes textos</b><p class="mute">Lá, a ordem dos candidatos sai do perfil, não do PDF.</p><div class="et-bt"><button type="button" data-cop="hab">${icon("copy")}Habilidades</button>${visiveis(cv, "exp").map(i => `<button type="button" data-cop="exp:${esc(i.id)}">${icon("copy")}${esc(i.empresa || i.cargo)}</button>`).join("")}</div></li>` : ""}
       <li><b>Enviou? Toque em Já enviei</b><p class="mute">Se o formulário fizer uma pergunta que não está aqui, mostre pro Claude na conversa.</p></li></ol></section>`; };
 
-  V.abrirVaga = id => janela("dlgVaga", "", d => {
+  /* ---------- resposta que chegou por e-mail (js/emails.js entrega; aqui a vaga anda no quadro) ---------- */
+  const F_SIT = { recebida: "Enviada", contato: "Contato", teste: "Entrevista", entrevista: "Entrevista", proposta: "Proposta", recusa: "Recusada" }, F_TXT = { contato: "Recrutador entrou em contato", teste: "Teste técnico", entrevista: "Entrevista", proposta: "Proposta recebida" };
+  const F_DIZ = { recebida: "Candidatura recebida", contato: "Entraram em contato", teste: "Mandaram um teste", entrevista: "Chamaram pra entrevista", proposta: "Mandaram uma proposta", recusa: "Não vão seguir com você" };
+  const semNome = s => plano(s).normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase().replace(/\b(ltda|s\.?a|inc|me|eireli|tecnologia|sistemas|software|brasil|group|grupo)\b/g, " ").replace(/[^a-z0-9]+/g, " ").trim();
+  V.vagasPraEmail = () => Store.list("candidatura").map(c => ({ id: c.id, vaga: c.vaga || "", empresa: c.empresa || "", situacao: c.situacao || "Achada", enviada: c.enviada || "" })).sort((a, b) => ENVIADAS.includes(b.situacao) - ENVIADAS.includes(a.situacao) || b.enviada.localeCompare(a.enviada)).slice(0, 150);
+  V.vagasNovas = () => Store.list("candidatura").filter(c => c.resposta && !c.resposta.visto).sort((a, b) => V.porFase(a.resposta, b.resposta));
+  V.faseDiz = f => F_DIZ[f] || "";
+  const F_ORD = ["proposta", "entrevista", "teste", "contato", "recusa", "recebida"];
+  /** as que pedem mais atenção primeiro */
+  V.porFase = (a, b) => F_ORD.indexOf(a.fase) - F_ORD.indexOf(b.fase) || (b.quando || "").localeCompare(a.quando || "");
+  /** o mesmo cargo escrito de outro jeito: metade das palavras em comum. Sem cargo no e-mail, vale a empresa */
+  const mesmoCargo = (a, b) => { const P = t => new Set(semNome(t).split(" ").filter(x => x.length > 1)), A = P(a), B = P(b); if (!A.size || !B.size) return true; let n = 0; A.forEach(x => B.has(x) && n++); return n / Math.min(A.size, B.size) >= .5; };
+  /** leva a vaga pra fase que o e-mail diz. Nunca anda pra trás, e guarda como estava pra poder desfazer.
+      Se a vaga não está aqui (ele se candidatou por fora), ela entra no quadro. Devolve o id da vaga */
+  V.vagaRespondeu = async i => {
+    const v = i.vaga, L = Store.list("candidatura"); let c = L.find(x => (x.emails || []).includes(i.k)); if (c) return c.id;
+    c = v.id && Store.get(v.id); if (c && c._tipo !== "candidatura") c = null;
+    if (!c) { const e = semNome(v.empresa), P = e ? L.filter(x => semNome(x.empresa) === e && mesmoCargo(x.vaga, v.cargo)) : []; if (P.length === 1) c = P[0]; }
+    if (!c) return V.vagaDoEmail(i);
+    const sit = c.situacao || "Achada", para = F_SIT[v.fase], pos = s => SIT.indexOf(s), anda = para === "Recusada" ? sit !== "Recusada" : sit !== "Recusada" && pos(para) > pos(sit), dia = (i.quando ? V.ymd(new Date(i.quando)) : "") || today();
+    const antes = { situacao: sit, enviada: c.enviada || "", fase: c.fase || "", proxima: c.proxima || "", proximaData: c.proximaData || "", hist: c.hist || [] };
+    /* o próximo passo que ele escreveu só sai se a vaga mudou de fase (aí dá pra voltar) ou se também tinha vindo de um e-mail */
+    const passo = anda || !c.proxima || (c.resposta && c.resposta.acao === c.proxima), recibo = v.fase === "recebida" && c.resposta && c.resposta.fase !== "recebida";
+    const muda = anda ? { ...mudaSit(c, para), enviada: c.enviada || dia } : {};
+    await Store.put("candidatura", { ...muda, ...(F_TXT[v.fase] && (anda || sit === para) ? { fase: F_TXT[v.fase] } : {}), ...(v.fase === "recusa" && passo ? { proxima: "", proximaData: "" } : i.acao && passo ? { proxima: i.acao, proximaData: i.prazo || "" } : {}),
+      emails: [...(c.emails || []), i.k].slice(-30), ...(recibo ? {} : { resposta: { k: i.k, fase: v.fase, de: i.de, assunto: i.assunto, resumo: i.resumo, acao: i.acao, prazo: i.prazo, link: i.link, c: i.c, quando: i.quando, anda, antes, visto: v.fase === "recebida" } }) }, c.id);
+    return c.id; };
+  V.vagaDoEmail = i => { const f = i.vaga.fase, s = F_SIT[f], dia = (i.quando ? V.ymd(new Date(i.quando)) : "") || today();
+    return Store.put("candidatura", { vaga: i.vaga.cargo || "Vaga sem nome no e-mail", empresa: i.vaga.empresa || i.de, situacao: s, data: dia, enviada: f === "contato" ? "" : dia, fase: F_TXT[f] || "", proxima: f === "recusa" ? "" : i.acao || "", proximaData: f === "recusa" ? "" : i.prazo || "", emails: [i.k], hist: [{ d: today(), t: s }],
+      resposta: { k: i.k, fase: f, de: i.de, assunto: i.assunto, resumo: i.resumo, acao: i.acao, prazo: i.prazo, link: i.link, c: i.c, quando: i.quando, anda: false, nova: true, visto: f === "recebida" } }, i.vaga.novo); };
+  const respHTML = c => { const r = c.resposta; if (!r) return ""; const m = V.emailLink ? V.emailLink(r) : "";
+    return `<section class="cz"><h3>${esc(F_DIZ[r.fase] || "Chegou um e-mail")}</h3><p>${esc(r.resumo)}</p>${r.acao && r.fase !== "recusa" ? `<p><b>${esc(r.acao)}</b>${r.prazo ? " " + V.dueChip(r.prazo) : ""}</p>` : ""}<p class="mute">${esc([r.de, r.quando && quandoB(r.quando)].filter(Boolean).join(", "))}</p>${r.nova ? `<p class="mute">Entrou no quadro por este e-mail.</p>` : ""}${m || r.anda || r.nova ? `<div class="et-bt">${m}${r.anda ? `<button type="button" class="ghost" data-desf="1">Não era isso, voltar</button>` : r.nova ? `<button type="button" class="ghost" data-tira="1">Tirar do quadro</button>` : ""}</div>` : ""}</section>`; };
+
+  V.abrirVaga = id => { const c = Store.get(id); if (c && c.resposta && !c.resposta.visto) Store.put("candidatura", { resposta: { ...c.resposta, visto: true } }, id).catch(() => {}); return abreVaga(id); };
+  const abreVaga = id => janela("dlgVaga", "", d => {
     d.dataset.id = id;
     const c0 = Store.get(id); if (!c0) return false; const c = { ...c0, situacao: SIT.includes(c0.situacao) ? c0.situacao : "Achada" };
     const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao, M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, e = V.pc.estado(K_CV(id)), anda = andando(id), antes = sit === "Achada" || sit === "Pra revisar";
@@ -504,11 +542,11 @@
       : sit === "Pra revisar" && cv ? `<section class="cz"><h3>Confira antes de se candidatar</h3><p>${al ? `${al === 1 ? "Um ponto do currículo não bate" : al + " pontos do currículo não batem"} com o seu base. Veja primeiro.` : "O currículo já está no jeito desta vaga. Veja se está tudo certo. Só depois disso toque em Candidatar."}</p><div class="et-bt"><button type="button" data-vercv="ver">Ver o currículo</button><button type="button" data-vercv="mudou">O que mudou${M.length ? ` <span class="mono">${M.length}</span>` : ""}</button></div></section>` : "";
     const cta = anda ? "" : sit === "Achada" && !cv ? c.fila ? "" : `<button type="button" class="pri" data-prep="1">Preparar candidatura</button>` : antes ? `<button type="button" class="pri" data-cand="1">Candidatar</button>` : sit === "Candidatando" ? `<button type="button" class="pri" data-foi="1">${icon("check")}Já enviei</button>` : "";
     d.innerHTML = `${topo("dlgVaga", c.vaga, [c.empresa, nivelDe(c), c.local].filter(Boolean).join(" · "))}
-      <div class="vgm-c">${passo}
+      <div class="vgm-c">${passo}${respHTML(c)}
         ${c.motivo ? `<section><h3>Por que esta vaga</h3><p>${esc(c.motivo)}</p>${c.atencao ? `<p class="vg-nota vg-at"><b>Antes de se candidatar:</b> ${esc(c.atencao)}</p>` : ""}</section>` : ""}
         ${aderHTML(c, cv, antes && !anda)}
         ${empresaHTML(c)}
-        <dl class="dl">${[["Salário", c.salario || (c.busca ? "O anúncio não diz" : "")], ["Contrato", c.contrato], ["Site", c.site], ["Publicada em", c.publicada && fdate(c.publicada)], ["Prazo", c.prazo && (vencida(c) ? "Acabou em " : "Até ") + fdate(c.prazo)], ["Achada em", c.data && fdate(c.data)], ["Enviada em", c.enviada && fdate(c.enviada)]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
+        <dl class="dl">${[["Salário", c.salario || (c.busca ? "O anúncio não diz" : "")], ["Contrato", c.contrato], ["Site", c.site], ["Publicada em", c.publicada && fdate(c.publicada)], ["Prazo", c.prazo && (vencida(c) ? "Acabou em " : "Até ") + fdate(c.prazo)], ["Fase", ENVIADAS.includes(sit) && c.fase], ["Achada em", c.data && fdate(c.data)], ["Enviada em", c.enviada && fdate(c.enviada)]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <div class="vg-sit"><label for="vgSit"><span>Situação</span><select id="vgSit" data-sit="1">${SIT.map(s => `<option ${s === sit ? "selected" : ""}>${s}</option>`).join("")}</select></label>${u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${icon("out")}Abrir anúncio</a>` : ""}</div>
         ${c.proxima || c.proximaData ? `<section><h3>Próxima ação</h3><p>${esc(c.proxima || "")} ${c.proximaData ? V.dueChip(c.proximaData) : ""}</p></section>` : ""}
         <section><h3>Currículo usado</h3>${cv ? `<button type="button" class="ed-i" data-cv="1"><span><b>${travado(cv) ? "Currículo enviado" : "Versão desta vaga"}${cv.idioma === "en" ? ", em inglês" : ""}</b><small>${M.length ? `${M.length} ${M.length === 1 ? "mudança" : "mudanças"} em relação ao base${al ? ` · ${al} pra conferir` : ""}` : "Igual ao base, ainda sem adaptar"}</small></span>${icon("right")}</button>${antes && !anda && !V.pc.celular ? `<button type="button" class="sm ghost" data-prep="2">Preparar de novo</button>` : ""}`
@@ -529,6 +567,8 @@
     liga("[data-kpdf]", () => salvaPdf(cv)); if (q("[data-kpdf]")) carregaPdf().catch(() => {});
     liga("[data-cop]", b => { const p = (cv || {}).pessoa || {}, lk = cv && linksDe(cv)[0], t = { nome: p.nome, email: p.email, telefone: p.telefone, link: lk && lk.url, apres: c.apresentacao, hab: habGupy(c, cv) }[b.dataset.cop] || ((visiveis(cv || {}, "exp").find(i => "exp:" + i.id === b.dataset.cop) || {}).pontos || []).join("\n"); navigator.clipboard.writeText(t).then(() => V.toast("Copiado."), () => V.toast("Não consegui copiar neste navegador.")); });
     if (q("[data-pdfg]")) ligaPdf(q("[data-pdfg]"), c.pdf.caminho);
+    liga("[data-desf]", () => { const r = Store.get(id).resposta; Store.put("candidatura", { ...r.antes, resposta: { ...r, anda: false } }, id).then(() => V.toast(`Voltou pra ${r.antes.situacao}.`)).catch(V.fail); });
+    liga("[data-tira]", () => { const { id: _i, _tipo, _atualizado, _criado, ...dados } = Store.get(id); Store.del(id).then(() => V.toast("Saiu do quadro.", () => Store.put("candidatura", dados, id).catch(V.fail))).catch(V.fail); });
     if (dt) dt.ontoggle = () => { V.state.vgDesc = dt.open ? id : ""; };
   });
   /** ele revisou e quer se candidatar. O que não bate com o base e contato faltando seguram aqui */
@@ -563,7 +603,7 @@
 
   V.views.vagas = root => {
     const st = V.state, all = Store.list("candidatura").map(c => ({ ...c, situacao: SIT.includes(c.situacao) ? c.situacao : "Achada" })), bs = curriculos("base"), vs = curriculos("versao");
-    const tab = ["cv", "todas"].includes(st.vgTab) ? st.vgTab : "hoje", conta = s => all.filter(c => c.situacao === s).length, contaN = n => all.filter(c => (c.niveis || []).includes(n)).length;
+    const novas = V.vagasNovas(), tab = ["cv", "todas", "quadro"].includes(st.vgTab) ? st.vgTab : "hoje", conta = s => all.filter(c => c.situacao === s).length, contaN = n => all.filter(c => (c.niveis || []).includes(n)).length;
     if (st.vgSit && !conta(st.vgSit)) st.vgSit = ""; if (st.vgNiv && !contaN(st.vgNiv)) st.vgNiv = "";
     const linhaCv = cv => { const c = vagaDe(cv); return `<button type="button" class="vg-r" data-cv="${cv.id}"><span class="vg-x"><b>${esc(nomeCv(cv))}</b><small>${esc([cv.papel === "base" ? cv.titulo : "", `mexido em ${fdate(diaDe(cv._atualizado))}`].filter(Boolean).join(" · "))}</small></span><span class="vg-s">${c ? chipSit(c.situacao || "Achada") : ""}</span></button>`; };
     const quando = c => c.enviada || c.data || diaDe(c._criado);
@@ -571,7 +611,8 @@
           <span class="vg-s">${andando(c.id) ? `<span class="chip acc"><i class="roda" aria-hidden="true"></i>Preparando</span>` : c.situacao === "Achada" ? selo(c) || chipSit("Achada") : chipSit(c.situacao)}${c.proximaData && c.situacao !== "Recusada" ? V.dueChip(c.proximaData) : `<small class="num">${esc(vencida(c) ? "prazo acabou" : ENVIADAS.includes(c.situacao) ? fdate(quando(c)) : c.prazo ? "até " + fdate(c.prazo) : fdate(quando(c)))}</small>`}</span></button>`;
     root.innerHTML = `<div class="vg"><div class="head"><div><h1>Vagas</h1><p class="sub">As de hoje, o que já foi e com qual currículo.</p></div>
         <div class="tools">${tab === "cv" ? `<button type="button" class="pri" id="addCv">${icon("plus")}Novo currículo</button>` : `<button type="button" class="ghost" id="vgFil">O que procurar</button><button type="button" class="ghost" id="addVaga">Colar uma vaga</button>${bs.length && !V.pc.celular ? `<button type="button" class="pri" id="vgBusca"${V.pc.ativo("vagas-buscar") ? " disabled" : ""}>Buscar vagas</button>` : ""}`}</div></div>
-      <div class="ftabs" role="tablist" aria-label="Partes da tela">${[["hoje", "Hoje", 0], ["todas", "Todas", all.length], ["cv", "Currículos", bs.length + vs.length]].map(([k, l, n]) => `<button type="button" role="tab" id="vgt-${k}" aria-selected="${k === tab}" aria-controls="vgBody" data-vt="${k}">${l}${n ? ` <span class="num">${n}</span>` : ""}</button>`).join("")}</div>
+      <div class="ftabs" role="tablist" aria-label="Partes da tela">${[["hoje", "Hoje", 0], ["quadro", "Quadro", all.filter(c => FASE_DE[c.situacao] && c.situacao !== "Recusada").length], ["todas", "Todas", all.length], ["cv", "Currículos", bs.length + vs.length]].map(([k, l, n]) => `<button type="button" role="tab" id="vgt-${k}" aria-selected="${k === tab}" aria-controls="vgBody" data-vt="${k}">${l}${n ? ` <span class="num">${n}</span>` : ""}</button>`).join("")}</div>
+      ${tab !== "cv" && novas.length ? `<section class="card vg-l vg-nv"><h2>Chegou resposta</h2>${novas.slice(0, 3).map(c => `<button type="button" class="vg-r" data-novo="${c.id}"><span class="vg-x"><b>${esc(F_DIZ[c.resposta.fase])}</b><small>${esc([c.empresa, c.vaga].filter(Boolean).join(" · "))}</small></span><span class="vg-s">${c.proximaData ? V.dueChip(c.proximaData) : ""}</span></button>`).join("")}${novas.length > 3 ? `<p class="mute">Mais ${novas.length - 3} no quadro, com a marca Resposta nova.</p>` : ""}</section>` : ""}
       <div id="vgBody" role="tabpanel" aria-labelledby="vgt-${tab}"></div></div>`;
     const body = root.querySelector("#vgBody"), abre = () => body.querySelectorAll("[data-vg]").forEach(b => b.onclick = () => V.abrirVaga(b.dataset.vg));
     if (tab === "hoje") {
@@ -581,6 +622,17 @@
           <p class="mute vg-pe">${[resto > 0 ? `Mais ${resto} na fila` : "", pm ? `${pm} ${pm === 1 ? "enviada" : "enviadas"} neste mês` : "", pa > pm ? `${pa} no ano` : ""].filter(Boolean).join(" · ")}</p></section>` : ""}
         ${ped.length ? `<section class="vg-ped"><h2>O que mais pedem e não está no seu currículo</h2><p class="mute">Toque no que você sabe de verdade. O número é em quantas vagas aparece.</p><div class="et-bt">${ped.map(x => `<button type="button" class="sm" data-sei="${esc(x.t)}">${icon("plus")}${esc(x.t)} <small class="num">${x.n}</small></button>`).join("")}</div></section>` : ""}`;
       pintaFaixa(body.querySelector("#vgFaixa")); abre(); body.querySelectorAll("[data-sei]").forEach(b => b.onclick = () => euSei(b.dataset.sei));
+    } else if (tab === "quadro") {
+      const MAX = 30, da = f => all.filter(c => FASE_DE[c.situacao] === f).sort((a, b) => (b.resposta && !b.resposta.visto ? 1 : 0) - (a.resposta && !a.resposta.visto ? 1 : 0) || (a.proximaData || "9").localeCompare(b.proximaData || "9") || quando(b).localeCompare(quando(a))), G = Object.fromEntries(QUADRO.map(f => [f, da(f)]));
+      const faz = c => { const n = V.diff(quando(c), today()); return n <= 0 ? "hoje" : n === 1 ? "ontem" : `há ${n} dias`; };
+      const k = V.kanban({ stages: QUADRO, items: QUADRO.flatMap(f => G[f].slice(0, MAX)).map(c => ({ ...c, etapaQ: FASE_DE[c.situacao] })), key: "etapaQ", conta: f => G[f].length, fim: f => G[f].length > MAX ? `<button type="button" class="sm ghost" data-mais="${esc(f)}">Ver todas as ${G[f].length}</button>` : "", onOpen: c => V.abrirVaga(c.id),
+        card: c => { const novo = c.resposta && !c.resposta.visto; return `<span class="t">${esc(c.vaga)}</span><small>${esc(c.empresa || "Empresa não informada")}</small>${novo ? `<span class="chip acc">Resposta nova</span>` : ""}
+          <span class="vg-kf">${esc(c.situacao === "Pra revisar" ? (c.cv ? "Falta revisar o currículo" : "Falta preparar") : c.situacao === "Candidatando" ? "Falta enviar no site" : c.proxima || c.fase || (c.situacao === "Enviada" ? "Esperando resposta" : c.situacao === "Recusada" ? "Encerrada" : "Sem fase anotada"))}</span>
+          ${c.proximaData && c.situacao !== "Recusada" ? V.dueChip(c.proximaData) : `<small class="num">${c.enviada ? `enviada ${faz(c)}` : faz(c)}</small>`}`; },
+        onMove: (it, f) => { const c = Store.get(it.id), antes = { situacao: c.situacao || "Achada", enviada: c.enviada || "", hist: c.hist || [] }, s = f === "Planejando" ? (c.cv ? "Candidatando" : "Pra revisar") : SIT.find(x => FASE_DE[x] === f);
+          Store.put("candidatura", mudaSit(c, s), c.id).then(() => { V.toast(`${c.empresa || c.vaga}: ${f}.`, () => Store.put("candidatura", antes, c.id).catch(V.fail)); return garantePdf(c.id); }).catch(V.fail); } });
+      body.innerHTML = all.some(c => FASE_DE[c.situacao]) ? `<div class="vg-q">${k.html}</div>` : `<div class="card empty"><b>O quadro começa quando você escolher uma vaga.</b>Toque em Preparar candidatura numa vaga da aba Hoje e ela entra em Planejando. Depois anda sozinha: quando você envia e quando a empresa responde por e-mail.</div>`;
+      k.bind(body); body.querySelectorAll("[data-mais]").forEach(b => b.onclick = () => { st.vgTab = "todas"; st.vgNiv = ""; st.vgSit = SIT.find(x => FASE_DE[x] === b.dataset.mais); V.refresh(); });
     } else if (tab === "todas") {
       body.innerHTML = all.length ? `<label class="search"><span class="sr">Procurar na lista</span><input id="q-vaga" type="search" placeholder="Procurar na lista…" value="${esc(st.qVaga || "")}"></label><div class="chips" role="group" aria-label="Filtro"><button type="button" data-vs="" aria-pressed="${!st.vgSit && !st.vgNiv}">Todas</button>${NIVEIS.filter(contaN).map(x => `<button type="button" data-vn="${x}" aria-pressed="${st.vgNiv === x}">${x} <span class="mono">${contaN(x)}</span></button>`).join("")}${SIT.filter(conta).map(s => `<button type="button" data-vs="${s}" aria-pressed="${st.vgSit === s}">${s} <span class="mono">${conta(s)}</span></button>`).join("")}</div><div id="vgLista"></div>` : `<div class="card empty"><b>Nenhuma vaga ainda.</b>Cada vaga guarda o anúncio, a situação e o currículo usado.</div>`;
       const lista = () => { const q = (st.qVaga || "").toLowerCase(), its = all.filter(c => (!st.vgSit || c.situacao === st.vgSit) && (!st.vgNiv || (c.niveis || []).includes(st.vgNiv)) && (!q || [c.vaga, c.empresa, c.site, c.local, ...(c.requisitos || []).map(r => r.t)].join(" ").toLowerCase().includes(q)))
@@ -594,9 +646,10 @@
     }
     const on = (s, f) => { const e = root.querySelector(s); if (e) e.onclick = f; };
     on("#addVaga", () => V.editVaga()); on("#addCv", () => V.novoCurriculo()); on("#vgFil", () => V.filtrosVagas()); on("#vgBusca", () => { st.vgTab = "hoje"; V.refresh(); buscarVagas(); });
+    root.querySelectorAll("[data-novo]").forEach(b => b.onclick = () => V.abrirVaga(b.dataset.novo));
     root.querySelectorAll("[data-vt]").forEach(b => b.onclick = () => { st.vgTab = b.dataset.vt; V.refresh(); });
     root.querySelectorAll("[data-vs]").forEach(b => b.onclick = () => { st.vgSit = b.dataset.vs; st.vgNiv = ""; V.refresh(); });
     root.querySelectorAll("[data-vn]").forEach(b => b.onclick = () => { st.vgNiv = st.vgNiv === b.dataset.vn ? "" : b.dataset.vn; st.vgSit = ""; V.refresh(); });
   };
-  V.cvMudancas = mudancas;
+  V.cvMudancas = mudancas; V.janela = janela; V.janelaTopo = topo; V.pcEtapas = etapas; V.pcFora = foraDoAr; V.pcLigar = LIGAR; V.quandoB = quandoB;
 })();

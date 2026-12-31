@@ -500,6 +500,7 @@
     </section>
     <div class="hoje-l">
       <div class="hoje-c">
+      ${ehHoje && V.emailsHTML ? V.emailsHTML() : ""}
       ${ehHoje && h < 12 ? V.ontemCanaisHTML() : ""}
       <section class="card">
         <div class="sect"><h2>Agenda do dia</h2><span class="tools" style="gap:8px"><a class="btn sm" href="#entregas">Cronograma</a><span class="mono mute">${[...TODOS, ...R.diaTodo, ...gDia].filter(x => !x.off).length} no dia</span></span></div>
@@ -541,6 +542,7 @@
     /* rola a agenda até agora (ou até o primeiro bloco) */
     const sc = root.querySelector("#agSc");
     if (sc) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - 90 : ((TODOS[0] ? TODOS[0].m0 : 8 * 60) - H0 * 60) / 60 * PX - 20; sc.scrollTop = Math.max(0, alvo); }
+    if (V.emailsLiga) V.emailsLiga(root);
     root.querySelectorAll("[data-ge]").forEach(b => b.onclick = () => { const x = gEv.find(e => e.id === b.dataset.ge); x && V.eventoG(x, dSel); });
     root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.tb), b.dataset.occ));
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });

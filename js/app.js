@@ -12,7 +12,7 @@
     if (!d) { d = document.createElement("dialog"); d.id = "dlgMais"; d.className = "mais"; d.setAttribute("aria-labelledby", "maisT"); document.body.append(d); }
     const atual = V.route();
     d.innerHTML = `<div class="dh"><strong id="maisT">Seções</strong><button type="button" class="ico sm ghost" aria-label="Fechar" data-fechar>${icon("x")}</button></div>
-      <nav class="mais-g" aria-label="Todas as seções">${V.nav.map(([k, l, ic]) => `<a href="#${k}" ${k === atual ? `aria-current="page"` : ""}>${icon(ic)}<span>${esc(SHORT[k] || l)}</span></a>`).join("")}</nav>`;
+      <nav class="mais-g" aria-label="Todas as seções">${V.nav.map(([k, l, ic]) => `<a href="#${k}" ${k === atual ? `aria-current="page"` : ""}${k === "vagas" && V.vagasNovas && V.vagasNovas().length ? ` class="ponto" aria-label="Vagas, respostas novas"` : ""}>${icon(ic)}<span>${esc(SHORT[k] || l)}</span></a>`).join("")}</nav>`;
     d.querySelector("[data-fechar]").onclick = () => d.close();
     d.querySelectorAll("a").forEach(a => a.onclick = () => d.close());
     d.onclick = e => { if (e.target === d) d.close(); };
@@ -64,6 +64,7 @@
     addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
     Store.subscribe(avisoIphone);
+    if (V.vigiaVagas) V.vigiaVagas();
     Store.subscribe(tirados); tirados();
     Store.subscribe(publicados); publicados(); setInterval(publicados, 60e3);
     /* agendas do Google: atualiza toda vez que ele abre o Vida (pedido de 26/12). Começa antes do desenho, pra tela não pedir a mesma coisa de novo */
