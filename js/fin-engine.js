@@ -787,6 +787,6 @@ var FinEngine = (function () {
     }
     return b.ids;
   }
-  return { create: create, vermelho: vermelho, simular: simular, planejado: planejado, prever: prever, padrao: padrao, padraoP: padraoP, usosCe: usosCe, desde: desde, jaSaiu: jaSaiu, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, vermelho: vermelho, simular: simular, planejado: planejado, prever: prever, padrao: padrao, padraoP: padraoP, usosCe: usosCe, desde: desde, jaSaiu: jaSaiu, antigos: antigos, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
