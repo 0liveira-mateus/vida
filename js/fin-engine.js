@@ -191,7 +191,7 @@ var FinEngine = (function () {
     function fluxo(m) {
       if (m < ini) return null;
       var ev = [], ja = {}, d1 = mYm(m) + "-01", fim = mYm(m) + "-" + pad(dim(m)), R = rows(m);
-      R.forEach(function (x) { if (x.l.tipo === "entrada") ev.push({ d: x.data, v: x.valor, cr: 0, k: "ent", desc: x.l.desc, id: x.l.id, para: x.l.para, quanto: x.l.quanto }); });
+      R.forEach(function (x) { if (x.l.tipo === "entrada") ev.push({ d: x.data, v: x.valor, cr: 0, k: "ent", desc: x.l.desc, id: x.l.id, para: x.l.para, quanto: x.l.quanto, teto: x.l.teto }); });
       contas(m).forEach(function (c) { ja[c.kind + c.id] = 1; ev.push({ d: c.due, v: -c.valor, cr: 0, k: c.kind === "fat" ? "fat" : c.sav ? "sav" : "conta", desc: c.desc, id: c.id, pago: c.pago }); });
       cards.forEach(function (c) { var v = r2(fatura(c, m)); if (v < 0) ev.push({ d: d1, v: -v, cr: 0, k: "cred", desc: "Crédito na fatura " + c.nome, id: c.id }); });
       R.forEach(function (x) { if (x.c || x.l.tipo === "entrada" || ja["lanc" + x.l.id]) return; var g = { d: x.data, v: -x.valor, cr: 0, k: "gasto", desc: x.l.desc, id: x.l.id, pago: true }; if (x.l.pag === "ce") g.ce = 1; ev.push(g); });
@@ -290,7 +290,7 @@ var FinEngine = (function () {
           });
           /* o Pix que ele faz pra ele mesmo tem destino: abate a fatura do cartão da simulação (ou as contas que ele escolheu), antes de qualquer outra. quanto {id: v} é o que ele
              registrou pra cada uma; sem isso, paga na ordem até acabar */
-          ev.forEach(function (x) { if (!(x.v > 0) || x.d !== d || !x.para) return; var tem = x.v; [].concat(x.para).forEach(function (id) {
+          ev.forEach(function (x) { if (!(x.v > 0) || x.d !== d || !x.para) return; var tem = x.teto != null ? Math.min(x.v, x.teto) : x.v; /* teto: o resto saiu por outro caminho (ligaPix) */ [].concat(x.para).forEach(function (id) {
             var f = fila.filter(function (y) { return (y.card || y.k === "conta") && y.id === id && y.m === m; })[0], q = f ? r2(Math.min(conta, tem, f.falta, x.quanto && x.quanto[id] != null ? +x.quanto[id] : tem)) : 0; if (q > 0) { conta = r2(conta - q); tem = r2(tem - q); paga(f, q, dia); } }); });
           fila.forEach(function (x) { var q = r2(Math.min(conta, x.falta)); if (q > 0 && !(so1(x) && q < x.falta - 0.004)) { conta = r2(conta - q); paga(x, q, dia); } });
           fila = fila.filter(lista); dia.conta = conta; dia.resta = Math.max(0, resta); if (s.volta) dia.deve = r2(fila.reduce(function (t, x) { return t + (!x.k || x.ce ? x.falta : 0); }, 0)); if (dia.itens.length || !cedo[d]) mes.dias.push(dia);
@@ -362,18 +362,28 @@ var FinEngine = (function () {
       Quando o mês da fatura chega, as compras dela acabaram: vale o que foi gasto de verdade, mais ou menos que o planejado (se nada foi
       lançado, segue o planejado). s.hoje "YYYY-MM" e s.dia (a data inteira) fazem a conta como naquele dia: é assim que o plano guardado é refeito. O mercado é uma compra só por mês, no dia s.merc (10 se não vier; 0 espalha pelos dias). */
   /** o Pix no crédito que caiu na conta dele em outro banco e, depois, o que ele pagou por essa mesma conta: são dois registros, mas o caminho é o do Pix que já sai pagando.
-      O dinheiro ganha destino (para, quanto), senão a conta acharia que ele cobriu o cheque especial do outro banco no meio do caminho. Não grava nada */
-  function ligaPix(lancs, cards) {
+      O dinheiro ganha destino (para, quanto), senão a conta acharia que ele cobriu o cheque especial do outro banco no meio do caminho. O que ele mandou e ainda não disse
+      o que pagou também está lá, fora do banco do cartão: na simulação, paga a fatura do cartão dela e, se sobrar, as dos outros (30/12: "eu não ia pegar o valor que mandei e pagar
+      a fatura?"). Cobrir o cheque especial, só se ele passar o dinheiro de volta (s.trocas). Não grava nada */
+  function ligaPix(lancs, cards, s) {
+    var sim = s && cards.filter(function (c) { return c.id === s.card; })[0];
     var usou = {}, novo = {}, liga = false;
-    lancs.filter(function (g) { return g.jaPassou && g.proprio && g.banco && g.noCartao && g.tipo === "gasto"; }).sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; }).forEach(function (g) {
+    lancs.filter(function (g) { return g.jaPassou && g.proprio && g.banco != null && g.noCartao && g.tipo === "gasto"; }).sort(function (a, b) { return a.data < b.data ? -1 : a.data > b.data ? 1 : 0; }).forEach(function (g) {
       var ent = lancs.filter(function (l) { return l.par === g.par && l.tipo === "entrada"; })[0]; if (!ent) return;
-      var tem = r2(+ent.valor - (g.pagou || []).reduce(function (t, p) { return t + (+p.v || 0); }, 0)), para = [].concat(ent.para || []), quanto = Object.assign({}, ent.quanto), era = tem;
+      var tem = r2(+ent.valor - (g.pagou || []).reduce(function (t, p) { return t + (+p.v || 0); }, 0)), para = [].concat(ent.para || []), quanto = Object.assign({}, ent.quanto), era = tem, teto = null, saiu = 0;
       cards.concat(lancs).forEach(function (o) { ((o.hist || {})[g.noCartao] || []).forEach(function (h, i) {
-        if (tem <= 0.004 || h.par || h.ce || h.b !== g.banco || !(+h.v > 0) || !(h.d >= g.data)) return;
+        if (tem <= 0.004 || h.par || h.ce || !g.banco || h.b !== g.banco || !(+h.v > 0) || !(h.d >= g.data)) return;
         var k = o.id + ":" + i, q = r2(Math.min(tem, +h.v - (usou[k] || 0))); if (q <= 0.004) return;
         usou[k] = r2((usou[k] || 0) + q); tem = r2(tem - q); quanto[o.id] = r2((+quanto[o.id] || 0) + q); if (para.indexOf(o.id) < 0) para.push(o.id);
       }); });
-      if (tem !== era) { novo[ent.id] = Object.assign({}, ent, { para: para, quanto: quanto }); liga = true; }
+      if (tem > 0.004 && sim && (!g.banco || String(sim.nome).indexOf(g.banco) !== 0)) {
+        /* o que já saiu dessa conta por outro caminho: um gasto solto pago por ela ou o que ele passou pra outra conta dele */
+        var gastou = function (id, v, d) { if (tem <= 0.004 || !g.banco || !(d >= g.data) || String(d).slice(0, 7) !== g.noCartao) return; var q = r2(Math.min(tem, v - (usou[id] || 0))); if (q > 0) { usou[id] = r2((usou[id] || 0) + q); tem = r2(tem - q); saiu = r2(saiu + q); } };
+        lancs.forEach(function (l) { if (l.banco === g.banco && l.tipo !== "entrada" && !l.par && !l.fixo && !l.saque && String(l.pag).indexOf("card:") !== 0 && l.pag !== "ce") gastou(l.id, +l.valor || 0, l.data); });
+        (s.trocas || []).forEach(function (t) { if (t.de === g.banco) gastou(t.id, +t.valor || 0, t.data); }); era = -1; if (saiu) teto = r2(+ent.valor - saiu);
+        if (tem > 0.004) { quanto[sim.id] = r2((+quanto[sim.id] || 0) + tem); [sim].concat(cards.filter(function (c) { return c.id !== sim.id; }).sort(function (a, b) { return (+a.vence || 10) - (+b.vence || 10); })).forEach(function (c) { if (para.indexOf(c.id) < 0) para.push(c.id); }); }
+      }
+      if (tem !== era) { novo[ent.id] = Object.assign({}, ent, { para: para, quanto: quanto }, teto == null ? {} : { teto: teto }); liga = true; }
     });
     return liga ? lancs.map(function (l) { return novo[l.id] || l; }) : lancs;
   }
@@ -389,7 +399,7 @@ var FinEngine = (function () {
   /** quanto ele planejou gastar no mês M com mercado, comida ou transporte: o valor daquele mês (s.gm["YYYY-MM"]) ou, sem ele, o de todo mês (s.gs), da fatura gde em diante */
   function planejado(s, k, M) { var q = (s.gm || {})[mYm(M)]; return q && q[k] != null ? +q[k] || 0 : s.gs && (s.gde || s.de) && M + 1 >= mIdx(s.gde || s.de) ? +s.gs[k] || 0 : 0; }
   function simular(lancs, cards, s, M) {
-    lancs = ligaPix(lancs, cards);
+    lancs = ligaPix(lancs, cards, s);
     var real = create(lancs, cards, s.dia), out = lancs.slice(), op = (s.ops || []).filter(function (o) { return o.id === s.op; })[0];
     var novo = function (o) { o.id = "sim" + out.length; o.tipo = "gasto"; o.pag = o.pag || "card:" + s.card; o.parcelas = o.parcelas || 1; o.data = o.fat + "-01"; out.push(o); };
     var doApp = function (c, ym) { var b = c && c.banco && c.banco[ym]; return b && +b.v > 0 ? +b.v : null; }, cSim = cards.filter(function (c) { return c.id === s.card; })[0];

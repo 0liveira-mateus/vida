@@ -395,7 +395,7 @@
   /* gm é o planejado de cada mês (pref.planeja). O nome e o dia do cheque especial são os do que ele registrou, se registrou */
   const simula = () => { const P = Store.list("pref")[0] || {}, S = P.simula; if (!S) return null; const cm = S.comeca, U = cm ? usosIni() : [];
     return { ...S, ...(U.length ? { comeca: { ...cm, desde: U[0].data, desc: U.length > 1 ? "Cheque especial" : U[0].desc } } : {}), gm: P.planeja || {}, on: !!V.state.finSim }; };
-  const simPrev = (S, ate) => FinEngine.prever(lancs(), cards(), { ...S, real: reais() }, ate);
+  const simPrev = (S, ate) => FinEngine.prever(lancs(), cards(), { ...S, real: reais(), trocas: Store.list("transf") }, ate);
   /* a mesma conta serve pra tela inteira: vale até os dados mudarem */
   let guardado = {}; Store.subscribe(() => { guardado = {}; });
   const ateDe = (M, i0) => Math.floor((Math.max(M, i0) - 1) / 12) * 12 + 12;
@@ -850,7 +850,7 @@
     V.form({ title: `Cobrou: ${l.desc}`, values: { v: v || q.v, d: d || q.d }, saveLabel: "Registrar", topo: `<p class="mute full" style="margin:0">${solto ? `Fica só a assinatura, e o gasto solto de ${esc(brl(+solto.valor))} sai da lista. ` : ""}O esperado é ${esc(brl(+l.valor))} em ${esc(diaT(de))}.${solto && Math.abs(+solto.valor - +l.valor) > .004 ? " Confira o valor antes de salvar." : ""}</p>`,
       fields: [{ k: "v", l: "Quanto veio no cartão", t: "money", req: true }, { k: "d", l: "Dia", t: "date", req: true }], onSave: o => poeCobr(id, k, de, c2(+o.v), o.d, some) }); };
   /** um gasto solto que é a cobrança de uma assinatura que a simulação já conta: mesmo cartão, mesmo nome e até 3 dias de diferença. Sem juntar, conta duas vezes */
-  const ehCobranca = (l, L = M => [M - 1, M, M + 1].flatMap(aCobrar)) => { if (!l || l.outra || l.fixo || l.tipo !== "gasto" || +l.parcelas > 1 || l.pixCc || l.jaPassou || !l.data) return null; const n = semAc(l.desc).trim(), M = mIdx(l.data); return n && L(M).filter(q => q.l.id !== l.id && String(q.l.pag) === String(l.pag) && Math.abs(difDias(q.d, l.data)) <= 3 && (semAc(q.l.desc).trim() === n || semAc(q.l.desc).split(/[^a-z0-9]+/).includes(n))).sort((a, b) => Math.abs(difDias(a.d, l.data)) - Math.abs(difDias(b.d, l.data)))[0] || null; };
+  const ehCobranca = (l, L = M => [M - 1, M, M + 1].flatMap(aCobrar)) => { if (!l || l.outra || l.fixo || l.tipo !== "gasto" || +l.parcelas > 1 || l.pixCc || l.jaPassou || !l.data) return null; const limpa = t => semAc(t).replace(/\b(assinatura|mensalidade)( d[aeo])?\b/g, " ").replace(/\s+/g, " ").trim(), n = limpa(l.desc), M = mIdx(l.data); return n && L(M).filter(q => q.l.id !== l.id && String(q.l.pag) === String(l.pag) && Math.abs(difDias(q.d, l.data)) <= 3 && (limpa(q.l.desc) === n || semAc(q.l.desc).split(/[^a-z0-9]+/).includes(n))).sort((a, b) => Math.abs(difDias(a.d, l.data)) - Math.abs(difDias(b.d, l.data)))[0] || null; };
   /* ---------- o registro solto que a simulação já esperava (30/12: "como ficou a automação do meu celular, sendo que tu mudou toda a estrutura") ----------
      O celular só grava um gasto ou uma entrada solta. Se é o salário, uma conta ou a fatura que a simulação já conta, sem juntar conta duas vezes. Um toque junta, e
      quem decide é ele: "É outro" (outra: true) deixa os dois e não pergunta mais */
@@ -1204,7 +1204,8 @@
     const jaPago = (i, tot) => { const q = i.m !== x.m && k > 0 && P[k - 1].falta.find(z => z.k === "fat" && z.id === i.id && z.m === i.m); return q ? c2(tot - q.v) : 0; };
     const li = (t, v, s = "", fat = "") => `<li class="${fat ? "ab" : ""}"><span>${fat ? `<button type="button" data-fat="${fat}" aria-haspopup="dialog" aria-label="${esc(t)}: ver item por item">${esc(t).replace(/(\S+)$/, `<span>$1${icon("right")}</span>`)}</button>` : esc(t)}${s ? `<small>${s}</small>` : ""}</span><b class="num">${esc(brl(Math.abs(v)))}</b></li>`;
     const gr = grB, no = noB;
-    const regs = S ? jaReg(pl, x.m) : new Map(), diz = (i, t = "") => { const g = regs.get(i), q = !g || g.v <= .004 ? "" : g.v >= -i.v - .004 ? "Já registrado" : `Já registrou ${num(g.v)}`; return [t, q].filter(Boolean).join(". "); };
+    /* aReg: o que o Pix já registrado vai pagar e ele ainda não registrou */
+    const regs = S ? jaReg(pl, x.m) : new Map(), aReg = new Set(), diz = (i, t = "") => { const g = regs.get(i), q = !g || g.v <= .004 ? aReg.has(i) ? "Falta registrar" : "" : g.v >= -i.v - .004 ? "Já registrado" : `Já registrou ${num(g.v)}`; return [t, q].filter(Boolean).join(". "); };
     const voltaF = i => { const c = cc && i.id === cc.id && !i.pago ? (R.cr[diaV] || {}).volta : null, g = regs.get(i); if (c && !(g && g.v >= -i.v - .004)) return voltaS(c.em); const h = cc && i.id === cc.id && voltaT(cc) ? pagosDe(cc).filter(q => q.d === diaV).pop() : null; return h ? voltaS(h.em) : ""; }; let diaV = "";
     const pagaT = i => { const n = `${i.desc}${i.m !== x.m ? " de " + mMin(i.m) : ""}`; if (i.cj) { const [a, b] = ceT({ n, uso: i.cj.uso, g: i.cj.g, jr: i.cj.jr }); return li(a, i.v, esc(b) + (i.cj.ja ? ". Já registrado" : "")); } if (i.k !== "fat") return li(n, i.v, diz(i));
       const f = i.id + ":" + i.m, tot = fatPartes(pl.e, i.id, i.m).tot, foi = parte[f] = c2((parte[f] ?? jaPago(i, tot)) - i.v), falta = c2(tot - foi); const vt = esc(voltaF(i)), cm = (...L) => L.filter(Boolean).join(", "); return !i.parte ? li(n, i.v, diz(i, vt), f) : falta > .004 ? li(`${n}, uma parte`, i.v, diz(i, cm(`de ${num(tot)}, ainda faltam ${num(falta)}`, vt)), f) : li(`${n}, o que faltava`, i.v, diz(i, cm(`fatura de ${num(tot)} paga`, vt)), f); };
@@ -1223,7 +1224,7 @@
     /* o que ele já registrou que passou no cartão: o Pix pra ele mesmo com a conta que ele pagou, ou a conta paga direto no cartão. Não é dinheiro que ele recebe */
     const jaPassou = its => { const usados = new Set(); return its.filter(i => i.k === "ent" && i.desc !== PIX && /^Passou no cartão: /.test(i.desc)).map(i => {
       const q = regEu(i), l = q && q.l; if (!q) return null;
-      const paga = its.filter(p => p.v < 0 && [].concat(l.para || []).includes(p.id) && !usados.has(p)).filter((p, j, L) => L.findIndex(q => q.id === p.id) === j); paga.forEach(p => usados.add(p));
+      const paga = its.filter(p => p.v < 0 && [].concat(i.para || [], l.para || []).includes(p.id) && !usados.has(p)).filter((p, j, L) => L.findIndex(q => q.id === p.id) === j); paga.forEach(p => { usados.add(p); if (!((regs.get(p) || {}).v > .004)) aReg.add(p); });
       return { ...q, i, paga }; }).filter(Boolean); };
     /* de qual conta pra qual conta vai cada Pix: contaDo. A fatura é paga com o Pix ou o boleto que o app do cartão gera. O limite volta em dias úteis (S.volta, no motor) */
     /* no app do banco aparece o que ele usou inteiro: a linha diz que o guardado já foi tirado */
@@ -1237,7 +1238,7 @@
       contaDia[d.d] = { t: `${+d.d.slice(8)} de ${mMin(x.m)}`, h: px && !d.itens.some(i => i.k === "fat" && i.id === S.card) ? cre + din : so ? cre : din + cre };
       const outros = jp.filter(q => !q.eu), cs = [...new Set([...(cc ? [cc.nome] : []), ...outros.map(q => q.c.nome)])], nc = n => cc && n === cc.nome, depoisF = jp.some(q => q.eu) || its.length ? "Depois, faz" : "Faz";
       return no(+d.d.slice(8), esc(mTiny(x.m)), gr("Recebe", its.filter(i => i.v > 0 && i !== px).map(i => li(i.desc, i.v, S && ((Store.get(i.id) || {}).receb || {})[ym] ? "Já registrado" : "")), "en")
-        + jp.filter(q => q.eu).map(q => gr(pixT(q.c, q.banco), [liPasse(enviaT, q, epaga(q.paga.map(i => ({ n: i.desc, parte: i.parte }))))], "cr") + gr(comEsse(q.banco), q.paga.map(pagaT))).join("")
+        + jp.filter(q => q.eu).map(q => gr(pixT(q.c, q.banco), [liPasse(enviaT, q, epaga(q.paga.filter(i => !aReg.has(i)).map(i => ({ n: i.desc, parte: i.parte }))))], "cr") + gr(comEsse(q.banco), q.paga.map(pagaT))).join("")
         + (px ? gr(pixT(cc, onde.banco), [pq ? liPix(enviaT, pq, epaga(pagas)) : li(enviaT, px.v, esc(epaga(pagas))), nota], "cr") : "")
         + gr(px && !its.some(i => i.v > 0 && i !== px) ? comEsse(onde.banco) : "Paga com o dinheiro da conta", [...its.filter(i => i.v < 0).map(pagaT), ...(px && rota && its.some(i => i.v < 0 && i.k === "fat" && i.id === S.card) ? [`<li class="nt">No app do ${esc(cc.nome)}, abra o cartão e toque em Pagar. Coloque o valor, escolha Pix ou boleto e pague pelo app do ${esc(rota)}.</li>`] : [])])
         + cs.map(n => gr(`${depoisF} Pix no crédito do ${esc(n)}${porDia(S) ? "" : ", por outro app"}`, [...outros.filter(q => q.c.nome === n && q.tx > .004).map(q => liPasse(maiu(semPref(q.l.desc)), q)), ...(nc(n) ? (cr?.itens || []).filter(q => !q.pix && ehPix(q)).map(q => liPix(q.desc, q)) : [])], "cr")).join("")
@@ -1361,7 +1362,7 @@
   const rumoCam = B => { const G = guardado; if (G.rumo) return G.rumo; const w = G.rumo = { L: [] }, viva = () => guardado === G && !!jan && jan.k === "rumo", { M, pf } = B, S = { ...simula(), on: true, real: reais() }, hj = today(), ate = B.ate, l0 = lancs(), c0 = cards();
     const lim = { transporte: (d, j) => (d - j) * .6, mercado: (d, j) => j > .004 ? d - j : d * .4, comida: (d, j) => d - j }; /* até onde faz sentido cortar: ninguém fica sem mercado nem sem se mexer */
     const cortes = [["transporte", M], ["comida", M], ["mercado", M], ["mercado", M + 1], ["transporte", M + 1], ["mercado", M + 2], ["transporte", M + 2]].filter(q => q[1] <= ate).map(([k, m]) => { const de = planQ(k, m), ja = B.ja(k, m); return { k, m, de, ja, max: c2(lim[k](de, ja)) }; });
-    const calc = (o = {}) => { const gm = { ...S.gm }; Object.entries(o.gm || {}).forEach(([k, g]) => { gm[k] = { ...gm[k], ...g }; }); return FinEngine.prever(o.extra ? [...l0, { id: "rumo", tipo: "entrada", desc: "Dinheiro a mais", valor: o.extra.v, data: o.extra.d }] : l0, c0, { ...S, gm, ...(o.mix ? { mix: o.mix } : {}) }, ate); };
+    const calc = (o = {}) => { const gm = { ...S.gm }; Object.entries(o.gm || {}).forEach(([k, g]) => { gm[k] = { ...gm[k], ...g }; }); return FinEngine.prever(o.extra ? [...l0, { id: "rumo", tipo: "entrada", desc: "Dinheiro a mais", valor: o.extra.v, data: o.extra.d }] : l0, c0, { ...S, trocas: Store.list("transf"), gm, ...(o.mix ? { mix: o.mix } : {}) }, ate); };
     const outro = async () => { if (!S.cartao || !S.misto) return null; const mix = { ...S.mix }, era = JSON.stringify(mix); for (const k of [M, M + 1]) { await new Promise(r => setTimeout(r, 0)); if (!viva()) return null; mix[mYm(k)] = FinEngine.padrao(l0, c0, S, k, mix, Math.min(ate, M + 3)); } return JSON.stringify(mix) === era ? null : mix; };
     setTimeout(async () => { try { w.L = await FinRumo.caminhos({ calc, R0: pf.R, m: M, M: B.med, cortes, dia: hj > mYm(M) + "-01" ? hj : mYm(M) + "-01", outro, parou: () => !viva() }); } catch (e) { console.error(e); w.erro = true; }
       if (!viva()) { if (G.rumo === w) delete G.rumo; return; } w.pronto = true; pintaP(); }, 60);
