@@ -35,7 +35,7 @@ var FinEngine = (function () {
   /* dia "YYYY-MM-DD": faz a conta como se hoje fosse esse dia (é o que o plano guardado usa). Sem ele, vale a data de agora */
   function create(lancs, cards, dia) {
     var hojeE = function () { if (dia) return dia; var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
-    var ini = mIdx(INICIO);
+    var ini = mIdx(INICIO), d0 = desde(lancs);
     var byId = {}; cards.forEach(function (c) { byId[c.id] = c; });
     var cardOf = function (l) { return String(l.pag || "").indexOf("card:") === 0 ? byId[l.pag.slice(5)] || null : null; };
     var fecha = function (c) { return +c.fecha || (c.vence - 7 <= 0 ? +c.vence + 23 : c.vence - 7); };
@@ -280,7 +280,7 @@ var FinEngine = (function () {
         (f ? f.dias : []).forEach(function (d) { d.itens.forEach(function (x) { if (x.k === "uso") return;
           /* a parte que ele já pagou com o cheque especial não é conta a pagar: é dívida do cheque, desde o dia em que ele pagou */
           var o = x.k === "fat" ? byId[x.id] : x.k === "conta" || x.k === "sav" ? lancs.filter(function (l) { return l.id === x.id; })[0] : null, ym = mYm(m), resto = x.v;
-          (o && s.juros && s.juros.on && (o.hist || {})[ym] || []).forEach(function (h) { var q = r2(Math.min(+h.v || 0, -resto)); if (!h.ce || q <= 0.004 || !noMes(h.d, m, de)) return; resto = r2(resto + q); ev.push(Object.assign({}, x, { d: h.d, v: -q, ce: 1, pago: true })); });
+          (o && (o.hist || {})[ym] || []).forEach(function (h) { var q = r2(Math.min(+h.v || 0, -resto)); if (q > 0.004 && jaSaiu(h, d0)) { resto = r2(resto + q); return; } if (!(s.juros && s.juros.on) || !h.ce || q <= 0.004 || !noMes(h.d, m, de)) return; resto = r2(resto + q); ev.push(Object.assign({}, x, { d: h.d, v: -q, ce: 1, pago: true })); });
           if (resto === x.v) ev.push(x); else if (resto < -0.004) ev.push(Object.assign({}, x, { v: resto })); }); });
         ev.forEach(function (x) { if (x.v > 0) { mes.ent = r2(mes.ent + x.v); if (pg.indexOf(x.d) < 0) pg.push(x.d); } else mes.sai = r2(mes.sai - x.v); });
         if (!pg.length) pg.push(mYm(m) + "-01");
@@ -467,6 +467,31 @@ var FinEngine = (function () {
       mix["YYYY-MM"] = { itens: [{ id, desc, v, tx, d, due, on, pix, direto }], resto, resta (o que falta antes do Pix do resto), tx, d }
       atraso["id do cartão:mês"] = { venc, tot, dias }, enc["YYYY-MM"] = { fat, ce }: quanto o mês gera */
   var IOF = 0.0038, IOFD = 0.000082;
+  /** o dia em que a conta começou a contar: o do primeiro cheque especial que ele registrou antes do primeiro mês. O que ele pagou pela conta antes desse dia já estava naquele
+      saldo (31/12: "mas eu paguei a de dezembro antes do cheque especial"): continua abatendo a fatura ou a conta, mas não sai do dinheiro outra vez. Sem esse registro, é "" */
+  function desde(lancs) { return lancs.reduce(function (t, l) { return l.saque && l.data && l.data < INICIO + "-01" && (!t || l.data < t) ? l.data : t; }, ""); }
+  function jaSaiu(h, d0) { return !!d0 && !!h && !!h.d && h.d < d0 && !h.par && !h.ce; }
+  /** pra simulação, a fatura que ele pagou antes daquele dia vira um desconto nela: fica só o que falta. O que o app do banco mostrava depois do pagamento já vinha sem ele */
+  function antigos(lancs, cards, s) {
+    var d0 = desde(lancs), mais = [], real; if (!d0) return { lancs: lancs, cards: cards };
+    var C = cards.map(function (c) {
+      var o = c; Object.keys(c.hist || {}).sort().forEach(function (ym) {
+        var foi = c.hist[ym].filter(function (h) { return jaSaiu(h, d0) && +h.v > 0; }); if (!foi.length) return;
+        var b = (c.banco || {})[ym], resto = +(c.pg || {})[ym] || 0, m = mIdx(ym); if (o === c) o = Object.assign({}, c, { hist: Object.assign({}, c.hist), pg: Object.assign({}, c.pg), banco: Object.assign({}, c.banco) });
+        o.hist[ym] = c.hist[ym].filter(function (h) { return foi.indexOf(h) < 0; }); real = real || create(lancs, cards, s.dia);
+        foi.forEach(function (h) {
+          var v = r2(Math.min(+h.v, resto)), k = 0; if (v <= 0.004) return; resto = r2(resto - v);
+          if (b && +b.v > 0 && b.em && h.d > b.em) { b = Object.assign({}, b, { v: Math.max(0, r2(b.v - v)) }); o.banco[ym] = b; }
+          /* pago a mais passa pra fatura seguinte, menos quando o app do banco disse quanto falta: aí vale o que ele disse */
+          while (v > 0.004) {
+            var ja = mais.reduce(function (t, q) { return t + (q.pag === "card:" + c.id && q.fat === mYm(m + k) ? q.valor : 0); }, 0), q = b && +b.v > 0 || k > 11 ? v : r2(Math.min(v, Math.max(0, real.fatura(c, m + k) - ja)));
+            if (q > 0.004) mais.push({ id: "antes" + mais.length, tipo: "credito", antigo: true, desc: "Já pago em " + h.d.slice(8) + "/" + h.d.slice(5, 7), valor: q, data: h.d, fat: mYm(m + k), pag: "card:" + c.id, parcelas: 1 }); v = r2(v - q); k++;
+          }
+        });
+        if (resto > 0.004) o.pg[ym] = resto; else delete o.pg[ym];
+      }); return o; });
+    return mais.length ? { lancs: lancs.concat(mais), cards: C } : { lancs: lancs, cards: cards };
+  }
   /** o pagamento do dia d entra no plano do mês m: é do próprio mês ou, no primeiro do plano, de antes dele */
   function noMes(d, m, de) { return !!d && (mIdx(d) === m || m === de && mIdx(d) < m); }
   /** os usos do cheque especial que ele registrou, do mais antigo pro mais novo: o que tirou da conta (saque; guardou é a parte que ainda tem com ele),
@@ -488,19 +513,19 @@ var FinEngine = (function () {
   /** o que ele registrou que pagou pela conta antes de cair qualquer dinheiro, num mês que começou no vermelho: só pode ter saído do cheque especial (31/12: ele pagou a fatura
       de janeiro inteira com a conta já negativa, e a conta mandava pagar de novo com o próximo dinheiro). Marca esses pagamentos (ce), sem gravar nada */
   function vermelho(lancs, cards, s) {
-    var de = mIdx(s.de), hoje = s.dia || mYm(mIdx(s.hoje || s.de)) + "-01", alvo = {}, cm = s.comeca || {}, L = null;
+    var de = mIdx(s.de), hoje = s.dia || mYm(mIdx(s.hoje || s.de)) + "-01", alvo = {}, cm = s.comeca || {}, L = null, d1 = desde(lancs);
     for (var m = de; m <= Math.max(de, mIdx(hoje)); m++) {
       var ym = mYm(m), r0 = (s.real || {})[mYm(m - 1)], ini0 = r0 != null ? +r0 : m === de && cm.v != null ? +cm.v : null; if (ini0 == null || ini0 > 0.004) continue;
       L = L || create(ligaPix(lancs, cards, s), cards, s.dia);
       var d0 = L.rows(m).filter(function (x) { return x.l.tipo === "entrada"; }).map(function (x) { return x.data; }).concat(lancs.filter(function (l) { return l.jaPassou && l.tipo === "entrada" && l.noCartao === ym; }).map(function (l) { return l.data; })).sort()[0] || "9";
-      cards.concat(lancs).forEach(function (o) { if (o.tipo === "entrada") return; ((o.hist || {})[ym] || []).forEach(function (h, i) { if (h.d && h.d <= hoje && h.d < d0 && !h.par && !h.ce && !h.aj && +h.v > 0) (alvo[o.id] = alvo[o.id] || {})[ym + i] = 1; }); });
+      cards.concat(lancs).forEach(function (o) { if (o.tipo === "entrada") return; ((o.hist || {})[ym] || []).forEach(function (h, i) { if (h.d && h.d <= hoje && h.d < d0 && !jaSaiu(h, d1) && !h.par && !h.ce && !h.aj && +h.v > 0) (alvo[o.id] = alvo[o.id] || {})[ym + i] = 1; }); });
     }
     if (!Object.keys(alvo).length) return { lancs: lancs, cards: cards, foi: [] };
     var foi = [], troca = function (o) { var a = alvo[o.id]; if (!a) return o; var H = {}; Object.keys(o.hist).forEach(function (ym) { H[ym] = o.hist[ym].map(function (h, i) { if (!a[ym + i]) return h; foi.push({ id: o.id, m: mIdx(ym), d: h.d, v: +h.v, desc: o.nome ? "Fatura " + o.nome : o.desc }); return Object.assign({}, h, { ce: true }); }); }); return Object.assign({}, o, { hist: H }); };
     return { lancs: lancs.map(troca), cards: cards.map(troca), foi: foi };
   }
   function prever(lancs, cards, s, M) {
-    var vm = vermelho(lancs, cards, s); lancs = vm.lancs; cards = vm.cards;
+    var an = antigos(lancs, cards, s); lancs = an.lancs; cards = an.cards; var vm = vermelho(lancs, cards, s); lancs = vm.lancs; cards = vm.cards;
     var c = cards.filter(function (c) { return c.id === s.card; })[0], real = create(lancs, cards, s.dia), n = new Date(), hoje = s.dia || n.getFullYear() + "-" + pad(n.getMonth() + 1) + "-" + pad(n.getDate());
     var J = s.juros && s.juros.on ? s.juros : null, enc = [], ab = {}, atraso = {}, encM = {}, dias = function (a, b) { return Math.round((Date.parse(b) - Date.parse(a)) / 864e5); };
     var por = {}, pix = {}, usa = {}, mix = {}, misto = !!(s.misto && s.cartao && c), marca = [], e, P, roda = function (ate) { e = simular(lancs, cards, Object.assign({}, s, { por: por, pix: pix, enc: enc }), ate); P = e.plano(Object.assign({}, s, { marca: marca }), ate); }, soma = function (a, f) { return r2(a.reduce(function (t, x) { return t + f(x); }, 0)); };
@@ -762,6 +787,6 @@ var FinEngine = (function () {
     }
     return b.ids;
   }
-  return { create: create, vermelho: vermelho, simular: simular, planejado: planejado, prever: prever, padrao: padrao, padraoP: padraoP, usosCe: usosCe, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, vermelho: vermelho, simular: simular, planejado: planejado, prever: prever, padrao: padrao, padraoP: padraoP, usosCe: usosCe, desde: desde, jaSaiu: jaSaiu, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
