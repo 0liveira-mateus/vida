@@ -25,6 +25,18 @@
     });
     return { pct: Math.round(100 * soma / total), itens };
   };
-  const A = { conta, norm, grupo, solta, leitor };
+  /** É empresa onde ele trabalha ou já trabalhou? → o nome que bateu, ou "". lista: as que ele escreveu, uma por linha; exp: as do currículo.
+      Nome de uma palavra vale no começo ("Acme" pega "Acme Pagamentos", não "Clube Acme"); nome maior vale inteiro, no nome da empresa,
+      no endereço do site de vagas ou, só pra lista dele, escrito igual no anúncio. */
+  const liso = s => String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(), dentro = (t, p) => (" " + t + " ").includes(" " + p + " ");
+  const minhaEmpresa = (v, lista, exp) => {
+    const e = liso(v && v.empresa).replace(/^(?:(?:vem ser|venha ser|vagas|carreiras?|trabalhe|grupo|na|no|a|o) )+/, ""), casa = ((/^https?:\/\/([a-z0-9-]+)\.(?:gupy\.io|inhire\.app|solides\.jobs|abler\.com\.br|recruitee\.com)/i.exec(v && v.link || "") || /greenhouse\.io\/([a-z0-9-]+)/i.exec(v && v.link || "") || /lever\.co\/([a-z0-9-]+)/i.exec(v && v.link || "") || [])[1] || "").toLowerCase().replace(/-/g, "");
+    const bate = (nome, dele) => { const n = liso(nome), c = n.replace(/ /g, ""), uma = !n.includes(" "); if (c.length < 3) return false;
+      if (casa && (casa === c || c.length > 5 && casa.startsWith(c))) return true;
+      if (e && (e === n || (uma ? e.startsWith(n + " ") : dentro(e, n) || n.startsWith(e + " ") && !/^(sistema|escola|programa|colegio|instituto|testes?|meu|minha|international|grupo)$/.test(e)))) return true;
+      if (!dele || uma) return false; const t = " " + String(v && v.descricao || "").replace(/[^\p{L}\p{N}]+/gu, " ") + " "; return t.includes(" " + String(nome).replace(/[^\p{L}\p{N}]+/gu, " ").trim() + " "); };
+    return String(lista || "").split("\n").map(s => s.trim()).filter(Boolean).find(n => bate(n, true)) || (exp || []).map(x => x.empresa).filter(Boolean).find(n => bate(n, false)) || "";
+  };
+  const A = { conta, norm, grupo, solta, leitor, minhaEmpresa };
   if (typeof module !== "undefined" && module.exports) module.exports = A; else g.Aderencia = A;
 })(typeof window !== "undefined" ? window : globalThis);

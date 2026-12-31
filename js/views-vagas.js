@@ -330,6 +330,8 @@
   /** o que vai pro Claude: o currículo sem nome nem contato */
   const semContato = b => { const { pessoa, ...c } = conteudo(b); return { ...c, cidade: (pessoa || {}).cidade || "" }; };
   const comTexto = c => { const L = LISTAS.map(k => [k, (c[k] || []).filter(i => !i.fora)]); return { ...c, ...Object.fromEntries(L) }; };
+  /** vaga de onde ele trabalha ou já trabalhou (e do mesmo grupo): não entra, e não dá pra preparar */
+  const minha = c => AD.minhaEmpresa(c, (pv().filtros || {}).minhas, (basePt() || {}).exp);
   const vencida = c => !!c.prazo && c.prazo < today() && !saiu({ ...c, situacao: c.situacao || "Achada" });
   const K_CV = id => "vagas-curriculo:" + id, andando = id => V.pc.ativo(K_CV(id));
 
@@ -341,7 +343,7 @@
   /** guarda as vagas achadas, uma vez só. O id vem do link: duas abas abertas não criam duas */
   const guardaBusca = async t => {
     if (!t || !t.resultado || pv().ultima === t.id) return; const r = t.resultado, fora = new Set(pv().fora || []), tem = Store.list("candidatura");
-    const novas = r.vagas.filter(v => !fora.has(v.link) && !tem.some(c => c.id === v.id || mesmoLink(c.link, v.link)));
+    const novas = r.vagas.filter(v => !fora.has(v.link) && !minha(v) && !tem.some(c => c.id === v.id || mesmoLink(c.link, v.link)));
     try {
       await poePv({ ultima: t.id, em: new Date(t.ate || Date.now()).toISOString(), novas: novas.length, conta: r.conta, pedem: r.pedem || [], falhas: r.fontes.filter(f => f.erro).map(f => f.nome) });
       const fila = [...novas], poe = async () => { for (let v; (v = fila.shift());) { const { id, ...o } = v; await Store.put("candidatura", { ...o, busca: t.id, situacao: "Achada", data: today(), enviada: "", hist: [{ d: today(), t: "Achada" }] }, id); } };
@@ -352,6 +354,7 @@
 
   const preparar = async (id, denovo) => {
     const c = Store.get(id), b = basePt(); if (!c || andando(id)) return; if (!b) return V.novoCurriculo();
+    if (minha(c)) { if (c.fila) Store.put("candidatura", { fila: "" }, id).catch(() => {}); return V.toast("Essa é uma empresa onde você trabalha ou já trabalhou."); }
     if (!plano(c.descricao)) { V.toast("Falta o texto do anúncio. Cole na descrição da vaga."); return V.editVaga(c); }
     /* no celular não tem o Claude: fica o pedido, e o Vida aberto no computador atende */
     if (V.pc.celular) return Store.put("candidatura", { fila: new Date().toISOString() }, id).then(() => V.toast("Pedido anotado. O computador prepara quando o Vida estiver aberto nele.")).catch(V.fail);
@@ -395,6 +398,7 @@
   V.filtrosVagas = () => V.form({ title: "O que procurar", values: { onde: "remoto", meta: 2, ...(pv().filtros || {}) }, fields: [
       { k: "onde", l: "Onde", t: "select", opts: [["remoto", "Só remoto"], ["cidade", "Remoto ou na minha cidade"]] }, { k: "meta", l: "Mínimo de candidaturas por dia", t: "number" },
       { k: "minimo", l: "Salário mínimo", t: "money", full: true, hint: "Só tira a vaga quando o anúncio diz um valor menor. A maioria não diz." },
+      { k: "minhas", l: "Empresas onde trabalho ou já trabalhei", t: "textarea", full: true, hint: "Vaga delas não entra. Uma por linha, com as do mesmo grupo. As do seu currículo já contam." },
       { k: "nao", l: "Não quero ver", t: "textarea", full: true, hint: "Empresa ou palavra, uma por linha." },
       { k: "termos", l: "Procurar por", t: "textarea", full: true, hint: "Um cargo por linha. Vazio: usa o título do seu currículo. Júnior, pleno e sênior vêm sempre." }
     ], onSave: o => poePv({ filtros: { ...o, meta: Math.min(20, Math.max(1, Math.round(+o.meta || 2))) } }) });
@@ -534,13 +538,13 @@
   const abreVaga = id => janela("dlgVaga", "", d => {
     d.dataset.id = id;
     const c0 = Store.get(id); if (!c0) return false; const c = { ...c0, situacao: SIT.includes(c0.situacao) ? c0.situacao : "Achada" };
-    const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao, M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, e = V.pc.estado(K_CV(id)), anda = andando(id), antes = sit === "Achada" || sit === "Pra revisar";
-    const passo = anda ? `<section class="cz"><h3 role="status">Preparando a sua candidatura…</h3>${etapas(e, ["Lendo o anúncio", "Adaptando o seu currículo", "Conferindo que nada foi inventado", "Procurando sobre a empresa", "Montando a versão"])}<p class="mute">${e.fase === "ligando" ? LIGAR : "Leva menos de um minuto. Pode fechar esta janela e ver outra vaga."}</p>${e.t ? `<div class="et-bt"><button type="button" data-para="1">Parar</button></div>` : ""}</section>`
+    const cv = c.cv && Store.get(c.cv), u = safeUrl(c.link), sit = c.situacao, M = cv ? mudancas(cv) : [], al = M.filter(m => m.t === "alerta").length, e = V.pc.estado(K_CV(id)), anda = andando(id), antes = sit === "Achada" || sit === "Pra revisar", daqui = antes && minha(c);
+    const passo = daqui ? `<section class="cz"><h3>Você trabalha ou já trabalhou aqui</h3><p>${esc(daqui)} está nas suas empresas, então esta vaga não pode ser preparada nem enviada.</p><div class="et-bt"><button type="button" data-minhas="1">Ver as minhas empresas</button></div></section>` : anda ? `<section class="cz"><h3 role="status">Preparando a sua candidatura…</h3>${etapas(e, ["Lendo o anúncio", "Adaptando o seu currículo", "Conferindo que nada foi inventado", "Procurando sobre a empresa", "Montando a versão"])}<p class="mute">${e.fase === "ligando" ? LIGAR : "Leva menos de um minuto. Pode fechar esta janela e ver outra vaga."}</p>${e.t ? `<div class="et-bt"><button type="button" data-para="1">Parar</button></div>` : ""}</section>`
       : e && e.fase === "fora" ? foraDoAr(`<button type="button" class="pri" data-prep="1">Tentar de novo</button>`) : e && e.fase === "erro" ? `<section class="cz"><h3>A preparação parou no meio</h3><p>${esc(e.erro || e.t && e.t.erro || "O Claude não respondeu.")}</p><div class="et-bt"><button type="button" class="pri" data-prep="1">Tentar de novo</button></div></section>`
       : c.fila && antes ? `<p class="vg-nota">Pedido anotado. O computador prepara quando o Vida estiver aberto nele.</p>`
       : sit === "Candidatando" && cv ? kitHTML(c, cv, u)
       : sit === "Pra revisar" && cv ? `<section class="cz"><h3>Confira antes de se candidatar</h3><p>${al ? `${al === 1 ? "Um ponto do currículo não bate" : al + " pontos do currículo não batem"} com o seu base. Veja primeiro.` : "O currículo já está no jeito desta vaga. Veja se está tudo certo. Só depois disso toque em Candidatar."}</p><div class="et-bt"><button type="button" data-vercv="ver">Ver o currículo</button><button type="button" data-vercv="mudou">O que mudou${M.length ? ` <span class="mono">${M.length}</span>` : ""}</button></div></section>` : "";
-    const cta = anda ? "" : sit === "Achada" && !cv ? c.fila ? "" : `<button type="button" class="pri" data-prep="1">Preparar candidatura</button>` : antes ? `<button type="button" class="pri" data-cand="1">Candidatar</button>` : sit === "Candidatando" ? `<button type="button" class="pri" data-foi="1">${icon("check")}Já enviei</button>` : "";
+    const cta = anda || daqui ? "" : sit === "Achada" && !cv ? c.fila ? "" : `<button type="button" class="pri" data-prep="1">Preparar candidatura</button>` : antes ? `<button type="button" class="pri" data-cand="1">Candidatar</button>` : sit === "Candidatando" ? `<button type="button" class="pri" data-foi="1">${icon("check")}Já enviei</button>` : "";
     d.innerHTML = `${topo("dlgVaga", c.vaga, [c.empresa, nivelDe(c), c.local].filter(Boolean).join(" · "))}
       <div class="vgm-c">${passo}${respHTML(c)}
         ${c.motivo ? `<section><h3>Por que esta vaga</h3><p>${esc(c.motivo)}</p>${c.atencao ? `<p class="vg-nota vg-at"><b>Antes de se candidatar:</b> ${esc(c.atencao)}</p>` : ""}</section>` : ""}
@@ -549,7 +553,7 @@
         <dl class="dl">${[["Salário", c.salario || (c.busca ? "O anúncio não diz" : "")], ["Contrato", c.contrato], ["Site", c.site], ["Publicada em", c.publicada && fdate(c.publicada)], ["Prazo", c.prazo && (vencida(c) ? "Acabou em " : "Até ") + fdate(c.prazo)], ["Fase", ENVIADAS.includes(sit) && c.fase], ["Achada em", c.data && fdate(c.data)], ["Enviada em", c.enviada && fdate(c.enviada)]].filter(([, v]) => v).map(([k, v]) => `<dt>${k}</dt><dd>${esc(v)}</dd>`).join("")}</dl>
         <div class="vg-sit"><label for="vgSit"><span>Situação</span><select id="vgSit" data-sit="1">${SIT.map(s => `<option ${s === sit ? "selected" : ""}>${s}</option>`).join("")}</select></label>${u ? `<a class="btn" href="${esc(u)}" target="_blank" rel="noopener">${icon("out")}Abrir anúncio</a>` : ""}</div>
         ${c.proxima || c.proximaData ? `<section><h3>Próxima ação</h3><p>${esc(c.proxima || "")} ${c.proximaData ? V.dueChip(c.proximaData) : ""}</p></section>` : ""}
-        <section><h3>Currículo usado</h3>${cv ? `<button type="button" class="ed-i" data-cv="1"><span><b>${travado(cv) ? "Currículo enviado" : "Versão desta vaga"}${cv.idioma === "en" ? ", em inglês" : ""}</b><small>${M.length ? `${M.length} ${M.length === 1 ? "mudança" : "mudanças"} em relação ao base${al ? ` · ${al} pra conferir` : ""}` : "Igual ao base, ainda sem adaptar"}</small></span>${icon("right")}</button>${antes && !anda && !V.pc.celular ? `<button type="button" class="sm ghost" data-prep="2">Preparar de novo</button>` : ""}`
+        <section><h3>Currículo usado</h3>${cv ? `<button type="button" class="ed-i" data-cv="1"><span><b>${travado(cv) ? "Currículo enviado" : "Versão desta vaga"}${cv.idioma === "en" ? ", em inglês" : ""}</b><small>${M.length ? `${M.length} ${M.length === 1 ? "mudança" : "mudanças"} em relação ao base${al ? ` · ${al} pra conferir` : ""}` : "Igual ao base, ainda sem adaptar"}</small></span>${icon("right")}</button>${antes && !anda && !daqui && !V.pc.celular ? `<button type="button" class="sm ghost" data-prep="2">Preparar de novo</button>` : ""}`
           : `<p class="mute">${ENVIADAS.includes(sit) ? "Nenhuma versão ligada a esta vaga." : "Ainda sem currículo pra esta vaga."}</p>${anda ? "" : `<button type="button" data-adapta="1">${icon("copy")}${basePt() ? "Adaptar eu mesmo" : "Criar currículo base"}</button>`}`}</section>
         ${c.apresentacao && cv ? `<section><h3>Texto de apresentação</h3><p class="pre">${esc(c.apresentacao)}</p><button type="button" class="sm ghost" data-cop="apres">${icon("copy")}Copiar</button></section>` : ""}
         ${c.pdf ? `<section><h3>PDF guardado</h3><a class="ed-i" data-pdfg="1" target="_blank" rel="noopener"><span><b>${esc(c.pdf.nome)}</b><small>Gerado em ${esc(fdate(diaDe(c.pdf.em)))}</small></span>${icon("right")}</a>${cv && c.pdf.marca !== marcaCv(cv) ? `<p class="vg-av">${saiu(c) ? "Este PDF é de antes da última mudança no currículo. Confira qual dos dois foi enviado." : "O currículo mudou depois deste PDF. Salve de novo antes de enviar."}</p>` : ""}</section>` : ""}
@@ -563,7 +567,7 @@
     liga("[data-edv]", () => V.editVaga(Store.get(id))); liga("[data-nao]", () => apagarVaga(id));
     liga("[data-prep]", b => preparar(id, b.dataset.prep === "2" || !!e)); liga("[data-para]", () => V.pc.parar(K_CV(id)));
     liga("[data-cv]", () => abrirCv(c.cv, M.length ? "mudou" : "ver")); liga("[data-vercv]", b => abrirCv(c.cv, b.dataset.vercv)); liga("[data-adapta]", () => escolherCv(c));
-    liga("[data-sei]", b => euSei(b.dataset.sei)); liga("[data-cand]", () => candidatar(id)); liga("[data-foi]", () => jaEnviei(id));
+    liga("[data-minhas]", () => V.filtrosVagas()); liga("[data-sei]", b => euSei(b.dataset.sei)); liga("[data-cand]", () => candidatar(id)); liga("[data-foi]", () => jaEnviei(id));
     liga("[data-kpdf]", () => salvaPdf(cv)); if (q("[data-kpdf]")) carregaPdf().catch(() => {});
     liga("[data-cop]", b => { const p = (cv || {}).pessoa || {}, lk = cv && linksDe(cv)[0], t = { nome: p.nome, email: p.email, telefone: p.telefone, link: lk && lk.url, apres: c.apresentacao, hab: habGupy(c, cv) }[b.dataset.cop] || ((visiveis(cv || {}, "exp").find(i => "exp:" + i.id === b.dataset.cop) || {}).pontos || []).join("\n"); navigator.clipboard.writeText(t).then(() => V.toast("Copiado."), () => V.toast("Não consegui copiar neste navegador.")); });
     if (q("[data-pdfg]")) ligaPdf(q("[data-pdfg]"), c.pdf.caminho);
@@ -572,7 +576,7 @@
     if (dt) dt.ontoggle = () => { V.state.vgDesc = dt.open ? id : ""; };
   });
   /** ele revisou e quer se candidatar. O que não bate com o base e contato faltando seguram aqui */
-  const candidatar = id => { const c = Store.get(id), cv = c && c.cv && Store.get(c.cv); if (!cv) return preparar(id);
+  const candidatar = id => { const c = Store.get(id), cv = c && c.cv && Store.get(c.cv); if (!cv || minha(c)) return preparar(id);
     const n = mudancas(cv).filter(m => m.t === "alerta").length, p = cv.pessoa || {}, falta = [["nome", "nome"], ["email", "e-mail"], ["telefone", "telefone"]].filter(([k]) => !plano(p[k])).map(([, l]) => l);
     if (n) { V.toast(n === 1 ? "Um ponto do currículo não bate com o base. Confira primeiro." : `${n} pontos do currículo não batem com o base. Confira primeiro.`); return abrirCv(cv.id, "mudou"); }
     if (falta.length) { V.toast("Falta no currículo: " + falta.join(", ") + "."); return editPessoa(cv); }
@@ -590,14 +594,14 @@
     el.innerHTML = !basePt() ? `<section class="cz"><h3>Primeiro, o seu currículo base</h3><p>É com ele que cada vaga é comparada, e dele saem as versões.</p><div class="et-bt"><button type="button" class="pri" data-ircv="1">Abrir currículos</button></div></section>`
       : V.pc.ativo("vagas-buscar") ? `<section class="cz"><h3 role="status">Procurando vagas pra você…</h3>${etapas(e, ["Procurando nos sites", "Tirando repetidas e vencidas", "Lendo cada vaga com o seu currículo", "Montando a lista"])}<p class="mute">${e.fase === "ligando" ? LIGAR : "Leva cerca de um minuto. Pode sair desta tela."}</p>${e.t ? `<div class="et-bt"><button type="button" data-parab="1">Parar</button></div>` : ""}</section>`
       : e && e.fase === "fora" ? foraDoAr(bt) : e && e.fase === "erro" ? `<section class="cz"><h3>A busca parou no meio</h3><p>${esc(e.erro || e.t && e.t.erro || "O Claude não respondeu.")}</p><div class="et-bt">${bt}</div></section>`
-      : p.em ? `<p class="vg-u">Última busca ${esc(quandoB(p.em))}: ${p.novas ? `${p.novas} ${p.novas === 1 ? "vaga nova" : "vagas novas"}` : "nenhuma vaga nova"}.${k.sobrou + k.guardadas > 0 ? ` Ainda tem ${k.sobrou + k.guardadas} esperando a próxima.` : ""}${(p.falhas || []).length ? ` Não respondeu: ${esc(p.falhas.join(", "))}.` : ""}${V.pc.celular ? " Quem procura é o computador." : ""}</p>`
+      : p.em ? `<p class="vg-u">Última busca ${esc(quandoB(p.em))}: ${p.novas ? `${p.novas} ${p.novas === 1 ? "vaga nova" : "vagas novas"}` : "nenhuma vaga nova"}.${k.sobrou + k.guardadas > 0 ? ` Ainda tem ${k.sobrou + k.guardadas} esperando a próxima.` : ""}${k.atual > 0 ? ` ${k.atual} de empresas suas ${k.atual === 1 ? "ficou" : "ficaram"} de fora.` : ""}${(p.falhas || []).length ? ` Não respondeu: ${esc(p.falhas.join(", "))}.` : ""}${V.pc.celular ? " Quem procura é o computador." : ""}</p>`
       : `<section class="cz"><h3>Procurar vagas que combinam com você</h3><p>${V.pc.celular ? "Quem procura é o Claude do seu computador. Abra o Vida lá e toque em Buscar vagas. O que ele achar aparece aqui também." : "O Claude olha os sites, lê cada anúncio com o seu currículo e traz só as que servem: júnior, pleno e sênior. Depois da primeira vez, ele procura sozinho todo dia, quando você abrir o Vida neste computador."}</p>${V.pc.celular ? "" : `<div class="et-bt"><button type="button" class="pri" data-busca="1">Buscar vagas</button></div>`}</section>`;
     const l = (s, f) => { const b = el.querySelector(s); if (b) b.onclick = f; };
     l("[data-busca]", buscarVagas); l("[data-parab]", () => V.pc.parar("vagas-buscar")); l("[data-ircv]", () => { V.state.vgTab = "cv"; V.refresh(); });
   };
   /** as de hoje: o que já está no meio do caminho e as melhores da fila, um pouco de cada nível */
-  const deHoje = all => {
-    const meio = all.filter(c => c.situacao === "Candidatando" || c.situacao === "Pra revisar"), F = all.filter(c => c.situacao === "Achada" && !vencida(c)).sort((a, b) => nota(b) - nota(a) || (b.publicada || b.data || "").localeCompare(a.publicada || a.data || "") || a.id.localeCompare(b.id));
+  const deHoje = tudo => {
+    const all = tudo.filter(c => !["Achada", "Pra revisar"].includes(c.situacao) || !minha(c)), meio = all.filter(c => c.situacao === "Candidatando" || c.situacao === "Pra revisar"), F = all.filter(c => c.situacao === "Achada" && !vencida(c)).sort((a, b) => nota(b) - nota(a) || (b.publicada || b.data || "").localeCompare(a.publicada || a.data || "") || a.id.localeCompare(b.id));
     const n = Math.max(0, metaDia() + 2 - meio.length), out = []; for (let k = 0; out.length < n && F.length; k++) { const i = F.findIndex(c => (c.niveis || []).includes(["Pleno", "Sênior", "Júnior"][k % 3])); if (i >= 0 || k > 2) out.push(...F.splice(Math.max(0, i), 1)); }
     return [...meio.sort((a, b) => ORDEM_LISTA.indexOf(a.situacao) - ORDEM_LISTA.indexOf(b.situacao)), ...out.sort((a, b) => nota(b) - nota(a))]; };
 
@@ -616,7 +620,7 @@
       <div id="vgBody" role="tabpanel" aria-labelledby="vgt-${tab}"></div></div>`;
     const body = root.querySelector("#vgBody"), abre = () => body.querySelectorAll("[data-vg]").forEach(b => b.onclick = () => V.abrirVaga(b.dataset.vg));
     if (tab === "hoje") {
-      const L = deHoje(all), m = metaDia(), n = enviadasEm(x => x === today()), mes = today().slice(0, 7), pm = enviadasEm(x => x.startsWith(mes)), pa = enviadasEm(x => x.startsWith(mes.slice(0, 4))), ped = (pv().pedem || []).filter(x => !AD.leitor(basePt() || {})(x.t)), resto = all.filter(c => c.situacao === "Achada" && !vencida(c)).length - L.filter(c => c.situacao === "Achada").length;
+      const L = deHoje(all), m = metaDia(), n = enviadasEm(x => x === today()), mes = today().slice(0, 7), pm = enviadasEm(x => x.startsWith(mes)), pa = enviadasEm(x => x.startsWith(mes.slice(0, 4))), ped = (pv().pedem || []).filter(x => !AD.leitor(basePt() || {})(x.t)), resto = all.filter(c => c.situacao === "Achada" && !vencida(c) && !minha(c)).length - L.filter(c => c.situacao === "Achada").length;
       body.innerHTML = `<div id="vgFaixa"></div>${all.length ? `<section class="card vg-l vg-hj"><div class="vg-hh"><h2>${n >= m ? "Meta de hoje feita" : `Envie pelo menos ${m} hoje`}</h2><p class="num" role="status"><b>${n}</b> de ${m}</p></div><i class="vg-bar" aria-hidden="true"><i style="transform:scaleX(${Math.min(1, n / m)})"></i></i>
           ${L.map(linha).join("") || `<p class="mute">Acabaram as vagas da fila. ${V.pc.celular ? "Abra o Vida no computador pra buscar mais." : "Toque em Buscar vagas."}</p>`}
           <p class="mute vg-pe">${[resto > 0 ? `Mais ${resto} na fila` : "", pm ? `${pm} ${pm === 1 ? "enviada" : "enviadas"} neste mês` : "", pa > pm ? `${pa} no ano` : ""].filter(Boolean).join(" · ")}</p></section>` : ""}
