@@ -30,7 +30,7 @@
           <button class="sm ghost hide" id="pushLocal">Enviar dados locais para a nuvem</button>
           ${Store.cloud ? `<button class="sm ghost" id="out">${icon("out")}Sair</button>` : ""}</div></details>
       </header>
-      <main class="main" id="view" tabindex="-1"></main>
+      <div class="pil-l"><button type="button" class="vg-pil hide" id="pilV" aria-live="polite"></button></div><main class="main" id="view" tabindex="-1"></main>
     </div>
     <nav class="tabbar" aria-label="Seções">${V.nav.filter(([k]) => TAB.includes(k)).map(([k, , ic]) => `<a href="#${k}" data-nav="${k}">${icon(ic)}${esc(SHORT[k])}</a>`).join("")}<button type="button" class="tab-mais" id="tabMais" aria-haspopup="dialog">${MAIS_IC}Mais</button></nav>
     <button class="fab" id="fab" aria-label="Adicionar">${icon("plus")}</button>`;
@@ -64,7 +64,7 @@
     addEventListener("hashchange", () => { V.refresh(); scrollTo({ top: 0 }); const v = V.$("#view"); v.classList.remove("vin"); void v.offsetWidth; v.classList.add("vin"); v.focus({ preventScroll: true }); });
     Store.subscribe(V.refresh);
     Store.subscribe(avisoIphone);
-    if (V.vigiaVagas) V.vigiaVagas();
+    if (V.vigiaVagas) V.vigiaVagas(); if (V.pilulaVagas) V.pilulaVagas();
     Store.subscribe(tirados); tirados();
     Store.subscribe(publicados); publicados(); setInterval(publicados, 60e3);
     /* agendas do Google: atualiza toda vez que ele abre o Vida (pedido de 26/12). Começa antes do desenho, pra tela não pedir a mesma coisa de novo */
