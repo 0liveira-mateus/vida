@@ -21,6 +21,10 @@ window.FinRumo = (() => {
   const grave = M => M.riscos.some(q => q.t !== "atraso"), volta = M => !M.riscos.length && M.dif >= -TOL;
   /** ok | leve (saiu, sem risco) | longe (fugiu, mas nada fica negativo) | risco. renda = o que entra por mês */
   const nivel = (M, renda) => grave(M) ? "risco" : M.dif < -Math.max(200, renda * .05) || M.riscos.length ? "longe" : M.dif < -TOL ? "leve" : M.dif > TOL ? "sobra" : "ok";
+  /** daqui pra frente fecha? sem olhar o plano antigo. nota: 3 = todo mês fecha e cabe no cartão até com o banco demorando a devolver o limite; 2 = só se o limite voltar na hora;
+      1 = passa do limite; 0 = falta dinheiro num mês. m, d e v dizem onde aperta */
+  const firme = (R, m) => { const L = R.P.filter(x => x.m >= m), p = L.filter(x => fim(x) < -.5)[0], l = R.menor && R.menor.v < -.5 ? R.menor : null, e = R.demora && R.demora.v < -.5 ? R.demora : null, u = L[L.length - 1], z = { fim: u ? c2(fim(u)) : 0 };
+    return p ? { ...z, nota: 0, m: p.m, v: c2(-fim(p)) } : l ? { ...z, nota: 1, d: l.d, v: c2(-l.v) } : e ? { ...z, nota: 2, d: e.d, v: c2(-e.v) } : { ...z, nota: 3 }; };
   /* a conta é pesada: devolve a vez pra tela de tempo em tempo */
   const folego = () => { let t = Date.now(); return () => Date.now() - t < 30 ? null : new Promise(r => setTimeout(() => { t = Date.now(); r(); }, 0)); };
   /** os caminhos de volta: [{ tipo, cortes [{ k, m, n, de, ja, para, x }], v, d, mix, M (como fica), volta }], do que resolve pro que só melhora.
@@ -59,5 +63,28 @@ window.FinRumo = (() => {
     L.push({ tipo: "nada", M, volta: false });
     return L.sort((a, b) => b.volta - a.volta || (a.tipo === "nada") - (b.tipo === "nada") || a.M.riscos.length - b.M.riscos.length);
   };
-  return { mede, nivel, caminhos, volta, TOL };
+  /** jeitos de encaixar na simulação o que apareceu (31/12: "quando eu comparar, vc seja capaz de editar a simulação baseado em novos gastos ou entradas que possam ocorrer").
+      O primeiro é sempre deixar as escolhas como estão. Se com isso não fecha ou fica apertado, procura o que muda menos: a compra do mercado em outro dia, gastar menos no mercado ou no
+      Uber, os dois juntos e, por último, outro jeito de passar as contas no cartão. calc({ gm, mercM, mix }) roda o motor. compras = [{ m, dia, ja (já comprou), max }], o mercado de cada mês.
+      [{ id, tipo: "igual" | "dia" | "corte" | "junto" | "cartao", mercM, cortes, mix, R, F (o firme) }], do melhor pro pior */
+  const ajustes = async ({ calc, R, m, hoje, compras, cortes, outro, parou = () => false }) => {
+    const L = [{ id: "igual", tipo: "igual", R, F: firme(R, m) }], resp = folego(), F0 = L[0].F, ymDe = k => `${Math.floor((k - 1) / 12)}-${String((k - 1) % 12 + 1).padStart(2, "0")}`; if (F0.nota === 3) return L;
+    const melhor = (F, G) => F.nota > G.nota || F.nota === G.nota && F.v < G.v - 1, roda = async (id, tipo, o) => { await resp(); const r = calc({ ...o, gm: gmDe(o.cortes || []) }); return { id, tipo, ...o, R: r, F: firme(r, m) }; };
+    const gmDe = C => { const g = {}; C.forEach(c => { (g[ymDe(c.m)] = g[ymDe(c.m)] || {})[c.k] = c.para; }); return g; }, corta = (c, x) => ({ ...c, x, para: c2(c.de - x) });
+    /* só mexe em compra que ainda não foi feita e que vem antes do aperto */
+    const quando = F0.d || ymDe(F0.m) + "-28", pode = compras.filter(c => !c.ja && c.dia && c.dia <= quando), dias = [];
+    for (const c of pode.slice(-1)) { let bom = null; for (const d of [15, 20, 25, 28]) { if (parou()) return L; const data = `${ymDe(c.m)}-${d}`; if (data <= c.dia || data < hoje) continue; const q = await roda(`dia:${data}`, "dia", { mercM: { [ymDe(c.m)]: d }, compra: c });
+      if (!bom || melhor(q.F, bom.F)) bom = q; if (q.F.nota === 3) break; } if (bom && melhor(bom.F, F0)) { dias.push(bom); L.push(bom); } }
+    /* o menor corte, de 10 em 10, que chega na nota. Não chegando, volta o maior. Só no mês do aperto ou antes dele */
+    const antes = cortes.filter(c => c.max >= PASSO && ymDe(c.m) <= quando.slice(0, 7)), menos = async (id, tipo, o, c, nota = 3) => { const f = x => roda(`${id}:${c2(c.de - x)}`, tipo, { ...o, cortes: [...(o.cortes || []), corta(c, x)] }); let a = 0, b = Math.floor(c.max / PASSO + 1e-9), bom = await f(b * PASSO); if (bom.F.nota < nota) return bom;
+      while (b - a > 1 && !parou()) { const k = a + b >> 1, q = await f(k * PASSO); if (q.F.nota >= nota) { b = k; bom = q; } else a = k; } return bom; };
+    let n = 0; for (const c of antes) { if (parou() || n > 1 || L.filter(q => q.F.nota === 3).length > 1) break; const q = await menos(`corte:${c.k}:${ymDe(c.m)}`, "corte", {}, c); if (q.F.nota === 3) { L.push(q); n++; } }
+    /* nada resolveu sozinho: junta o mercado em outro dia com o que dá pra segurar. Primeiro atrás do que serve dos dois jeitos, depois do que pelo menos fecha */
+    if (!L.some(q => q.F.nota === 3) && antes.length) for (const nota of [3, 2]) { if (nota <= F0.nota || L.some(q => q.F.nota >= nota)) break; let q = dias[0] || L[0], o = { ...(dias[0] ? { mercM: dias[0].mercM, compra: dias[0].compra } : {}), cortes: [] };
+      for (const c of antes) { if (parou()) return L; const r = await menos(["junto", dias[0] ? dias[0].id : "", ...o.cortes.map(z => `${z.k}${z.m}=${z.para}`), c.k, ymDe(c.m)].join(":"), "junto", o, c, nota); if (melhor(r.F, q.F)) { q = r; o = { ...o, cortes: r.cortes }; } if (q.F.nota >= nota) break; }
+      if (q.cortes && q.cortes.length && (q.F.nota >= nota || nota === 2)) L.push(q.mercM || q.cortes.length > 1 ? q : { ...q, tipo: "corte" }); }
+    if (!L.some(q => q.F.nota >= 2) && outro && !parou()) { const mix = await outro(); if (mix) { const q = await roda("cartao", "cartao", { mix }); if (melhor(q.F, F0)) L.push(q); } }
+    const ord = { igual: 0, dia: 1, corte: 2, junto: 3, cartao: 4 }; return L.sort((a, b) => b.F.nota - a.F.nota || (a.F.nota < 3 ? (a.F.v || 0) - (b.F.v || 0) : 0) || ord[a.tipo] - ord[b.tipo] || b.F.fim - a.F.fim).slice(0, 4);
+  };
+  return { mede, nivel, caminhos, volta, firme, ajustes, TOL };
 })();
