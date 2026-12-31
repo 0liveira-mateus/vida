@@ -640,7 +640,7 @@
     if (e && e.fase === "erro" && !e.t) return cx("Não deu pra começar", e.erro, bt("cand", "Tentar de novo", 1));
     if (longe(c)) return cx("Enviando a sua candidatura…", "O computador está preenchendo o formulário. O aviso aparece aqui quando terminar.", "");
     if (c.filaEnvio) return `<p class="vg-nota">Pedido anotado. O computador envia quando o Vida estiver aberto nele.</p>`;
-    if (v.est === "parou" && v.tipo) { const L = v.tipo, site = v.onde || "site", de = bt("cand", "Tentar de novo", 1), abre = V.pc.celular ? "" : bt("ver", "Abrir já preenchido", 1), ent = V.pc.estado(K_ENT(c.id));
+    if (v.est === "parou" && v.tipo) { const L = v.tipo, dito = /locator|call log/i.test(v.nota || "") ? "O site parou de responder no meio do formulário. Nada foi enviado." : v.nota, site = v.onde || "site", de = bt("cand", "Tentar de novo", 1), abre = V.pc.celular ? "" : bt("ver", "Abrir já preenchido", 1), ent = V.pc.estado(K_ENT(c.id));
       return (L === "entrar" ? cx(`O ${site} pede a sua conta`, `${ent && ent.fase === "erro" ? ent.erro + " " : ""}O Claude abre a janela, você entra e fecha. Ele continua dali. É só na primeira vez em cada site.`, V.pc.celular ? "" : bt("entrar", "Entrar na conta", 1))
         : L === "link" ? cx("Vendo em qual site a empresa recebe", V.pc.celular ? "O computador resolve isso sozinho quando o Vida estiver aberto nele." : "Leva um minuto. Depois é só tocar em Candidatar.", "")
         : L === "pergunta" ? cx("Responda e o Claude termina o envio", "", bt("resp", "Responder", 1), `<ul class="vg-pq">${(v.perguntas || []).map(q => `<li>${esc(q.p)}</li>`).join("")}</ul>`)
@@ -648,7 +648,7 @@
         : L === "humano" || L === "dele" || L === "teste" ? cx("Falta uma parte que é sua", v.nota, L === "teste" ? de : abre, foiHTML(v))
         : L === "duvida" ? cx("Não sei se foi enviada", v.nota, bt("foi", "Foi enviada", 1) + bt("cand", "Não foi, enviar de novo"))
         : L === "ja" ? cx("Você já tinha se candidatado", v.nota, bt("foi", "Marcar como enviada", 1)) : L === "fechada" ? cx("A vaga fechou", v.nota, bt("nao", "Tirar da lista", 1))
-        : cx(L === "site" ? "Esta você envia" : L === "parada" ? "Envio parado" : "O envio parou no meio", v.nota, L === "site" ? "" : de)) + (L === "site" ? euMesmo(c, cv, u) : ""); }
+        : cx(L === "site" ? "Esta você envia" : L === "parada" ? "Envio parado" : "O envio parou no meio", dito, L === "site" ? "" : de)) + (L === "site" ? euMesmo(c, cv, u) : ""); }
     return cx(v.est === "enviando" ? "O envio não terminou" : "Falta tocar em Candidatar", v.est === "enviando" ? "O computador desligou ou o Vida foi fechado no meio. Confira se chegou algum e-mail da empresa antes de tentar de novo." : DIZ_ENVIO, ""); };
   const DIZ_ENVIO = "Ao tocar em Candidatar, o Claude preenche o formulário do site com este currículo e envia. Se o site perguntar algo que só você sabe, ele para e pergunta aqui.";
 
