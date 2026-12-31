@@ -471,9 +471,12 @@ var FinEngine = (function () {
       saldo (31/12: "mas eu paguei a de dezembro antes do cheque especial"): continua abatendo a fatura ou a conta, mas não sai do dinheiro outra vez. Sem esse registro, é "" */
   function desde(lancs) { return lancs.reduce(function (t, l) { return l.saque && l.data && l.data < INICIO + "-01" && (!t || l.data < t) ? l.data : t; }, ""); }
   function jaSaiu(h, d0) { return !!d0 && !!h && !!h.d && h.d < d0 && !h.par && !h.ce; }
+  /** o mesmo pro que foi uma vez só, pela conta: o Pix de 20/12 ou o dinheiro que caiu no dia 15 já estavam no saldo de quando ele usou o cheque especial */
+  function jaEra(l, d0) { return !!d0 && !!l && !!l.data && l.data < d0 && (l.tipo === "gasto" || l.tipo === "entrada") && !l.fixo && !(+l.parcelas > 1) && !l.saque && !l.venc && !l.jaPassou && !l.par && l.pag !== "ce" && String(l.pag || "").indexOf("card:") !== 0 && (!l.ref || l.ref === INICIO); }
   /** pra simulação, a fatura que ele pagou antes daquele dia vira um desconto nela: fica só o que falta. O que o app do banco mostrava depois do pagamento já vinha sem ele */
   function antigos(lancs, cards, s) {
     var d0 = desde(lancs), mais = [], real; if (!d0) return { lancs: lancs, cards: cards };
+    lancs = lancs.filter(function (l) { return !jaEra(l, d0); });
     var C = cards.map(function (c) {
       var o = c; Object.keys(c.hist || {}).sort().forEach(function (ym) {
         var foi = c.hist[ym].filter(function (h) { return jaSaiu(h, d0) && +h.v > 0; }); if (!foi.length) return;
@@ -787,6 +790,6 @@ var FinEngine = (function () {
     }
     return b.ids;
   }
-  return { create: create, vermelho: vermelho, simular: simular, planejado: planejado, prever: prever, padrao: padrao, padraoP: padraoP, usosCe: usosCe, desde: desde, jaSaiu: jaSaiu, antigos: antigos, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
+  return { create: create, vermelho: vermelho, simular: simular, planejado: planejado, prever: prever, padrao: padrao, padraoP: padraoP, usosCe: usosCe, desde: desde, jaSaiu: jaSaiu, jaEra: jaEra, antigos: antigos, grupo: grupo, semTaxa: semTaxa, custoPix: custoPix, uteis: uteis, INICIO: INICIO, mIdx: mIdx, mYm: mYm, dim: dim, pad: pad };
 })();
 if (typeof window !== "undefined") window.FinEngine = FinEngine;
