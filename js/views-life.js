@@ -576,11 +576,13 @@
       ${plano.length ? `<section class="card"><div class="sect"><h2>Metas de hoje</h2><span class="tools" style="gap:8px"><span class="mono mute">${feitos}/${plano.length}</span><a class="btn sm" href="#metas?p=hoje">Metas</a></span></div><div class="stagger">${plano.map(V.planoRow).join("")}</div></section>` : ""}
       ${metasSem.length || metasMes.length ? `<section class="card"><div class="sect"><h2>Semana e mês</h2><a class="btn sm" href="#metas?p=semana">Metas</a></div><div>${[...metasSem, ...metasMes].map(V.metaRow).join("")}</div></section>` : ""}
     </div>` : ""}
+    ${ehHoje && V.limpezaHTML ? V.limpezaHTML() : ""}
     </div>`;
     /* rola a agenda até agora (ou até o primeiro bloco) */
     const sc = root.querySelector("#agSc");
     if (sc) { const alvo = ehHoje ? (nowM - H0 * 60) / 60 * PX - 90 : ((TODOS[0] ? TODOS[0].m0 : 8 * 60) - H0 * 60) / 60 * PX - 20; sc.scrollTop = Math.max(0, alvo); }
     if (V.emailsLiga) V.emailsLiga(root);
+    if (V.limpezaLiga) V.limpezaLiga(root);
     root.querySelectorAll("[data-ge]").forEach(b => b.onclick = () => { const x = gEv.find(e => e.id === b.dataset.ge); x && V.eventoG(x, dSel); });
     root.querySelectorAll("[data-tb]").forEach(b => b.onclick = () => V.editBloco(V.item(b.dataset.tb), b.dataset.occ));
     root.querySelectorAll("[data-hb]").forEach(b => b.onclick = () => { const x = R.habitos.find(y => y.id === b.dataset.hb); V.rotinaMarcar(x.id, dSel, x.ok ? -x.m : 1).catch(V.fail); });

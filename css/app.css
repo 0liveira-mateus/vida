@@ -1449,3 +1449,10 @@ body:has(.ts) .fab{display:none}/* o Novo ticket fica no topo; o + cobria o resu
 .som-p input{width:112px;accent-color:#f4f2ee}
 @media(max-width:900px){.som{left:16px;bottom:calc(84px + env(safe-area-inset-bottom,0px))}}
 @media(prefers-reduced-motion:reduce){.som,.som-p{transition:none;transform:none}}
+
+/* Limpeza do PC (01/01/2027): uma linha no fim da Hoje e a janela do relatório */
+.lp{margin:32px 0 0;display:flex;justify-content:center}.lp .btn{color:var(--mute);min-height:44px;max-width:100%;white-space:normal;text-align:left;font-variant-numeric:tabular-nums}
+.lp-t{font-size:40px;font-weight:500;line-height:1;margin:8px 0 12px!important}
+.lp-u{list-style:none;margin:0;padding:0}.lp-u li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
+.lp-u .num{font-weight:500;white-space:nowrap}.lp-n{display:grid;gap:2px;min-width:0}.lp-n b{font-weight:500;overflow-wrap:anywhere}.lp-n small{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
+.lp-h li{padding:8px 0;font-size:14px}.vgm-c section>p.mute+.lp-u{margin-top:12px}
