@@ -22,6 +22,9 @@ window.V = (() => {
 
   const P = {
     chev: '<path d="M6 9l6 6 6-6"/>',
+    som: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM15.5 9a4 4 0 010 6M18 6.5a8 8 0 010 11"/>',
+    mudo: '<path d="M4 9.5v5h3.5L12 18.5v-13L7.5 9.5H4zM16 9.5l5 5M21 9.5l-5 5"/>',
+    toca: '<path d="M8 5.5v13l10.5-6.5L8 5.5z"/>',
     dots: '<path d="M5 12h.01M12 12h.01M19 12h.01" stroke-width="3"/>',
     cima: '<path d="M12 19V5M6 11l6-6 6 6"/>', baixo: '<path d="M12 5v14M6 13l6 6 6-6"/>',
     lista: '<path d="M4 6.5L5.5 8l3-3.2M4 13l1.5 1.5 3-3.2M12 6.8h8.5M12 13.2h8.5M4.5 19.4h16"/>',

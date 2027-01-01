@@ -26,6 +26,9 @@
     vivo: () => pede("/vivo", null, 3000).then(() => true, () => false),
     /** as tarefas que ficaram prontas depois de um momento (ms), da mais antiga pra mais nova. Lista vazia se o programa estiver desligado */
     prontas: (tipo, depois) => pede(`/prontas?tipo=${tipo}&depois=${depois || 0}`, null, 8000).then(j => j.L || [], () => []),
+    /** as músicas da pasta dele, neste computador: [{ id, nome }]. Lista vazia se o programa estiver desligado */
+    musicas: () => pede("/musicas", null, 4000).then(j => j.L || [], () => []),
+    musica: id => fetch(U + "/musica?id=" + id).then(r => r.ok ? r.blob() : null, () => null),
     parar: tipo => { const t = (T[tipo] || {}).t; if (t) pede("/parar", { id: t.id }, 8000).catch(() => {}); else poe(tipo, null); }
   };
   /* recarregou a página com um pedido no meio: volta a acompanhar */

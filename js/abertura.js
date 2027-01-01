@@ -8,6 +8,7 @@
   const lim = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v)), rampa = (p, a, b) => { const k = lim((p - a) / (b - a)); return k * k * (3 - 2 * k); };
   const direto = () => { try { return new URLSearchParams(location.search).has("direto") || localStorage.getItem("vida-sem-abertura") === "1"; } catch (e) { return false; } };
   let sec = null, fecha = null;
+  V.semAbertura = direto;
 
   V.abertura = () => {
     if (sec || direto() || document.querySelector("dialog[open]")) return;

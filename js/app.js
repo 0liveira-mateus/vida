@@ -72,6 +72,7 @@
     V.refresh();
     if (V.gcal?.voltou()) V.contasAgenda();
     if (V.abertura) V.abertura(); /* "Job's not finished": some ao rolar */
+    if (V.som) V.som(); /* uma música por abertura, da pasta dele */
     avisoIphone();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
   }
