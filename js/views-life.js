@@ -278,6 +278,42 @@
     }
     return n;
   };
+  /* ---------- LISTA DO ANO (01/01/2027, pedido dele: um checklist, uma lista de desejos do ano) ----------
+     Cada item é uma meta do ano com lista: true. Só aparece aqui: não entra nas metas por área, nas Concluídas nem no Repetir. */
+  const listaDe = ano => {
+    const L = Store.list("meta").filter(m => m.lista && m.ref === ano), feito = m => +m.atual >= 1, pos = (a, b) => (+a.ordem || 0) - (+b.ordem || 0);
+    return { abertos: L.filter(m => !feito(m)).sort(pos), feitos: L.filter(feito).sort((a, b) => (a.feitoEm || "").localeCompare(b.feitoEm || "") || pos(a, b)) };
+  };
+  const listaHtml = ano => {
+    const { abertos, feitos } = listaDe(ano), todos = [...abertos, ...feitos], passou = +ano < +today().slice(0, 4);
+    const linha = m => { const ok = +m.atual >= 1, t = esc(m.titulo); return `<li${ok ? ` class="ok"` : ""}><button type="button" class="tick" data-ml-ck="${m.id}" aria-pressed="${ok}" aria-label="${ok ? "Desmarcar" : "Marcar como feito"}: ${t}">${icon("check")}</button><button type="button" class="ml-t" data-ml-ed="${m.id}" aria-label="Mudar: ${t}"><span${ok ? ` class="done"` : ""}>${t}</span></button></li>`; };
+    return `<section class="card ml" aria-labelledby="mlT"><div class="sect"><h2 id="mlT">Lista de ${esc(ano)}</h2>${todos.length ? `<span class="mono mute">${feitos.length} de ${todos.length}</span>` : ""}</div>
+      <form class="addline" id="mlF"><label class="sr" for="mlIn">Novo item da lista de ${esc(ano)}</label><input id="mlIn" value="${esc((V.state.rasc || {})["ml" + ano] || "")}" placeholder="Ex.: viajar pra praia" autocomplete="off" enterkeyhint="done"><button type="submit" class="pri">Adicionar</button></form>
+      ${todos.length ? `<ul class="todo" id="mlL" aria-labelledby="mlT">${todos.map(linha).join("")}</ul>` : `<p class="mute ml-v">${passou ? `Nada na lista de ${esc(ano)}.` : `O que você quer fazer, comprar ou conquistar em ${esc(ano)}?`}</p>`}</section>`;
+  };
+  const bindLista = (root, ano) => {
+    const campo = root.querySelector("#mlIn"), rasc = V.state.rasc = V.state.rasc || {}, k = "ml" + ano;
+    /* um item por linha. O campo é redesenhado a cada gravação: por isso o foco volta pra ele e a lista rola até o item novo */
+    const poe = txt => {
+      const linhas = txt.split(/[\r\n]+/).map(x => x.trim()).filter(Boolean); if (!linhas.length) return;
+      const { abertos, feitos } = listaDe(ano), n = Math.max(0, ...[...abertos, ...feitos].map(m => +m.ordem || 0));
+      delete rasc[k]; campo.value = ""; V.segura(true);
+      const p = linhas.map((titulo, i) => Store.put("meta", { titulo, periodo: "ano", ref: ano, alvo: 1, atual: 0, lista: true, conta: "pessoal", ordem: n + 1 + i }));
+      V.segura(false);
+      const ul = document.getElementById("mlL"), li = ul && [...ul.querySelectorAll("li:not(.ok)")].pop(); if (li) ul.scrollTop = li.offsetTop + li.offsetHeight - ul.clientHeight;
+      /* não gravou: o texto volta pro campo, pra ele não escrever de novo */
+      Promise.all(p).catch(e => { if (linhas.length === 1 && !rasc[k]) { rasc[k] = linhas[0]; V.refresh(); } V.fail(e); });
+    };
+    campo.oninput = () => { rasc[k] = campo.value; };
+    campo.onpaste = e => { const t = e.clipboardData?.getData("text/plain") || ""; if (!/[\r\n]/.test(t.trim())) return; e.preventDefault(); poe(campo.value.slice(0, campo.selectionStart) + t + campo.value.slice(campo.selectionEnd)); document.getElementById("mlIn")?.focus({ preventScroll: true }); };
+    root.querySelector("#mlF").onsubmit = e => { e.preventDefault(); poe(campo.value); document.getElementById("mlIn")?.focus({ preventScroll: true }); };
+    root.querySelectorAll("[data-ml-ck]").forEach(b => b.onclick = () => { const m = Store.get(b.dataset.mlCk); if (!m) return; const ok = !(+m.atual >= 1); Store.put("meta", { atual: ok ? 1 : 0, feitoEm: ok ? new Date().toISOString() : "" }, m.id).catch(V.fail); });
+    root.querySelectorAll("[data-ml-ed]").forEach(b => b.onclick = () => {
+      const m = Store.get(b.dataset.mlEd); if (!m) return;
+      V.form({ title: `Lista de ${ano}`, values: m, fields: [{ k: "titulo", l: "Item", req: true, full: true }], onSave: o => Store.put("meta", { titulo: o.titulo }, m.id), onDelete: () => V.remove(m.id, "Item") });
+    });
+  };
+
   V.views.metas = root => {
     const st = V.state; st.metaRef = st.metaRef || {};
     /* 22/12: ao entrar na aba, abre no ano (em dezembro já no ano que vem). Atalho da tela Hoje manda o período: #metas?p=hoje|semana|mes */
@@ -303,7 +339,7 @@
       return;
     }
     const ref = st.metaRef[p] || refOf(p);
-    const all = V.noEsp(Store.list("meta"));
+    const all = V.noEsp(Store.list("meta")).filter(m => !m.lista), mlMostra = p === "ano" && ["tudo", "pessoal"].includes(V.esp());
     const ms = all.filter(m => m.periodo === p && m.ref === ref).sort((a, b) => AREAS.indexOf(a.area) - AREAS.indexOf(b.area) || a.titulo.localeCompare(b.titulo));
     const prev = all.filter(m => m.periodo === p && m.ref === shift(p, ref, -1));
     const done = ms.filter(m => autoVal(m) >= Math.max(1, +m.alvo || 1)).length;
@@ -316,12 +352,14 @@
         ${chipsP}
         <div class="tools"><button class="ico sm" id="mPrev" aria-label="Anterior">${icon("left")}</button><strong style="min-width:11em;text-align:center">${esc(label(p, ref))}</strong><button class="ico sm" id="mNext" aria-label="Próximo">${icon("right")}</button>${isNow(p, ref) ? "" : `<button class="sm" id="mNow">Atual</button>`}</div>
       </div>
+      ${mlMostra ? listaHtml(ref) : ""}
       ${pfMostra ? (fimAno ? `<section class="card pf-card"><div class="sect"><h2>Plano do funil</h2><button type="button" class="pri sm" id="pfProx">Planejar ${+ref + 1}</button></div><p class="mute pf-sub">O ano está acabando: monte o plano do ano que vem.</p></section>` : planoHtml(ref)) : ""}
       ${pvMostra ? planoVidHtml(ref) : ""}
       ${ms.length ? `<div class="kpi" style="margin-bottom:16px"><small>Concluídas</small><b class="num">${done} de ${ms.length}</b><div class="bar ok" style="margin-top:6px"><i style="width:${done / ms.length * 100}%"></i></div></div>` : ""}
       <div class="grid g2">${areas.map(a => `<div class="card"><div class="sect"><h2>${esc(a)}</h2></div><div class="stagger">${ms.filter(m => (m.area || "Pessoal") === a).map(V.metaRow).join("")}</div></div>`).join("")}</div>
-      ${!ms.length ? `<div class="card empty"><b>Nenhuma meta para ${esc(label(p, ref).toLowerCase())}.</b>${prev.length ? `<button class="pri" id="copyPrev" style="margin-top:12px">Repetir as ${prev.length} metas do período anterior</button>` : "Crie a primeira com “Nova meta”."}</div>` : ""}`;
+      ${!ms.length && (!mlMostra || prev.length) ? `<div class="card empty"><b>${mlMostra ? `Nenhuma meta por área em ${esc(ref)}.` : `Nenhuma meta para ${esc(label(p, ref).toLowerCase())}.`}</b>${prev.length ? `<button class="pri" id="copyPrev" style="margin-top:12px">Repetir as ${prev.length} metas do período anterior</button>` : "Crie a primeira com “Nova meta”."}</div>` : ""}`;
     V.bindMetas(root);
+    if (mlMostra) bindLista(root, ref);
     if (pvMostra) bindPlanoVid(root, ref);
     if (pfMostra) { bindPlano(root, ref); root.querySelector("#pfProx")?.addEventListener("click", () => { st.metaRef.ano = String(+ref + 1); V.refresh(); }); }
     root.querySelectorAll("[data-p]").forEach(b => b.onclick = () => { st.metaP = b.dataset.p; V.refresh(); });

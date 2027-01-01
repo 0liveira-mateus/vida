@@ -605,6 +605,17 @@ body.com-esp .esp{visibility:visible}
 .esp select option{background:#0d0e12;color:var(--ink)}
 @media(hover:hover) and (pointer:fine){.esp select:hover{border-color:#ffffff3d}}
 
+/* lista do ano (Metas › Ano): campo em cima, itens embaixo; lista longa rola por dentro */
+.ml{margin-bottom:16px}.ml .sect{margin-bottom:20px}
+.ml .addline{margin-top:0}.ml .addline button{min-height:48px}
+.ml-v{margin:12px 0 0}
+.ml .todo{position:relative;max-height:min(460px,56vh);overflow-y:auto;scrollbar-width:thin;scrollbar-color:#ffffff26 transparent;margin:12px -8px 0;padding:0 8px}
+.ml .todo li{grid-template-columns:auto minmax(0,1fr);gap:4px;padding:4px 0}
+.ml .tick{margin-left:-7px}.ml .tick::before{border-color:#ffffff4d}.ml .tick:focus-visible{outline-offset:-3px}
+.ml-t{all:unset;box-sizing:border-box;display:flex;align-items:center;width:100%;min-height:44px;padding:6px 0;line-height:1.4;overflow-wrap:anywhere;cursor:pointer;-webkit-tap-highlight-color:transparent}
+.ml-t:focus-visible{outline:2px solid var(--acc2);outline-offset:-1px;border-radius:8px}
+@media(hover:hover) and (pointer:fine){.ml .ml-t:hover{background:none}.ml-t:hover span:not(.done){text-decoration:underline;text-decoration-color:#ffffff40;text-underline-offset:4px}}
+
 /* plano do funil (Metas › Ano): barras que afinam, taxa entre os passos, ritmo do dia em destaque */
 .pf-card{margin-bottom:16px;display:grid;gap:16px}
 .pf-sub{margin:0;font-size:13px;line-height:1.5}
