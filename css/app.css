@@ -1456,3 +1456,7 @@ body:has(.ts) .fab{display:none}/* o Novo ticket fica no topo; o + cobria o resu
 .lp-u{list-style:none;margin:0;padding:0}.lp-u li{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}
 .lp-u .num{font-weight:500;white-space:nowrap}.lp-n{display:grid;gap:2px;min-width:0}.lp-n b{font-weight:500;overflow-wrap:anywhere}.lp-n small{color:var(--mute);font-size:13px;overflow-wrap:anywhere}
 .lp-h li{padding:8px 0;font-size:14px}.vgm-c section>p.mute+.lp-u{margin-top:12px}
+.lp-i{margin:0 0 12px!important;font-size:14px}.lp-u li.lp-d{display:block;padding:0}
+.lp-d summary{list-style:none;cursor:pointer;display:grid;grid-template-columns:minmax(0,1fr) auto 18px;gap:12px;align-items:center;padding:12px 0;min-height:44px}.lp-d summary::-webkit-details-marker{display:none}
+.lp-d summary .i{width:18px;height:18px;color:var(--mute);transition:transform .2s cubic-bezier(0.23,1,0.32,1)}.lp-d details[open] summary .i{transform:rotate(180deg)}.lp-d summary:focus-visible{outline:2px solid #494fdf;outline-offset:2px;border-radius:8px}
+.lp-d ul{list-style:none;margin:0 0 12px;padding:4px 12px;background:#ffffff08;border-radius:12px}.lp-d ul li{padding:8px 0;font-size:13px;align-items:start}.lp-d ul li:first-child{border-top:0}.lp-d ul span{overflow-wrap:anywhere;color:var(--mute)}.lp-d ul .num{font-size:12px}.lp-d details>p{margin:0 0 12px!important;font-size:13px}
