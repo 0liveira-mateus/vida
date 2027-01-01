@@ -71,7 +71,7 @@
     if (V.gcal) { V.gcal.vigia(avisoAgenda); addEventListener("hashchange", () => { if (V.route() === "entregas") tiraAvisoAgenda(); }); }
     V.refresh();
     if (V.gcal?.voltou()) V.contasAgenda();
-    if (V.abertura) V.abertura(); /* "O trabalho ainda não acabou": some ao rolar */
+    if (V.abertura) V.abertura(); /* "Job's not finished": some ao rolar */
     avisoIphone();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
   }

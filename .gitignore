@@ -13,6 +13,7 @@
 !/img/
 /img/*
 !/img/app-*.png
+!/img/anel*.webp
 !/img/clientes/
 /img/clientes/*
 !/img/clientes/dora-pizzaria.jpg

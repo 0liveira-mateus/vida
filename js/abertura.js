@@ -1,4 +1,4 @@
-/* Abertura do Vida (01/01/2027, pedido dele): toda vez que abre o app, a frase "O trabalho ainda não acabou" ocupa a tela.
+/* Abertura do Vida (01/01/2027, pedido dele): toda vez que abre o app, a frase "Job's not finished" ocupa a tela.
    Rolou, ela passa por ele e some; aí aparece o Vida. Mesma ideia da abertura do site da academia.
    O anel (img/anel*.webp) é um render próprio: uma peça de aço que ainda falta fechar, com a ponta sendo soldada. As faíscas são desenhadas aqui.
    Pra abrir direto, sem a frase (testes): ?direto no endereço ou localStorage "vida-sem-abertura" = "1". */
@@ -12,17 +12,17 @@
   V.abertura = () => {
     if (sec || direto() || document.querySelector("dialog[open]")) return;
     const app = document.querySelector(".app"); if (!app) return;
-    sec = document.createElement("section"); sec.className = "abre"; sec.setAttribute("aria-label", "O trabalho ainda não acabou");
+    sec = document.createElement("section"); sec.className = "abre"; sec.setAttribute("aria-label", "Abertura");
     sec.innerHTML = `<div class="ab-p"><i class="ab-f"></i>
       <div class="ab-a" aria-hidden="true"><picture><source media="(max-width:700px)" srcset="img/anel-cel.webp"><img src="img/anel.webp" alt="" width="1600" height="1600" decoding="async"></picture><i class="ab-sol"></i><canvas></canvas></div>
-      <div class="ab-t"><p><span class="ab-l"><b>O trabalho</b></span><span class="ab-l"><b>ainda não</b></span><span class="ab-l"><b><em>acabou.</em></b></span></p><p class="mono ab-i" lang="en">The work’s not finished</p></div>
+      <div class="ab-t"><p lang="en"><span class="ab-l"><b>Job’s not</b></span><span class="ab-l"><b><em>finished.</em></b></span></p><p class="mono ab-i">O trabalho ainda não acabou</p></div>
       <button type="button" class="ab-b"><span>Role para entrar</span>${V.icon("chev")}</button></div>`;
     app.before(sec);
     const Q = s => sec.querySelector(s), palco = Q(".ab-p"), fundo = Q(".ab-f"), anel = Q(".ab-a"), sol = Q(".ab-sol"), cv = Q("canvas"), linhas = [...sec.querySelectorAll(".ab-l")], ing = Q(".ab-i"), bt = Q(".ab-b"), img = Q("img");
     const antes = history.scrollRestoration; history.scrollRestoration = "manual"; scrollTo({ top: 0, behavior: "instant" });
 
     /* ----- rolagem: a câmera atravessa o anel ----- */
-    const RUMO = [[-.16, -.16, .7], [.15, -.04, 1], [-.05, .16, 1.3]];
+    const RUMO = [[-.15, -.14, .8], [.12, .12, 1.2]];
     let p = 0, ult = scrollY, desce = true, dedo = false, auto = 0, t0 = 0, mx = 0, my = 0, ax = 0, ay = 0;
     const alto = () => sec.offsetHeight / 2;
     const pinta = () => {
