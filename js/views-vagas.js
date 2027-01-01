@@ -413,7 +413,7 @@
     const { custo, direto, mudou, ...o } = r, foi = r.est === "enviada", d = naTela(id), envio = { ...o, id: t.id, em: new Date(t.ate || Date.now()).toISOString() };
     try { await Store.put("candidatura", { ...(foi ? mudaSit(c, "Enviada") : {}), ...(direto ? { direto } : {}), envio, aviso: e.fase === "parada" || foi && d ? null : { t: foi ? "enviada" : "parou", em: envio.em } }, id); if (d) d.scrollTop = 0;
       /* o que ele escreveu na janela: corrige a resposta guardada (o CEP, por exemplo) e guarda a nova, pra não responder duas vezes */
-      const G = pv().respostas || [], M = mudou || [], certo = G.map(x => { const m = M.find(m => m.campo === x.campo); return m ? { ...x, r: m.r } : x; }), novas = M.filter(m => m.nova && !G.some(x => x.campo === m.campo)).map(m => ({ p: m.campo.replace(/\s*\*/g, "").trim(), campo: m.campo, r: m.r })); if (novas.length || certo.some((x, i) => x !== G[i])) await poePv({ respostas: [...novas, ...certo].slice(0, 80) });
+      const G = pv().respostas || [], N = V.juntaRespostas(G, mudou || []); if (N !== G) await poePv({ respostas: N });
       if (foi) { const n = enviadasEm(x => x === today()), m = metaDia(); avisa(n >= m ? `Candidatura enviada, meta do dia feita (${n})` : `Candidatura enviada, ${n} de ${m} hoje`, c); } else if (e.fase !== "parada") avisa("A candidatura parou e precisa de você", c, !!d);
     } catch (x) { V.fail(x); } finally { guardando.delete(t.id); } };
   /* as perguntas que a empresa faz depois da inscrição, quando a página delas estava quebrada: a inscrição já entrou, e o Claude volta no link até conseguir responder, por até duas semanas */
@@ -442,6 +442,11 @@
 
   /* ---------- a pílula do topo: o que está andando, em qualquer tela ---------- */
   const PIL = { pronta: ["Candidatura pronta", "Revisar"], enviada: ["Candidatura enviada", ""], parou: ["Candidatura parada", "Falta você"] };
+  /** o que ele escreveu na janela entra nas respostas guardadas. Cada site chama o campo de um jeito ("CEP", "Zip Code"): sem o mesmo nome, vale a resposta que estava escrita ali, se for uma só */
+  V.juntaRespostas = (G, M) => { const k = s => String(s || "").normalize("NFD").toLowerCase().replace(/[^a-z0-9]/g, ""); let R = G;
+    for (const m of M) { let i = R.findIndex(x => x.campo === m.campo); if (i < 0 && k(m.era).length > 3) { const L = R.map((x, j) => k(x.r) === k(m.era) ? j : -1).filter(j => j >= 0); if (L.length === 1) i = L[0]; }
+      if (i >= 0) { if (R[i].r !== m.r) R = R.map((x, j) => j === i ? { ...x, r: m.r } : x); } else if (m.nova) R = [{ p: m.campo.replace(/\s*\*/g, "").trim(), campo: m.campo, r: m.r }, ...R].slice(0, 80); }
+    return R; };
   const naPilula = () => Store.list("candidatura").map(c => { const p = andando(c.id), v = enviando(c.id), e = V.pc.estado(p ? K_CV(c.id) : K_ENV(c.id)); const s = v && naJanela(c.id) ? suaVez(c.id) : null; return s ? { c, tit: vezTit(s), et: "na janela que abriu" } : v && naJanela(c.id) ? { c, roda: 1, tit: "Claude preenchendo", et: "espere, na janela" } : p || v ? { c, roda: 1, tit: p ? "Preparando candidatura" : "Enviando candidatura", et: e && e.t && e.t.etapas ? `${Math.min(e.t.etapa + 1, e.t.etapas.length)} de ${e.t.etapas.length}` : "" }
     : longe(c) ? { c, roda: 1, tit: "Enviando candidatura", et: "" } : c.fila || c.filaEnvio ? V.pc.celular ? { c, tit: "Na fila do computador", et: "" } : null : c.aviso && PIL[c.aviso.t] ? { c, k: c.aviso.t, tit: PIL[c.aviso.t][0], et: PIL[c.aviso.t][1] } : null; }).filter(Boolean).sort((a, b) => (b.roda || 0) - (a.roda || 0));
   const pilula = () => { const b = document.getElementById("pilV"); if (!b) return; const L = naPilula(), R = L.filter(x => x.roda), p = L[0], n = R.length || L.length, html = !p ? "" : `${p.roda ? `<i class="roda" aria-hidden="true"></i>` : `<i class="pil-p" aria-hidden="true"></i>`}<span class="pil-t"><b>${n > 1 ? R.length ? `${n} candidaturas andando` : `${n} candidaturas pra ver` : esc(p.tit)}</b><small>${esc(n > 1 ? L.map(x => x.c.empresa).filter(Boolean).slice(0, 3).join(", ") : [p.c.empresa, p.et].filter(Boolean).join(" · "))}</small></span>`;
