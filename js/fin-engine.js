@@ -33,7 +33,9 @@ var FinEngine = (function () {
     var solto = !l.cat || l.cat === "Outros", g = GRUPOS.filter(function (g) { return l.cat === g.cat || (solto && g.re.test(l.desc || "")); })[0]; return g ? g.k : "";
   }
   /* dia "YYYY-MM-DD": faz a conta como se hoje fosse esse dia (é o que o plano guardado usa). Sem ele, vale a data de agora */
-  function create(lancs, cards, dia) {
+  /* so: a fatura só soma o que já foi cobrado. O que repete no cartão fica em "espera" até ele confirmar (01/01/2027: "eu não quero que inclua os 76 que não foram cobrados").
+     É o que a tela de verdade usa; a simulação continua contando o esperado */
+  function create(lancs, cards, dia, so) {
     var hojeE = function () { if (dia) return dia; var d = new Date(); return d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()); };
     var ini = mIdx(INICIO), d0 = desde(lancs);
     var byId = {}; cards.forEach(function (c) { byId[c.id] = c; });
@@ -90,6 +92,10 @@ var FinEngine = (function () {
       lancs.forEach(function (l) {
         var c = cardOf(l), b = base(l), n = Math.max(1, +l.parcelas || 1);
         if (l.tipo === "credito") { if (b === m) out.push({ l: l, c: c, data: l.data, valor: -(+l.valor), sub: "crédito na fatura" }); return; }
+        if (so && l.fixo && c && l.tipo === "gasto") {
+          var Q = on(l, b, m) ? cobra(l, m) : [], J = Q.filter(function (q) { return cobrou(l, q); }), some = function (L) { return r2(L.reduce(function (t, q) { return t + q.v; }, 0)); };
+          if (Q.length) out.push({ l: l, c: c, data: l.semana ? Q[0].de : dayIn(l.data, m), valor: some(J), espera: some(Q.filter(function (q) { return J.indexOf(q) < 0; })), n: J.length, sub: l.semana ? "toda semana, " + Q.length + (Q.length === 1 ? " vez" : " vezes") : "todo mês" }); return;
+        }
         if (l.fixo && l.semana) { var ds = on(l, b, m) ? semanas(l, m) : []; if (ds.length) out.push({ l: l, c: c, data: ds[0], datas: ds, valor: fixoEm(l, m), sub: "toda semana, " + ds.length + (ds.length === 1 ? " vez" : " vezes") }); return; }
         if (l.fixo) { if (on(l, b, m)) out.push({ l: l, c: c, data: l.tipo === "entrada" ? caiEm(l, m) : dayIn(l.data, m), valor: +l.valor, sub: "todo mês" }); return; }
         var k = m - b;
@@ -100,6 +106,7 @@ var FinEngine = (function () {
       out.forEach(function (x) {
         var a = x.l.ajuste && x.l.ajuste[ym];
         if (a == null || a === "" || isNaN(+a)) return;
+        if (x.espera != null) { var o = r2(+x.l.valor * x.n); if (x.n && Math.abs(x.valor - o) > 0.004) { x.orig = o; x.juros = r2(x.valor - o); } return; }
         x.orig = x.valor; x.valor = x.l.tipo === "credito" ? -Math.abs(+a) : +a; x.juros = r2(x.valor - x.orig);
       });
       /* mais recente primeiro; no mesmo dia, o lançado por último fica em cima (_criado vem do banco) */
@@ -152,7 +159,7 @@ var FinEngine = (function () {
       lancs.forEach(function (l) {
         var cc = cardOf(l); if (!l.fixo || l.tipo === "credito" || !cc || cc.id !== c.id) return;
         var b = base(l);
-        Object.keys(ab).forEach(function (k) { if (on(l, b, +k)) ab[k] = Math.max(0, ab[k] - cobra(l, +k).reduce(function (t, q) { return t + (q.d > hoje ? q.v : 0); }, 0)); });
+        Object.keys(ab).forEach(function (k) { if (on(l, b, +k)) ab[k] = Math.max(0, ab[k] - cobra(l, +k).reduce(function (t, q) { return t + (q.d > hoje && (!so || cobrou(l, q)) ? q.v : 0); }, 0)); });
       });
       return { ab: ab, extra: lg.extra };
     }
@@ -363,6 +370,11 @@ var FinEngine = (function () {
       ((l.cobr || {})[mYm(k)] || []).forEach(function (q) { if (ds.indexOf(q.de) >= 0 && !reg[q.de]) { reg[q.de] = q; tot -= +q.v; n--; } });
       return ds.map(function (d) { var q = reg[d]; return q ? { de: d, d: q.d, v: +q.v, reg: true } : { de: d, d: d, v: tot / n }; });
     }
+    /** a cobrança q já aconteceu? Ou ele confirmou, ou é a primeira vez e ele lançou no dia dela ou depois */
+    function cobrou(l, q) {
+      if (q.reg) return true; if (q.de !== l.data || q.d > hojeE()) return false;
+      var d = l._criado ? new Date(l._criado) : null; return !d || isNaN(d) || d.getFullYear() + "-" + pad(d.getMonth() + 1) + "-" + pad(d.getDate()) >= l.data;
+    }
     /** cobranças que ainda vão acontecer num cartão, de d1 (sem contar) até a fatura M: assinaturas e outros fixos, na data de cada uma */
     function cobrancas(c, d1, M) {
       var out = [];
@@ -374,7 +386,7 @@ var FinEngine = (function () {
       return out;
     }
     var nowIdx = function () { return mIdx(hojeE()); };
-    return { rows: rows, gastoMes: gastoMes, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, cobra: cobra, datas: datas, vale: vale, assinaturas: assinaturas, cardOf: cardOf, base: base, autoFat: autoFat };
+    return { rows: rows, gastoMes: gastoMes, sum: sum, fatura: fatura, ledger: ledger, aberto: aberto, usado: usado, ocupa: ocupa, contas: contas, dividas: dividas, fluxo: fluxo, plano: plano, caiEm: caiEm, cobrancas: cobrancas, cobra: cobra, cobrou: cobrou, datas: datas, vale: vale, assinaturas: assinaturas, cardOf: cardOf, base: base, autoFat: autoFat };
   }
   /** simulação: junta aos lançamentos de verdade os que só existem na conta (não grava nada). s, além do que o plano usa:
       extra [{ desc, valor, de, ate }] no cartão (o de um mês só é a diferença pro app do banco: quando ele põe o valor do banco no cartão,
