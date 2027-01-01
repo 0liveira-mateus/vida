@@ -1401,3 +1401,5 @@ body:has(.ts) .fab{display:none}/* o Novo ticket fica no topo; o + cobria o resu
 #view:focus{outline:0}/* recebe o foco sozinho ao trocar de aba: não é um controle */
 .vg-dl.vg-dl{display:block}.vg-dl dt{margin-top:12px;font-size:13px}.vg-dl dd{margin:2px 0 0;overflow-wrap:anywhere;text-align:left}
 .vg-eu{margin-top:12px}.vg-eu>summary .i{flex:none}.vg-kf+.chip,.vg-q .kc .roda{flex:none}.vg-q .kc .roda{width:12px;height:12px;margin-right:6px;vertical-align:-1px}
+/* o que falta ele completar na janela do site */
+.cz .vg-f li{color:var(--ink)}.cz .vg-f .pt{background:var(--acc)}.cz .vg-f span{min-width:0;overflow-wrap:anywhere}
