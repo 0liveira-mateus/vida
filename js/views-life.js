@@ -524,8 +524,8 @@
     root.innerHTML = `<div class="hoje">
     <section class="dia">
       <div class="dia-top">
-        <div><p class="mono dia-k">${esc(fd)}${ehHoje ? " · hoje" : ""}</p>
-          <h1>${ehHoje ? `${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, <em>Mateus.</em>` : `Planejando <em>o dia.</em>`}</h1>
+        <div><p class="mono dia-k">${esc(ehHoje ? pd.toLocaleDateString("pt-BR", { weekday: "long" }) : fd)}</p>
+          <h1>${ehHoje ? `Hoje, <em>${pd.toLocaleDateString("pt-BR", { day: "numeric", month: "long" })}.</em>` : `Planejando <em>o dia.</em>`}</h1>
           ${ehHoje ? "" : `<button type="button" class="btn sm" id="hjVolta" style="margin-top:12px">Voltar pra hoje</button>`}</div>
       </div>
       <div class="wkst" role="group" aria-label="Escolher dia">

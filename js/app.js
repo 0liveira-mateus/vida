@@ -71,6 +71,7 @@
     if (V.gcal) { V.gcal.vigia(avisoAgenda); addEventListener("hashchange", () => { if (V.route() === "entregas") tiraAvisoAgenda(); }); }
     V.refresh();
     if (V.gcal?.voltou()) V.contasAgenda();
+    if (V.abertura) V.abertura(); /* "O trabalho ainda não acabou": some ao rolar */
     avisoIphone();
     Promise.resolve().then(autoload).catch(() => {}).then(ajustes).catch(() => {});
   }
@@ -200,7 +201,7 @@
       <div class="l3-in">
         <section class="l3-hero"><div class="brand l3-brand">vida<i>.</i></div>
           <p class="l3-k">2027 · tudo num lugar só</p>
-          <h1 class="l3-h">${h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, Mateus.<br><span>Sua vida inteira gira aqui.</span></h1>
+          <h1 class="l3-h">${h < 5 ? "Boa noite" : h < 12 ? "Bom dia" : h < 18 ? "Boa tarde" : "Boa noite"}, Mateus.<br><span>Sua vida inteira gira aqui.</span></h1>
           <p class="l3-p">Clientes, entregas, vídeos, metas, finanças e rotina. Arraste o espaço para girar.</p></section>
         <div class="l3-wrap" id="l3w"><form class="l3-card" id="lf" autocomplete="on">
           <div class="l3-top"><span class="l3-orb" aria-hidden="true"></span><span class="l3-tag">vida<i>.</i></span><span class="l3-chip">2027</span></div>
