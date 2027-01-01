@@ -19,6 +19,8 @@
   /* ---------- pedir e guardar ---------- */
   const pedido = () => ({ contas: contas(), vagas: V.vagasPraEmail(), hora: hora(), sozinho: true });
   const ler = async denovo => { if (V.pc.celular || !contas().length || V.pc.ativo("emails")) return; const t = await V.pc.pedir("emails", pedido(), { marca: today(), denovo: !!denovo }); if (t && t.estado === "pronta") await guarda(t); };
+  /** tem e-mail ligado? e a leitura agora, pedida por uma vaga que o site não confirmou */
+  V.temEmail = () => contas().length > 0; V.lerEmails = () => ler(true);
   let vez = Promise.resolve();
   const guarda = t => vez = vez.then(() => poeDia(t)).catch(V.fail);
   const poeDia = async t => {
@@ -35,7 +37,7 @@
   /** quando o Vida abre no computador: guarda o que já foi lido e, se já passou da hora, pede a de hoje */
   const sozinho = async () => { if (V.pc.celular || !contas().length || !Store.list("pref").length || sozinho.vai || V.pc.ativo("emails")) return; sozinho.vai = true;
     try { for (const t of await V.pc.prontas("emails", pe().ate)) await guarda(t);
-      const d = dias()[0]; if (new Date().getHours() >= hora() && !(d && d.dia === today()) && Date.now() - (sozinho.t || 0) > 20 * 6e4 && await V.pc.vivo()) { sozinho.t = Date.now(); await ler(); } } finally { sozinho.vai = false; } };
+      const d = dias()[0]; if (new Date().getHours() >= hora() && !(d && d.dia === today() && new Date(d.em).getHours() >= hora()) && Date.now() - (sozinho.t || 0) > 20 * 6e4 && await V.pc.vivo()) { sozinho.t = Date.now(); await ler(); } } finally { sozinho.vai = false; } };
   setTimeout(() => { sozinho(); setInterval(sozinho, 6e4); }, 5000);
 
   /* ---------- pedaços ---------- */
