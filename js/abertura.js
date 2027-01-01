@@ -35,19 +35,23 @@
     };
     const anda = (ate, ms) => {
       cancelAnimationFrame(auto); const de = scrollY, ini = performance.now(), d = calmo.matches ? 1 : ms;
-      const passo = n => { const k = lim((n - ini) / d), e = k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2; scrollTo({ top: de + (ate - de) * e, behavior: "instant" }); auto = k < 1 && sec ? requestAnimationFrame(passo) : 0; };
+      const passo = n => { const k = lim((n - ini) / d), e = k < .5 ? 4 * k * k * k : 1 - (-2 * k + 2) ** 3 / 2; scrollTo({ top: de + (ate - de) * e, behavior: "instant" }); auto = k < 1 && sec ? requestAnimationFrame(passo) : 0; if (!auto) confere(60); };
       auto = requestAnimationFrame(passo);
     };
-    const solta = () => { cancelAnimationFrame(auto); auto = 0; };
+    const solta = () => { if (!auto) return; cancelAnimationFrame(auto); auto = 0; confere(160); };
     /* parou de rolar: no meio do caminho, termina sozinho; depois de passar, a abertura sai da página e a posição não pula */
     const parou = () => {
       if (!sec || dedo || auto || raiz.classList.contains("modal-on")) return;
-      if (p >= 1) return fecha();
+      poe(); if (p >= 1 || p > .5 && scrollY + innerHeight >= raiz.scrollHeight - 2) return fecha();
       if (desce ? p > .03 : p > .97) anda(alto(), 1100 * (1 - p) + 200); else if (p > 0) anda(0, 500);
     };
-    const rola = () => { const y = scrollY; if (y !== ult) desce = y > ult; ult = y; if (raiz.classList.contains("modal-on")) return; p = lim(y / alto()); pinta(); clearTimeout(t0); t0 = setTimeout(parou, 110); };
-    const toca = () => { dedo = true; solta(); }, larga = () => { dedo = false; clearTimeout(t0); t0 = setTimeout(parou, 140); };
-    const entra = () => anda(alto(), 1300), some = () => { if (p >= 1) fecha(); };
+    /* o fim da rolagem nem sempre dispara um evento (o último passo anda menos de 1 px): por isso quem anda também chama a conferência.
+       2 px de folga: com zoom ou escala do Windows a rolagem para numa fração antes do fim */
+    const confere = ms => { clearTimeout(t0); t0 = setTimeout(parou, ms); };
+    const poe = () => { const y = scrollY; if (y !== ult) desce = y > ult; ult = y; p = y >= alto() - 2 ? 1 : lim(y / alto()); pinta(); };
+    const rola = () => { if (raiz.classList.contains("modal-on")) return; poe(); confere(110); };
+    const toca = () => { dedo = true; solta(); }, larga = () => { dedo = false; confere(140); };
+    const entra = () => anda(alto(), 1300), some = () => { if (p > .5) fecha(); };
     const mexe = e => { if (e.pointerType === "mouse") { mx = e.clientX / innerWidth * 2 - 1; my = e.clientY / innerHeight * 2 - 1; } };
     palco.addEventListener("click", entra);
 
