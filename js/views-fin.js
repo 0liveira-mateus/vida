@@ -194,17 +194,6 @@
           const q = L.filter(q => ent || q.m === m).sort((a, b) => v ? Math.abs(a.v - v) - Math.abs(b.v - v) : Math.abs(difDias(dd, a.d || dd)) - Math.abs(difDias(dd, b.d || dd)))[0]; if (q) { sl.value = q.k; avisou = meu = true; muda(sl); meu = false; const dica = sl.closest("label").querySelector("small"); if (dica) dica.textContent = `Achei pelo nome. Se for outra, escolha “${ent ? "Outra entrada" : "Um gasto novo"}”.`; } } }); }
   };
 
-  /* compras da fatura: a ordem fica em ordFat no registro (sem ordem = recém-lançada, vai pro topo). Quem mudou de lugar ganha um número
-     entre os vizinhos, então quase sempre só um registro é gravado. ks: a lista na ordem nova; k: quem ele moveu */
-  const salvarOrdFat = (ks, k) => {
-    const L = ks.map(x => { const id = x.split(":")[1], o = Store.get(id) || {}; return { id, v: o.ordFat == null ? null : +o.ordFat }; }), i = ks.indexOf(k), poe = (de, ate, v) => L.slice(de, ate).map((x, n) => ({ tipo: "lanc", id: x.id, dados: { ordFat: v + n } }));
-    let j = i + 1; while (j < L.length && L[j].v == null) j++;
-    const antes = i ? L[i - 1].v : null, depois = j < L.length ? L[j].v : null;
-    if (antes == null) return Store.putVarios(poe(i, j, depois == null ? 0 : depois - (j - i)));
-    if (depois == null && j === i + 1) return Store.putVarios(poe(i, j, antes + 1));
-    if (j === i + 1 && depois - antes > 1e-6) return Store.putVarios(poe(i, j, (antes + depois) / 2));
-    return Store.putVarios(poe(0, L.length, 0));
-  };
   const salvarOrdem = ks => Store.putVarios(ks.map((k, i) => { const [kind, id] = k.split(":"); return { tipo: kind === "fat" ? "cartao" : "lanc", id, dados: { ordConta: i } }; }).filter(x => (Store.get(x.id) || {}).ordConta !== x.dados.ordConta));
   /* arrastar e soltar (mouse e dedo), com os vizinhos abrindo espaço. Perto da borda a janela rola sozinha, mais rápido quanto mais perto,
      até o fim da lista. Teclado: setas na alça. */
@@ -757,6 +746,8 @@
   const novo = l => { const p = doPlano(); return !!p && !p.ids.has(l.id); };
   /** o que repete todo mês e foi ele que adicionou já conta no primeiro mês, que é o que ele acabou de pôr (29/12: "em fevereiro que eu adicionei uma entrada não aparece nada"). Os meses seguintes são esperados: simulação */
   const estreia = (l, M) => !!l.fixo && novo(l) && guarda("es" + l.id, () => Math.max(M0(), eng("tudo").base(l))) === M;
+  /** a primeira cobrança dele já foi confirmada em cobr: quem conta é a confirmação, com o dia e o valor de verdade */
+  const estreou = l => Object.values(l.cobr || {}).some(C => (C || []).some(q => q.de === l.data));
   const quandoFoi = (l, data) => !l.fixo || l.data < FinEngine.INICIO + "-01" ? l.data : data;
   const noPl = l => { const p = doPlano(); return !!p && !l.fixo && l.data > p.em && p.ids.has(l.id); }, prevista = (l, M) => l.tipo === "entrada" && !l.jaPassou && (l.fixo ? !estreia(l, M) : noPl(l));
   /** as entradas cadastradas que caem no mês D, na ordem do dia: { k, id, m, n, v, d, dia, ja (já registrada), rec (o registro) } */
@@ -780,7 +771,7 @@
       ((o.hist || {})[ym] || []).forEach((h, i) => { const v = c2(Math.min(r, h.v)); if (v <= .004) return; r = c2(r - v); L.push({ k: FinEngine.jaSaiu(h, desdeC()) ? "pa" : "sai", c, i, d: h.d, v: -v, n: c.desc, par: h.par, ce: h.ce, b: h.b }); });
       if (r > .004) L.push({ k: "sai", c, d: "", v: -r, n: c.desc }); });
     /* compra no cartão aparece no dia em que foi feita; a de dezembro, no primeiro mês */
-    const cp = Store.list("lanc").filter(l => (l.tipo === "gasto" || l.tipo === "credito") && (!l.fixo || novo(l) && e.vale(l, l.data)) && !l.jaPassou && !l.jurosFat && l.data && e.cardOf(l) && (l.data.slice(0, 7) === ym || M === M0() && (l.fixo ? l.data < FinEngine.INICIO + "-01" : antesDo1(l) && velhos() && !velhos().has(l.id))));
+    const cp = Store.list("lanc").filter(l => (l.tipo === "gasto" || l.tipo === "credito") && (!l.fixo || novo(l) && !estreou(l) && e.vale(l, l.data)) && !l.jaPassou && !l.jurosFat && l.data && e.cardOf(l) && (l.data.slice(0, 7) === ym || M === M0() && (l.fixo ? l.data < FinEngine.INICIO + "-01" : antesDo1(l) && velhos() && !velhos().has(l.id))));
     cp.filter(l => l.data <= hj).forEach(l => L.push(comp(l, "cp")));
     const cb = cobradas().filter(q => q.d.slice(0, 7) === ym || M === M0() && q.d < FinEngine.INICIO + "-01").map(q => ({ k: "cp", l: q.l, d: q.d, v: q.v, n: q.l.desc, c: e.cardOf(q.l), ass: { k: q.k, de: q.de } })).filter(q => q.c); L.push(...cb.filter(q => q.d <= hj));
     /* com data lá na frente: ele já registrou, mas só conta no dia */
@@ -902,6 +893,8 @@
   const cobrar = (id, k, de, { d, v, some } = {}) => { const l = Store.get(id), q = eng("tudo").cobra(l, mIdx(k)).find(q => q.de === de), solto = some && Store.get(some); if (!q) return;
     V.form({ title: `Cobrou: ${l.desc}`, values: { v: v || q.v, d: d || q.d }, saveLabel: "Registrar", topo: `<p class="mute full" style="margin:0">${solto ? `Fica só a assinatura, e o gasto solto de ${esc(brl(+solto.valor))} sai da lista. ` : ""}O esperado é ${esc(brl(+l.valor))} em ${esc(diaT(de))}.${solto && Math.abs(+solto.valor - +l.valor) > .004 ? " Confira o valor antes de salvar." : ""}</p>`,
       fields: [{ k: "v", l: "Quanto veio no cartão", t: "money", req: true }, { k: "d", l: "Dia", t: "date", req: true }], onSave: o => poeCobr(id, k, de, c2(+o.v), o.d, some) }); };
+  /** na fatura: confirma a cobrança. Antes do dia esperado, o dia sugerido é hoje */
+  const jaCobrou = (id, k, de) => cobrar(id, k, de, de > today() ? { d: today() } : {});
   /** um gasto solto que é a cobrança de uma assinatura que a simulação já conta: mesmo cartão, mesmo nome e até 3 dias de diferença. Sem juntar, conta duas vezes */
   const ehCobranca = (l, L = M => [M - 1, M, M + 1].flatMap(aCobrar)) => { if (!l || l.outra || l.fixo || l.tipo !== "gasto" || +l.parcelas > 1 || l.pixCc || l.jaPassou || !l.data) return null; const limpa = t => semAc(t).replace(/\b(assinatura|mensalidade)( d[aeo])?\b/g, " ").replace(/\s+/g, " ").trim(), n = limpa(l.desc), M = mIdx(l.data); return n && L(M).filter(q => q.l.id !== l.id && String(q.l.pag) === String(l.pag) && Math.abs(difDias(q.d, l.data)) <= 3 && (limpa(q.l.desc) === n || semAc(q.l.desc).split(/[^a-z0-9]+/).includes(n))).sort((a, b) => Math.abs(difDias(a.d, l.data)) - Math.abs(difDias(b.d, l.data)))[0] || null; };
   /* ---------- o registro solto que a simulação já esperava (30/12: "como ficou a automação do meu celular, sendo que tu mudou toda a estrutura") ----------
@@ -1057,7 +1050,7 @@
   const creditoDe = (c, M, ate) => guarda("cr" + c.id + M + (ate || ""), () => {
     const k = mYm(M), fim = ate || `${k}-${String(FinEngine.dim(M)).padStart(2, "0")}`, V3 = voltaT(c), hj = today(), dia = fim < hj ? fim : hj, cs = allCards(), daqui = l => String(l.pag) === "card:" + c.id;
     const pg = Object.fromEntries(Object.entries(c.pg || {}).map(([m, v]) => [m, c2(+v - ((c.hist || {})[m] || []).filter(h => h.d > fim || V3 && h.d && FinEngine.uteis(h.d, V3[h.par || outroB(c, h.b) ? 1 : 0]) > fim).reduce((t, h) => t + h.v, 0))])), e = FinEngine.create(lancs().filter(l => l.fixo || !daqui(l) || !l.data || l.data <= fim), cs.map(x => x.id === c.id ? { ...c, pg } : x), dia), o = e.ocupa({ ...c, pg }), ab = { ...o.ab };
-    lancs().filter(l => l.fixo && l.tipo === "gasto" && daqui(l) && novo(l) && l.data > dia && l.data <= fim && e.vale(l, l.data)).forEach(l => { const b = e.base(l); ab[b] = c2((ab[b] || 0) + +l.valor); });
+    lancs().filter(l => l.fixo && l.tipo === "gasto" && daqui(l) && novo(l) && !estreou(l) && l.data > dia && l.data <= fim && e.vale(l, l.data)).forEach(l => { const b = e.base(l); ab[b] = c2((ab[b] || 0) + +l.valor); });
     for (let m = mIdx(dia); m <= mIdx(fim); m++) aCobrar(m).filter(q => novo(q.l) && daqui(q.l) && q.d > dia && q.d <= fim).forEach(q => { const k = mIdx(q.k); ab[k] = c2((ab[k] || 0) + q.v); }); cobradas().filter(q => daqui(q.l) && q.d > dia && q.d <= fim).forEach(q => { const k = mIdx(q.k); ab[k] = c2((ab[k] || 0) + q.v); });
     const S = simula(), dif = S && S.card === c.id ? c2(+(S.cred || {}).dif || 0) : 0, usa = c2(Object.values(ab).reduce((t, v) => t + v, 0) - o.extra - dif), lim = +c.lim || 0;
     return { ab, extra: c2(o.extra), dif, lim, usa: Math.max(0, usa), sobra: c2(lim - usa), livre: Math.max(0, c2(lim - Math.max(0, usa))) };
@@ -1800,8 +1793,13 @@
     fields: [{ k: "desc", l: "O que foi", req: true, full: true, ph: "Redução da mensalidade, compra devolvida…" }, { k: "valor", l: "Valor do desconto", t: "money", req: true, hint: "Só o valor, sem o sinal de menos." }, { k: "data", l: "Data que aparece na fatura", t: "date", req: true }],
     onSave: o => Store.put("lanc", { tipo: "credito", desc: o.desc, valor: c2(Math.abs(+o.valor)), cat: "Crédito", data: o.data, pag: "card:" + c.id, fat: mYm(M), parcelas: 1, pg0: 0, fixo: false, conta: "" })
       .then(id => V.toast(`Desconto de ${brl(+o.valor)} na fatura de ${mMin(M)}.`, () => Store.del(id).catch(V.fail))) });
+  /** o dia de um gasto na fatura M: a compra no dia dela, e cada parcela no mesmo dia da compra, um mês depois da outra */
+  const diaF = (l, c, M, e) => { if (!l.data || l.tipo === "credito" || !(+l.parcelas > 1)) return l.data || "";
+    const no = m => `${mYm(m)}-${FinEngine.pad(Math.min(+l.data.slice(8, 10), FinEngine.dim(m)))}`, atras = e.base(l) - mIdx(l.data);
+    return atras >= 0 ? no(M - atras) : [M, M - 1, M - 2].map(no).find(d => e.autoFat(c, d) === M) || no(M - 1); };
   /** a fatura: quanto ainda falta pagar, os pagamentos, os gastos dela e lançar mais um (29/12: "o certo seria só eu saber qual gasto, poder adicionar naquela fatura, lançar").
-      31/12: "se a fatura já foi paga ela tem que ficar zerada, mas preservar o valor no histórico, porque eu posso pagar pela metade ou pagar tudo e continuar usando" */
+      31/12: "se a fatura já foi paga ela tem que ficar zerada, mas preservar o valor no histórico, porque eu posso pagar pela metade ou pagar tudo e continuar usando".
+      01/01/2027: "uma opção para eu confirmar se aquele gasto que se repete já foi consumido… e uma separação por dias daquele mês". A confirmação é a mesma cobr do "Cobrou" */
   const pFatura = ({ st, M, e, s, ct }, c) => {
     const F = fatDe(c, M, e), fc = ct.find(x => x.kind === "fat" && x.id === c.id), /* sem ordem salva = recém-lançada: vai para o topo, a mais nova primeiro */
       sem = x => x.l.ordFat == null, ordF = x => sem(x) ? -Infinity : +x.l.ordFat,
@@ -1809,13 +1807,19 @@
     /* o que ele já pagou dela fica guardado aqui, um por um, com o dia e a conta */
     const f0 = faltaF(F, fc), P = agoraT(M).L.map((q, i) => ({ q, i: "t" + i })).filter(z => (z.q.k === "sai" || z.q.k === "pa") && z.q.c && z.q.c.kind === "fat" && z.q.c.id === c.id), pago = c2(P.reduce((t, z) => t - z.q.v, 0)), veio = fc ? c2(F.lanc - fc.falta - pago) : 0, passou = fc && fc.pago ? c2(pago - F.lanc) : 0;
     const pgs = P.length || veio > .004 ? `<div class="gr-ct"><h3>Pagamentos <b class="num">${esc(brl(c2(pago + Math.max(0, veio))))}</b></h3></div><div class="gls" id="fatPg">${P.map(({ q, i, fut }) => lin({ n: q.d ? `Pagou em ${diaT(q.d)}` : "Pagou", abre: abreZ({ q, i, fut }), cls: "ct", v: brl(-q.v), s: esc(maiu(q.k === "pa" ? ANTES_CE : q.par ? noCc(q.par) : comCe(q) || `pela conta do ${bancoDe(q)}`)), a: btDz(q, i) })).join("")}${veio > .004 ? lin({ n: "Pago a mais na fatura de antes", cls: "ct", v: brl(veio), s: "" }) : ""}</div>${passou > .004 ? `<p class="mute gr-t">${esc(brl(passou))} a mais ficam pra próxima fatura.</p>` : ""}` : "";
+    const hj = today(), paga = !!fc && fc.pago && f0 <= .004, ym = mYm(M), its = todas.flatMap(x => { const l = x.l, C = l.fixo ? e.cobra(l, M) : [];
+      return C.length ? C.map(q => ({ x, q, d: q.d, v: q.v, falta: !paga && !q.reg && !(novo(l) && q.de === l.data && q.d <= hj) })) : [{ x, d: diaF(l, c, M, e), v: x.valor }]; });
+    const falta = its.filter(i => i.falta), faltaV = c2(falta.reduce((t, i) => t + i.v, 0)), dias = [...new Set(its.map(i => i.d))].sort().map(d => ({ d, L: its.filter(i => i.d === d) }));
+    const linF = ({ x, q, d, v, falta }) => { const l = x.l, cr = l.tipo === "credito", cb = q && `${l.id}:${ym}:${q.de}`, ja = falta && difDias(hj, q.d) <= 31 /* só a próxima: a de daqui a dois meses não tem como ter cobrado */;
+      return lin({ n: l.desc, abre: `data-l="${l.id}"`, v: (cr ? "+ " : "") + brl(Math.abs(v)), vc: cr ? "pos" : "", a: pontos(l.desc, `data-xm="${l.id}"${q && (q.reg || ja) ? ` data-cb="${cb}:${q.reg ? 1 : 0}"` : ""}`),
+        s: esc([cr ? "Desconto" : l.cat, q ? l.semana ? "toda semana" : "todo mês" : x.sub, +l.parcelas > 1 && d !== l.data ? `comprou em ${diaT(l.data)}`.replace(/ /g, "\u00a0") : ""].filter(Boolean).join(" · ")) + (l.jurosFat || q && (q.reg || l.semana) ? "" : ajuste(x.juros, x.orig)) + (q && q.reg ? ` <span class="chip ok">Cobrou</span>` : ""),
+        x: falta ? `<div class="fd-c"><span class="chip">${q.d > hj ? "Ainda não cobrou" : "Falta confirmar"}</span>${ja ? `<button type="button" data-cob="${cb}" aria-haspopup="dialog" aria-label="Já cobrou: ${esc(l.desc)}">${icon("check")}Já cobrou</button>` : ""}</div>` : "" }); };
     return { t: c.nome, plano: 1, volta: () => { st.finCard = null; }, rot: "Todos os cartões", partes: [
       `<div class="gr-f"><div><small class="mute">Fatura de ${esc(mMin(M))} · vence dia ${esc(c.vence)}</small><b class="num">${esc(brl(f0))}</b>${fc ? (fc.pago && f0 <= .004 ? `<span class="chip ok">Paga</span>` : fc.pago || fc.parcial ? `<small class="mute">falta pagar, de ${esc(brl(F.tot))}</small>` : fc.due < today() ? V.dueChip(fc.due) : "") : ""}${F.sim ? `<small class="gr-fs">com a simulação</small>` : ""}</div><div class="gr-fa">${fc && !fc.pago ? `<button type="button" id="ccPay">Pagar fatura</button>` : ""}${pontos("cartão " + c.nome, `id="ccMais"`)}</div></div>
-        <div class="gr-2"><button type="button" class="pri" id="ccLanc">${icon("plus")}Lançar gasto</button><button type="button" id="ccDesc">Desconto</button></div>`,
+        ${faltaV > .004 ? `<p class="gr-fs fd-a">Inclui <span class="num">${esc(brl(faltaV))}</span> ${falta.some(i => i.d > hj) ? "que ainda não foram cobrados" : "que falta você confirmar"}</p>` : ""}<div class="gr-2"><button type="button" class="pri" id="ccLanc">${icon("plus")}Lançar gasto</button><button type="button" id="ccDesc">Desconto</button></div>`,
       F.sim ? fatConta(F, todas, M) : "", pgs,
-      `<div class="gr-ct"><h3>${F.sim ? `Já lançados <b class="num">${esc(brl(F.lanc))}</b>` : pgs ? `Gastos <b class="num">${esc(brl(F.tot))}</b>` : "Gastos"}</h3></div><div class="gls" id="fatList">${todas.map((x, i) => lin({ k: "lanc:" + x.l.id, g: alca(i, x.l.desc), n: x.l.desc, abre: `data-l="${x.l.id}"`, v: (x.l.tipo === "credito" ? "+ " : "") + brl(Math.abs(x.valor)), vc: x.l.tipo === "credito" ? "pos" : "",
-        s: esc((x.l.tipo === "credito" ? ["Desconto", x.l.data ? diaT(x.l.data) : ""] : [x.l.cat, x.sub]).filter(Boolean).join(" · ")) + (x.l.jurosFat ? "" : ajuste(x.juros, x.orig)), a: pontos(x.l.desc, `data-xm="${x.l.id}"`) })).join("") || `<p class="empty">Nenhum gasto nesta fatura.</p>`}</div>`], liga: d => {
-        ordenar(d.querySelector("#fatList"), todas.map(x => ({ kind: "lanc", id: x.l.id })), salvarOrdFat);
+      `<div class="gr-ct"><h3>${F.sim ? `Já lançados <b class="num">${esc(brl(F.lanc))}</b>` : pgs ? `Gastos <b class="num">${esc(brl(F.tot))}</b>` : "Gastos"}</h3></div><div id="fatList">${dias.map(({ d, L }) => `<section class="fd"><h4><span>${d ? `${+d.slice(8, 10)} de ${esc(mMin(mIdx(d)))}` : "Sem dia"}</span>${L.length > 1 ? `<span class="num">${esc(brl(c2(L.reduce((t, i) => t + i.v, 0))))}</span>` : ""}</h4><div class="gls">${L.map(linF).join("")}</div></section>`).join("") || `<p class="empty">Nenhum gasto nesta fatura.</p>`}</div>`], liga: d => {
+        clica(d, "[data-cob]", b => jaCobrou(...b.dataset.cob.split(":")));
         clica(d, "#ccLanc", () => lancaNaFatura(c, M));
         clica(d, "#ccDesc", () => descontaNaFatura(c, M));
         clica(d, "#ccPay", () => V.pagarFatura(c, M, fc.falta));
@@ -2068,8 +2072,8 @@
         { l: "Ajustar valor da fatura", sub: "Juros, multa ou desconto. Só este mês.", ic: "wallet", fn: () => V.ajFatura(o, M) }] : [
         { l: "Abrir e editar", ic: "edit", fn: () => V.editLanc(o) }, ...itensAjuste(x.id, M, s.r.find(y => y.l.id === x.id) || x),
         ...(x.fixo && !x.pago ? [{ l: "Não tem este mês", sub: "Tira só deste mês. Nos outros continua.", ic: "x", fn: () => pularMes(x.id, M) }] : [])] }); });
-    clica(box, "[data-xm],[data-em]", b => { const id = b.dataset.xm || b.dataset.em, x = s.r.find(y => y.l.id === id); if (!x) return; const l = Store.get(id);
-      V.acoes({ titulo: l.desc, sub: brl(Math.abs(x.valor)), itens: [{ l: "Abrir e editar", ic: "edit", fn: () => V.editLanc(l) },
+    clica(box, "[data-xm],[data-em]", b => { const id = b.dataset.xm || b.dataset.em, x = s.r.find(y => y.l.id === id); if (!x) return; const l = Store.get(id), C = b.dataset.cb && b.dataset.cb.split(":");
+      V.acoes({ titulo: l.desc, sub: brl(Math.abs(x.valor)), itens: [...(C ? [C[3] === "1" ? { l: "Ainda não cobrou", sub: "Tira a confirmação", ic: "left", fn: () => tiraCobr(...C.slice(0, 3)) } : { l: "Já cobrou", sub: "Confirma o valor e o dia", ic: "check", fn: () => jaCobrou(...C.slice(0, 3)) }] : []), { l: "Abrir e editar", ic: "edit", fn: () => V.editLanc(l) },
         ...(b.dataset.em ? [] : l.jurosFat ? [{ l: "Mudar juros da fatura", ic: "wallet", fn: () => V.ajFatura(x.c, M) }] : itensAjuste(id, M, x)),
         ...(b.dataset.em ? [l.fixo ? { l: "Tirar deste mês", sub: "Só este mês. Nos outros continua.", ic: "x", fn: () => pularMes(id, M) } : { l: "Remover", ic: "x", perigo: 1, fn: () => V.remove(id, "Entrada") }] : [])] }); });
   };
