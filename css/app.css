@@ -43,6 +43,8 @@ button:disabled{opacity:.4;cursor:default}
 .danger{color:var(--neg);border-color:var(--neg)}
 input,select,textarea{font:inherit;font-size:16px;color:var(--ink);background:var(--field);border:1px solid var(--line);border-radius:12px;min-height:48px;padding:0 14px;width:100%}
 textarea{padding:12px 14px;min-height:96px;resize:vertical;line-height:1.5}
+/* texto pra ele ler antes de enviar: o campo cresce até caber */
+textarea.alto{min-height:200px;field-sizing:content;max-height:min(480px,56vh)}
 input[type=checkbox]{width:22px;min-height:22px;height:22px;accent-color:var(--acc)}
 label{display:grid;gap:6px;font-size:14px;font-weight:600;color:var(--mute)}
 .chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:2px}
