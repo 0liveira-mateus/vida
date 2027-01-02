@@ -697,9 +697,9 @@
     root.querySelectorAll("[data-c]").forEach(b => b.onclick = () => { st.canal = b.dataset.c; V.refresh(); });
   };
 
-  /* ---------- LINKS E NOTAS ---------- */
+  /* ---------- NOTAS ---------- (a lista fica no fim da aba Links, views-links.js) */
   V.editNota = (x = {}) => V.form({
-    title: x.id ? "Nota" : "Nova nota ou link", values: x,
+    title: x.id ? "Nota" : "Nova nota", values: x,
     fields: [
       { k: "titulo", l: "Título", req: true, full: true },
       { k: "cat", l: "Categoria", list: [...new Set(Store.list("nota").map(n => n.cat).filter(Boolean)), "Ferramentas", "Referências de design", "Ideias", "Acessos"], ph: "Ferramentas, ideias…" },
@@ -711,27 +711,5 @@
     onDelete: x.id ? () => V.remove(x.id, "Nota") : null
   });
 
-  V.views.notas = root => {
-    const st = V.state, all = Store.list("nota");
-    const cats = [...new Set(all.map(n => n.cat).filter(Boolean))].sort();
-    root.innerHTML = `<div class="head"><div><h1>Links e notas</h1><p class="sub">Ferramentas, referências, ideias e informações soltas.</p></div>
-      <div class="tools"><label class="search"><span class="sr">Buscar</span><input id="q-nota" type="search" placeholder="Buscar…" value="${esc(st.qNota || "")}"></label><button class="pri" id="addNota">${icon("plus")}Nova nota</button></div></div>
-      ${cats.length ? `<div class="chips" role="group" aria-label="Categorias" style="margin-bottom:16px"><button type="button" data-cat="" aria-pressed="${!st.cat}">Todas</button>${cats.map(c => `<button type="button" data-cat="${esc(c)}" aria-pressed="${st.cat === c}">${esc(c)}</button>`).join("")}</div>` : ""}
-      <div id="notaBody"></div>`;
-    const body = root.querySelector("#notaBody");
-    const draw = () => {
-      const q = (st.qNota || "").toLowerCase();
-      const its = all.filter(n => (!st.cat || n.cat === st.cat) && (!q || [n.titulo, n.texto, n.url, n.cat].join(" ").toLowerCase().includes(q)))
-        .sort((a, b) => (b.fixa ? 1 : 0) - (a.fixa ? 1 : 0) || (b._atualizado || "").localeCompare(a._atualizado || ""));
-      body.innerHTML = !all.length ? `<div class="card empty"><b>Nada guardado ainda.</b>Guarde aqui os links e as informações que você vive procurando.</div>`
-        : its.length ? `<div class="grid g3 stagger">${its.map((n, i) => { const u = safeUrl(n.url); return `<article class="card kc" data-id="${n.id}" tabindex="0" style="--i:${Math.min(i, 12)}"><div class="sect" style="margin:0"><span class="chip">${esc(n.cat || "Sem categoria")}</span>${n.fixa ? `<span class="chip acc">Fixada</span>` : ""}</div><h3>${esc(n.titulo)}</h3>${n.texto ? `<p class="mute" style="margin:0;font-size:14px;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;white-space:pre-line">${esc(n.texto)}</p>` : ""}${u ? `<a class="btn sm ghost" style="justify-self:start" href="${esc(u)}" target="_blank" rel="noopener">${icon("link")}${esc(new URL(u).hostname.replace("www.", ""))}</a>` : ""}</article>`; }).join("")}</div>`
-        : `<p class="empty">Nada encontrado.</p>`;
-      body.querySelectorAll("[data-id]").forEach(c => { const o = () => V.editNota(Store.get(c.dataset.id)); c.onclick = e => { if (!e.target.closest("a")) o(); }; c.onkeydown = e => { if (e.key === "Enter" && e.target === c) o(); }; });
-    };
-    draw();
-    root.querySelector("#q-nota").oninput = e => { st.qNota = e.target.value; draw(); };
-    root.querySelector("#addNota").onclick = () => V.editNota({ cat: st.cat || "" });
-    root.querySelectorAll("[data-cat]").forEach(b => b.onclick = () => { st.cat = b.dataset.cat; V.refresh(); });
-  };
   V.linkBtns = linkBtns;
 })();

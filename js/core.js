@@ -278,7 +278,7 @@ window.V = (() => {
   };
 
   /* rotas */
-  const NAV = [["hoje", "Hoje", "home"], ["entregas", "Cronograma", "cal"], ["clientes", "Clientes", "users"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["testes", "Casos de teste", "lista"], ["notas", "Links e notas", "link"], ["metricas", "Métricas", "chart"]];
+  const NAV = [["hoje", "Hoje", "home"], ["entregas", "Cronograma", "cal"], ["clientes", "Clientes", "users"], ["videos", "Vídeos", "video"], ["metas", "Metas", "target"], ["financas", "Finanças", "wallet"], ["vagas", "Currículos e vagas", "mala"], ["testes", "Casos de teste", "lista"], ["links", "Links", "link"], ["metricas", "Métricas", "chart"]];
   V.nav = NAV;
 
   /* espaços: cada registro pertence a um (campo "conta"). Hoje e Cronograma mostram tudo junto;
@@ -303,8 +303,8 @@ window.V = (() => {
   V.noEsp = arr => { const e = V.esp(); return e === "tudo" ? arr : arr.filter(x => V.espDe(x) === e); };
   /** campo "Espaço" dos formulários: registro novo nasce no espaço aberto */
   V.espCampo = (tipo, x = {}) => ({ k: "conta", l: "Espaço", t: "select", opts: V.ESP, def: x.id ? V.espDe(x) : V.esp() !== "tudo" ? V.esp() : V.espDe({ ...x, _tipo: tipo }) });
-  /* 26/12: Rotina e Cronograma viraram uma aba só ("Junta em uma"). Link antigo pra #rotina abre o Cronograma. */
-  V.route = () => { const r = (location.hash.replace("#", "") || "hoje").split("?")[0]; return r === "rotina" ? "entregas" : r; };
+  /* 26/12: Rotina e Cronograma viraram uma aba só ("Junta em uma"). Link antigo pra #rotina abre o Cronograma. 02/01: Notas virou Links. */
+  V.route = () => { const r = (location.hash.replace("#", "") || "hoje").split("?")[0]; return r === "rotina" ? "entregas" : r === "notas" ? "links" : r; };
   V.go = r => { location.hash = r; };
   /* Cards recolhíveis (pedido dele, 21/12): todo card com título (h2) ganha o mesmo botão de abrir/fechar no canto do cabeçalho.
      Fica lembrado por tela + título, neste aparelho. Tocar no título também abre e fecha. */
